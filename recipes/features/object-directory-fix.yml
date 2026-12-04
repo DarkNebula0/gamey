@@ -1,0 +1,7 @@
+name: Object directory fix
+description: Makes Wine read the restart flag of the object directory query correctly (a fix Recall ships).
+author: Gamey
+kind: feature
+
+patches:
+  - patch: wine-portable-directory-boolean

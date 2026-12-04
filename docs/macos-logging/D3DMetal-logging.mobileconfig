@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>PayloadType</key>
+    <string>Configuration</string>
+    <key>PayloadVersion</key>
+    <integer>1</integer>
+    <key>PayloadIdentifier</key>
+    <string>local.gamey.logging.d3dmetal</string>
+    <key>PayloadUUID</key>
+    <string>C15F77B1-B403-40C7-8C2C-A160726DF8C5</string>
+    <key>PayloadDisplayName</key>
+    <string>Gamey: D3DMetal private log data</string>
+    <key>PayloadDescription</key>
+    <string>Shows the text D3DMetal marks as private (Metal shader compiler errors) in the unified log. Only for the subsystem D3DMetal. Remove it in System Settings when done.</string>
+    <key>PayloadScope</key>
+    <string>System</string>
+    <key>PayloadContent</key>
+    <array>
+        <dict>
+            <key>PayloadType</key>
+            <string>com.apple.system.logging</string>
+            <key>PayloadVersion</key>
+            <integer>1</integer>
+            <key>PayloadIdentifier</key>
+            <string>local.gamey.logging.d3dmetal.payload</string>
+            <key>PayloadUUID</key>
+            <string>6ECD8B40-6846-416C-8567-84E421E89884</string>
+            <key>PayloadDisplayName</key>
+            <string>D3DMetal logging</string>
+            <key>Subsystems</key>
+            <dict>
+                <key>D3DMetal</key>
+                <dict>
+                    <key>DEFAULT-OPTIONS</key>
+                    <dict>
+                        <key>Enable-Private-Data</key>
+                        <true/>
+                        <key>Level</key>
+                        <dict>
+                            <key>Enable</key>
+                            <string>Debug</string>
+                            <key>Persist</key>
+                            <string>Debug</string>
+                        </dict>
+                    </dict>
+                </dict>
+            </dict>
+        </dict>
+    </array>
+</dict>
+</plist>

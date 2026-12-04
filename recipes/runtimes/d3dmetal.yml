@@ -1,0 +1,56 @@
+# ─────────────────────────────────────────────────────────────
+#  Apple D3DMetal (part of Apple's Game Porting Toolkit)
+#  Apple does not allow it to be redistributed, and its download needs
+#  a signed-in Apple Developer account. So Gamey can't fetch it by itself:
+#  it opens Apple's link in your browser, waits for the file to land in
+#  your Downloads folder, checks it, and imports it.
+# ─────────────────────────────────────────────────────────────
+name: Apple D3DMetal
+description: Apple's translator from DirectX 11/12 to Metal. Best for modern DirectX 12 games.
+author: Gamey
+kind: runtime
+license_notice: Proprietary Apple software. Download it from Apple yourself; do not share it.
+
+versions:
+  "4.0-beta3":
+    download:
+      type: login            # the link only works when you are signed in to Apple – Gamey opens it in your browser
+      url: https://download.developer.apple.com/Developer_Tools/Game_Porting_Toolkit_4.0_beta_1/Game_Porting_Toolkit_4.0_beta_3.dmg
+      file: Game_Porting_Toolkit_4.0_beta_3.dmg     # the name it has once it is in your Downloads folder
+      sha256: 32ce206597e392267574a6c423ef80b9eab8b3c710d8957f011d2b106393b87b
+      steps:
+        - Sign in with your (free) Apple Developer account when the browser asks.
+        - Let the download finish. Gamey notices the file in your Downloads folder by itself.
+        - No file appeared? Drag the .dmg onto Gamey, or use "Choose file…".
+
+    # Wine only looks for these inside its own library folder, so Gamey makes a copy of the built engine with them merged in
+    # (a free clone on APFS) and runs bottles that use D3DMetal on that. The original engine stays as built.
+    into: engine
+
+    # Apple wraps the toolkit twice: the .dmg you download contains another .dmg with the files we need.
+    open:
+      - Evaluation environment for Windows games 4.0 beta 3.dmg
+
+    # Which files Gamey takes out of the inner disk image, and where it puts them (checked against the real image).
+    copy:
+      - from: redist/lib/external/D3DMetal.framework
+        to: lib/external/D3DMetal.framework
+      - from: redist/lib/external/libd3dshared.dylib
+        to: lib/external/
+      - from: redist/lib/wine/x86_64-windows/*.dll
+        to: lib/wine/x86_64-windows/
+      - from: redist/lib/wine/x86_64-unix/*.so
+        to: lib/wine/x86_64-unix/
+
+    # Switches a recipe can turn on.
+    options:
+      slim:
+        description: The files most games need (DirectX 10, 11, 12 and DXGI).
+        dlls: [d3d10.dll, d3d11.dll, d3d12.dll, d3d12core.dll, dxgi.dll]
+      full:
+        description: Everything, including NVIDIA compatibility files.
+        dlls: [d3d10.dll, d3d11.dll, d3d12.dll, d3d12core.dll, dxgi.dll, nvapi64.dll, nvngx-on-metalfx.dll]
+      debug:
+        description: Shows Apple's Metal performance overlay while the game runs.
+        environment:
+          MTL_HUD_ENABLED: "1"

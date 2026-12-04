@@ -1,0 +1,116 @@
+namespace Gamey.Core.Recipes;
+
+public enum Severity { Info, Warning, Error }
+
+public sealed record Diagnostic(Severity Severity, string Message, string? File, int Line, string? Hint = null);
+
+/// <summary>Kind is only set where a value has a type beyond text (registry numbers: "dword").</summary>
+public sealed record SourcedValue(string Text, string File, int Line, string? Kind = null)
+{
+    public string Display => Kind is null ? Text : $"{Text} ({Kind})";
+}
+
+/// <summary>One effective config key with every value that contributed to it and where it came from.</summary>
+public sealed record EffectiveEntry(string Path, IReadOnlyList<SourcedValue> Values, bool Appended)
+{
+    public SourcedValue Last => Values[^1];
+}
+
+public sealed class IncludeNode
+{
+    public required string Label { get; set; }
+    public string? File { get; set; }
+    public Severity? Problem { get; set; }
+    public string? Note { get; set; }
+    public List<IncludeNode> Children { get; } = new();
+}
+
+/// <summary>A file the bottle needs from the web (a setup step "download"), pinned by hash.</summary>
+/// <summary>"install_from_file": run a downloaded Windows installer inside the bottle.</summary>
+public sealed class InstallFileStep
+{
+    public string File { get; set; } = "";
+    public List<string> Arguments { get; set; } = new();
+}
+
+public sealed class DownloadStep
+{
+    public string Url { get; set; } = "";
+    public string Sha256 { get; set; } = "";
+    public string As { get; set; } = "";
+}
+
+/// <summary>A feature a recipe asked for, with the options chosen.</summary>
+public sealed class FeatureUse
+{
+    public string Name { get; set; } = "";
+    public List<string> Options { get; set; } = new();
+}
+
+/// <summary>
+/// A small Mac library a feature carries as source text (`native:`), built by Gamey on this Mac. Recipes stay
+/// self-contained: the source is in the YAML, never a file next to it.
+/// </summary>
+public sealed class NativeLibrary
+{
+    public string Name { get; set; } = "";
+    public string Language { get; set; } = "c";
+    public string Output { get; set; } = "dylib";
+    public string Arch { get; set; } = "x86_64";
+    public string Source { get; set; } = "";
+    /// <summary>The feature that brought it.</summary>
+    public string Feature { get; set; } = "";
+
+    /// <summary>Fingerprint of everything that goes into the build: equal fingerprint, equal file.</summary>
+    public string Sha256 => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
+        System.Text.Encoding.UTF8.GetBytes($"{Language}\n{Output}\n{Arch}\n{Source}"))).ToLowerInvariant();
+}
+
+/// <summary>
+/// A debug tag a feature offers (`debug:`): logging (kind log) or a switch for comparing (kind flag), off unless asked
+/// for – per bottle (gamey bottle debug on) or for one run (gamey start --debug).
+/// </summary>
+public sealed record DebugTagInfo(string Feature, string Tag, string Kind, string Description)
+{
+    public string FullName => $"{Feature}:{Tag}";
+}
+
+/// <summary>A runtime a recipe asked for (exactly as written).</summary>
+public sealed class RuntimeUse
+{
+    public string Name { get; set; } = "";
+    public string Version { get; set; } = "";
+    public List<string> Options { get; set; } = new();
+}
+
+public sealed class ResolveResult
+{
+    /// <summary>Every file that contributed (recipes and runtime definitions), root first.</summary>
+    public List<string> Files { get; } = new();
+    public List<RuntimeUse> Runtimes { get; } = new();
+    public List<FeatureUse> Features { get; } = new();
+    public List<DownloadStep> Downloads { get; } = new();
+    public List<InstallFileStep> Installs { get; } = new();
+    /// <summary>Check tests (recipes/tests) that features in this recipe say prove they work.</summary>
+    public List<string> Tests { get; } = new();
+    /// <summary>Mac libraries features carry as source (`native:`), built when the bottle is made or refreshed.</summary>
+    public List<NativeLibrary> Natives { get; } = new();
+    /// <summary>Debug tags that were switched on, as "feature:tag".</summary>
+    public List<string> DebugTags { get; } = new();
+
+    /// <summary>Source patches for the engine, in the order they must be applied.</summary>
+    public List<Gamey.Core.Engines.ResolvedPatch> Patches { get; } = new();
+    public string? Engine { get; set; }
+    public Gamey.Core.Engines.EngineDefinition? EngineDefinition { get; set; }
+    /// <summary>Full fingerprint of the engine these features need (null without an engine).</summary>
+    public string? EngineFingerprint { get; set; }
+    public string? EngineId => Engine is null || EngineFingerprint is null ? null : $"{Engine}-{Gamey.Core.Engines.EngineFingerprint.Short(EngineFingerprint)}";
+
+    /// <summary>Last value of a setting, or null.</summary>
+    public string? Get(string path) => Effective.FirstOrDefault(e => e.Path == path)?.Last.Text;
+
+    public IncludeNode Tree { get; set; } = new() { Label = "(none)" };
+    public List<EffectiveEntry> Effective { get; } = new();
+    public List<Diagnostic> Diagnostics { get; } = new();
+    public bool HasErrors => Diagnostics.Any(d => d.Severity == Severity.Error);
+}

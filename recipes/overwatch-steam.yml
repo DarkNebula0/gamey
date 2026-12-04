@@ -1,0 +1,19 @@
+# ─────────────────────────────────────────────────────────────
+#  Overwatch 2 – via Steam
+# ─────────────────────────────────────────────────────────────
+name: Overwatch 2 (Steam)
+description: Overwatch 2 installed and started through Steam.
+author: Gamey
+kind: recipe
+
+uses:
+  - recipe: overwatch-base     # the shared setup, found by its file name
+
+# Installed when the bottle is created.
+setup:
+  - install: steam
+
+# What starts when you press Play. Write Windows paths exactly as Windows does.
+launch:
+  program: C:\Program Files (x86)\Steam\steam.exe
+  arguments: -applaunch 2357570

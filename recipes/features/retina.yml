@@ -1,0 +1,9 @@
+name: Retina display
+description: Draws at full Retina sharpness. Turn it off on a Mac without a Retina main display.
+author: Gamey
+kind: feature
+
+# Written into the bottle's Windows registry when it is created.
+registry:
+  HKCU\Software\Wine\Mac Driver:
+    RetinaMode: "Y"

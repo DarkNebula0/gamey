@@ -1,0 +1,28 @@
+# ─────────────────────────────────────────────────────────────
+#  Overwatch 2 – via Battle.net
+# ─────────────────────────────────────────────────────────────
+name: Overwatch 2 (Battle.net)
+description: Overwatch 2 installed and started through the Battle.net launcher.
+author: Gamey
+kind: recipe
+
+uses:
+  - recipe: overwatch-base
+  - feature: battlenet-client
+  - feature: battlenet-dpi
+  - feature: retina
+
+setup:
+  # Blizzard's official installer. If Blizzard publishes a newer one the hash
+  # no longer matches and Gamey tells you; update the sha256 once you trust it.
+  - download:
+      url: https://downloader.battle.net/download/installer/win/1.0.69/Battle.net-Setup.exe
+      sha256: f4643a2086c0cecb1ab68cc601bf38c1a0a6f7ef5914ad03375cc9449385bec6
+      as: Battle.net-Setup.exe
+  - install_from_file: Battle.net-Setup.exe
+    arguments: --lang=enUS
+
+launch:
+  program: C:\Program Files (x86)\Battle.net\Battle.net.exe
+  arguments:
+    - --exec=launch Pro      # Battle.net's own command for starting Overwatch

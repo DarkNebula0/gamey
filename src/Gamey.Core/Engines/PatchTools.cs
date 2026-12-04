@@ -1,0 +1,171 @@
+using System.Text.RegularExpressions;
+using Gamey.Core.Bottles;
+using Gamey.Core.Util;
+
+namespace Gamey.Core.Engines;
+
+public enum PatchStatus { Ok, Failed, Skipped }
+
+public sealed record PatchCheckResult(string Patch, string RequestedBy, PatchStatus Status, string? Error);
+
+/// <summary>
+/// Everything for working with an engine's source and patches: fetch the base and patch files (checked by hash),
+/// check that the whole series applies, open it as a git workspace for editing, and export edited patches back.
+/// </summary>
+public sealed class PatchTools
+{
+    private const string Git = "/usr/bin/git";
+    private readonly string _home;
+
+    public PatchTools(string home) => _home = home;
+
+    public string DownloadsDir => Path.Combine(_home, "downloads");
+    public string WorkDir => Path.Combine(_home, "work");
+
+    // ---------------------------------------------------------------- fetching
+
+    /// <summary>Downloads the engine's base source (reusing a verified copy). Returns the path and the sha256 it really has.</summary>
+    public async Task<(string Path, string Sha256)> FetchBaseAsync(EngineDefinition engine, Action<long, long?>? progress = null, CancellationToken ct = default)
+    {
+        var b = engine.Base ?? throw new BottleException("This engine has no base source.");
+        var name = System.IO.Path.GetFileName(new Uri(b.Url!).LocalPath);
+        var dest = System.IO.Path.Combine(DownloadsDir, name);
+        await Downloader.DownloadAsync(b.Url!, dest, string.IsNullOrWhiteSpace(b.Sha256) ? null : b.Sha256, progress, ct);
+        return (dest, Hashing.Sha256File(dest));
+    }
+
+    /// <summary>The patch as a local file whose hash matches the recipe.</summary>
+    public async Task<string> FetchPatchAsync(PatchDefinition patch, CancellationToken ct = default)
+    {
+        var src = patch.Source ?? throw new BottleException($"Patch '{patch.Id}' has no source.");
+        if (!string.IsNullOrWhiteSpace(src.File))
+        {
+            var file = System.IO.Path.GetFullPath(System.IO.Path.Combine(System.IO.Path.GetDirectoryName(patch.FilePath)!, src.File));
+            if (!File.Exists(file)) throw new BottleException($"The patch file for '{patch.Id}' is missing: {file}");
+            var actual = Hashing.Sha256File(file);
+            if (actual != src.Sha256)
+                throw new BottleException($"The patch file for '{patch.Id}' has changed since it was pinned.\n  expected sha256: {src.Sha256}\n  got:             {actual}\n" +
+                                          $"If you edited it on purpose, put the new sha256 into {System.IO.Path.GetFileName(patch.FilePath)}.");
+            return file;
+        }
+        var dest = System.IO.Path.Combine(DownloadsDir, "patches", $"{patch.Id}-{src.Sha256![..12]}.patch");
+        await Downloader.DownloadAsync(src.Url!, dest, src.Sha256, null, ct);
+        return dest;
+    }
+
+    // ---------------------------------------------------------------- source tree
+
+    /// <summary>Extracts the engine's subtree from the downloaded archive into <paramref name="dest"/>.</summary>
+    public static async Task ExtractBaseAsync(string archive, string? subtree, string dest, CancellationToken ct = default)
+    {
+        Directory.CreateDirectory(dest);
+        var args = new List<string> { "-xf", archive, "-C", dest };   // -xf lets tar recognise .gz and .xz itself
+        if (!string.IsNullOrWhiteSpace(subtree))
+        {
+            var trimmed = subtree.Trim('/');
+            args.Add($"--strip-components={trimmed.Split('/').Length}");
+            args.Add(trimmed);
+        }
+        var r = await Proc.RunAsync("/usr/bin/tar", args, ct: ct);
+        if (!r.Ok) throw new BottleException($"Couldn't unpack the source archive: {r.Tail(3)}");
+        if (!Directory.EnumerateFileSystemEntries(dest).Any())
+            throw new BottleException($"The archive has no folder '{subtree}'. Check 'subtree' in the engine file.");
+    }
+
+    public static async Task<ProcResult> ApplyAsync(string tree, string patchFile, int strip, CancellationToken ct = default) =>
+        await Proc.RunAsync(Git, ["apply", "--whitespace=nowarn", $"-p{strip}", patchFile], tree, ct: ct);
+
+    /// <summary>
+    /// Applies the series, in order, to a fresh copy of the base source and reports each patch.
+    /// After the first failure the rest are marked skipped (they build on the failed one).
+    /// </summary>
+    public async Task<List<PatchCheckResult>> CheckAsync(EngineDefinition engine, IReadOnlyList<ResolvedPatch> series, string archive, CancellationToken ct = default)
+    {
+        var tree = System.IO.Path.Combine(WorkDir, "check-" + Guid.NewGuid().ToString("N")[..8]);
+        var results = new List<PatchCheckResult>();
+        try
+        {
+            await ExtractBaseAsync(archive, engine.Base?.Subtree, tree, ct);
+            var failed = false;
+            foreach (var p in series)
+            {
+                if (failed) { results.Add(new(p.Name, p.RequestedBy, PatchStatus.Skipped, "Not tried: an earlier patch didn't apply.")); continue; }
+                string file;
+                try { file = await FetchPatchAsync(p.Def, ct); }
+                catch (Exception ex) when (ex is BottleException or DownloadException)
+                {
+                    results.Add(new(p.Name, p.RequestedBy, PatchStatus.Failed, ex.Message));
+                    failed = true;
+                    continue;
+                }
+                var r = await ApplyAsync(tree, file, p.Def.Source!.Strip, ct);
+                if (r.Ok) results.Add(new(p.Name, p.RequestedBy, PatchStatus.Ok, null));
+                else { results.Add(new(p.Name, p.RequestedBy, PatchStatus.Failed, r.Tail(8))); failed = true; }
+            }
+        }
+        finally { if (Directory.Exists(tree)) Directory.Delete(tree, recursive: true); }
+        return results;
+    }
+
+    // ---------------------------------------------------------------- workspace + export
+
+    private static IReadOnlyList<string> GitArgs(params string[] args) =>
+        ["-c", "user.name=Gamey", "-c", "user.email=gamey@localhost", "-c", "commit.gpgsign=false", .. args];
+
+    /// <summary>
+    /// Makes a git repository of the base source with one commit per patch (message "[patch: name]"), ready to be edited
+    /// with normal git tools. Returns the folder.
+    /// </summary>
+    public async Task<string> CreateWorkspaceAsync(EngineDefinition engine, IReadOnlyList<ResolvedPatch> series, string archive, string dir, CancellationToken ct = default)
+    {
+        if (Directory.Exists(dir) && Directory.EnumerateFileSystemEntries(dir).Any())
+            throw new BottleException($"The folder {dir} isn't empty. Choose a new folder for the workspace.");
+        await ExtractBaseAsync(archive, engine.Base?.Subtree, dir, ct);
+
+        async Task Run(params string[] args)
+        {
+            var r = await Proc.RunAsync(Git, GitArgs(args), dir, ct: ct);
+            if (!r.Ok) throw new BottleException($"git {args[0]} failed: {r.Tail(4)}");
+        }
+        await Run("init", "-q", "-b", "gamey-work");
+        await Run("add", "-A");
+        await Run("commit", "-q", "-m", $"base: {engine.Base?.Id}");
+        foreach (var p in series)
+        {
+            var file = await FetchPatchAsync(p.Def, ct);
+            var r = await ApplyAsync(dir, file, p.Def.Source!.Strip, ct);
+            if (!r.Ok) throw new BottleException($"The patch '{p.Name}' doesn't apply (requested by {p.RequestedBy}):\n{r.Tail(8)}");
+            await Run("add", "-A");
+            await Run("commit", "-q", "-m", $"[patch: {p.Name}]");
+        }
+        return dir;
+    }
+
+    /// <summary>
+    /// Writes the patch's commit in the workspace back to a patch file next to its YAML and updates the pinned hash.
+    /// A patch that came from a URL becomes a local file patch.
+    /// </summary>
+    public async Task<string> ExportAsync(string workspace, PatchDefinition patch, CancellationToken ct = default)
+    {
+        var find = await Proc.RunAsync(Git, ["log", "--format=%H", "--fixed-strings", $"--grep=[patch: {patch.Id}]", "-n", "1"], workspace, ct: ct);
+        var commit = find.Stdout.Trim();
+        if (!find.Ok || commit.Length == 0)
+            throw new BottleException($"The workspace has no commit '[patch: {patch.Id}]'. Make the workspace with 'gamey patch workspace' first.");
+
+        var diff = await Proc.RunAsync(Git, ["diff", "--binary", "--no-color", "--no-ext-diff", $"{commit}^", commit], workspace, ct: ct);
+        if (!diff.Ok) throw new BottleException($"git diff failed: {diff.Tail(3)}");
+
+        var dir = System.IO.Path.GetDirectoryName(patch.FilePath)!;
+        var fileName = patch.Source?.File ?? patch.Id + ".patch";
+        var target = System.IO.Path.GetFullPath(System.IO.Path.Combine(dir, fileName));
+        await File.WriteAllTextAsync(target, diff.Stdout, ct);
+        var sha = Hashing.Sha256File(target);
+
+        var yaml = await File.ReadAllTextAsync(patch.FilePath, ct);
+        var block = $"source:\n  file: {fileName}\n  sha256: {sha}\n  strip: {patch.Source?.Strip ?? 1}\n";
+        var updated = Regex.Replace(yaml, @"(?ms)^source:[ \t]*\r?\n(?:[ \t]+.*(?:\r?\n|$))+", block);
+        if (updated == yaml && !yaml.Contains(block)) throw new BottleException($"Couldn't find the 'source:' block in {System.IO.Path.GetFileName(patch.FilePath)} to update.");
+        await File.WriteAllTextAsync(patch.FilePath, updated, ct);
+        return target;
+    }
+}

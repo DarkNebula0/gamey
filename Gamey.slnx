@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Gamey.App/Gamey.App.csproj" />
+    <Project Path="src/Gamey.Cli/Gamey.Cli.csproj" />
+    <Project Path="src/Gamey.Core/Gamey.Core.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Gamey.Core.Tests/Gamey.Core.Tests.csproj" />
+  </Folder>
+</Solution>

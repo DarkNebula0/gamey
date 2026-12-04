@@ -1,0 +1,14 @@
+# Patch for Wine's source code, taken from the Recall project and pinned by hash.
+name: Per-program display scaling
+description: Lets chosen programs (like Battle.net) use their own DPI and avoids a Battle.net freeze when a font is freed.
+author: AsherJN (Recall project)
+kind: patch
+target: wine
+base: crossover-26.3
+license: LGPL-2.1-or-later
+source:
+  url: https://raw.githubusercontent.com/AsherJN/recall/878223c44cb9edbb3da8c0fb76ff93a3f321353d/patches/wine-win32u-display-log.patch
+  sha256: 80274025293382aef5d3042e11cea71e855a3768589b3ef6f57a9f9a3e026613
+  strip: 1
+provides:
+  - per-app-dpi

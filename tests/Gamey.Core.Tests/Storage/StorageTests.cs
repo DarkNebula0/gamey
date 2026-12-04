@@ -1,0 +1,93 @@
+using Gamey.Core.Bottles;
+using Gamey.Core.Storage;
+using Xunit;
+
+namespace Gamey.Core.Tests.Storage;
+
+public class StorageTests : IDisposable
+{
+    private readonly string _dir = Directory.CreateTempSubdirectory("gamey-storage").FullName;
+    public void Dispose() => Directory.Delete(_dir, true);
+
+    private sealed class FakeProbe(VolumeInfo info) : IVolumeProbe
+    {
+        public VolumeInfo Probe(string existingPath) => info;
+    }
+
+    private static readonly VolumeInfo Good = new("apfs", false, true, false, "Fake");
+
+    [Fact]
+    public void Settings_round_trip()
+    {
+        var store = new SettingsStore(_dir);
+        Assert.Null(store.Load().Home);
+        store.Save(new GameySettings { Home = "/Volumes/CoveBuild/Gamey" });
+        Assert.Equal("/Volumes/CoveBuild/Gamey", new SettingsStore(_dir).Load().Home);
+    }
+
+    [Fact]
+    public void Env_beats_saved_setting_beats_default()
+    {
+        var store = new SettingsStore(_dir);
+        Assert.Equal(StorageLocation.DefaultHome(), StorageLocation.Resolve(store, _ => null));
+        store.Save(new GameySettings { Home = "/saved/place" });
+        Assert.Equal("/saved/place", StorageLocation.Resolve(store, _ => null));
+        Assert.Equal("/from/env", StorageLocation.Resolve(store, k => k == "GAMEY_HOME" ? "/from/env" : null));
+    }
+
+    [Fact]
+    public void Good_folder_has_no_problems_and_is_created()
+    {
+        var home = Path.Combine(_dir, "Gamey");
+        Assert.Empty(StorageLocation.Problems(home, new FakeProbe(Good)));
+        Assert.Equal(home, StorageLocation.EnsureUsable(home, new FakeProbe(Good)));
+        Assert.True(Directory.Exists(home));
+    }
+
+    [Fact]
+    public void Unplugged_drive_is_reported_and_nothing_is_created()
+    {
+        var home = "/Volumes/DefinitelyNotConnected-" + Guid.NewGuid().ToString("N") + "/Gamey";
+        var p = Assert.Single(StorageLocation.Problems(home, new FakeProbe(Good)));
+        Assert.Contains("isn't connected", p);
+        Assert.Throws<BottleException>(() => StorageLocation.EnsureUsable(home, new FakeProbe(Good)));
+        Assert.False(Directory.Exists(home));
+    }
+
+    [Fact]
+    public void Missing_parent_is_not_created()
+    {
+        var home = Path.Combine(_dir, "no-such-parent", "Gamey");
+        Assert.Contains("doesn't exist", Assert.Single(StorageLocation.Problems(home, new FakeProbe(Good))));
+        Assert.False(Directory.Exists(Path.Combine(_dir, "no-such-parent")));
+    }
+
+    [Theory]
+    [InlineData("exfat", false, true, false, "formatted as 'exfat'")]
+    [InlineData("apfs", true, true, false, "case-sensitive")]
+    [InlineData("apfs", false, false, false, "read-only")]
+    [InlineData("apfs", false, true, true, "Network")]
+    public void Unsuitable_drives_are_explained(string fs, bool cs, bool writable, bool network, string expected)
+    {
+        var home = Path.Combine(_dir, "Gamey");
+        var problems = StorageLocation.Problems(home, new FakeProbe(new VolumeInfo(fs, cs, writable, network, "X")));
+        Assert.Contains(problems, p => p.Contains(expected));
+    }
+
+    [Fact]
+    public void Icloud_and_relative_paths_are_refused()
+    {
+        Assert.Contains("iCloud", string.Join(" ", StorageLocation.Problems("/Users/x/Library/Mobile Documents/com~apple~CloudDocs/Gamey", new FakeProbe(Good))));
+        Assert.Contains("full path", Assert.Single(StorageLocation.Problems("relative/Gamey", new FakeProbe(Good))));
+    }
+
+    [Fact]
+    public void Real_diskutil_probe_reads_this_volume()
+    {
+        if (!OperatingSystem.IsMacOS()) return;
+        var v = new DiskutilVolumeProbe().Probe(_dir);
+        Assert.False(string.IsNullOrEmpty(v.FileSystem));
+        Assert.True(v.Writable);
+        Assert.Empty(StorageLocation.Problems(Path.Combine(_dir, "Gamey")).Where(p => p.Contains("read-only")));
+    }
+}

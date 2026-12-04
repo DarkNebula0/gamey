@@ -1,0 +1,218 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:Gamey.App.ViewModels"
+        xmlns:ae="using:AvaloniaEdit"
+        xmlns:views="using:Gamey.App.Views"
+        x:Class="Gamey.App.Views.MainWindow"
+        x:DataType="vm:MainViewModel"
+        Width="1280" Height="800"
+        Title="Gamey">
+
+  <Window.Styles>
+    <Style Selector="TabItem"><Setter Property="FontSize" Value="13" /><Setter Property="Padding" Value="10,4" /></Style>
+  </Window.Styles>
+
+  <Window.DataTemplates>
+    <!-- A picture: the real one when it has loaded, otherwise a coloured square with initials. Size comes from the ContentControl. -->
+    <DataTemplate DataType="vm:IconViewModel" x:DataType="vm:IconViewModel">
+      <Border CornerRadius="9" ClipToBounds="True" Background="{Binding Background}">
+        <Grid>
+          <TextBlock Text="{Binding Text}" IsVisible="{Binding ShowText}" Foreground="White" FontWeight="Bold"
+                     HorizontalAlignment="Center" VerticalAlignment="Center" />
+          <Image Source="{Binding Image}" IsVisible="{Binding HasImage}" Stretch="UniformToFill" />
+        </Grid>
+      </Border>
+    </DataTemplate>
+  </Window.DataTemplates>
+
+  <TabControl>
+    <TabItem Header="Library">
+      <Grid DataContext="{Binding Library}" x:DataType="vm:LibraryViewModel" ColumnDefinitions="340,4,*">
+        <DockPanel Grid.Column="0">
+          <TextBlock DockPanel.Dock="Top" Text="{Binding Empty}" TextWrapping="Wrap" Margin="12" Opacity="0.7" />
+          <ListBox ItemsSource="{Binding Games}" SelectedItem="{Binding Selected}">
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="vm:GameCard">
+                <Grid ColumnDefinitions="52,*" Margin="4,6">
+                  <ContentControl Grid.Column="0" Content="{Binding Icon}" Width="44" Height="44" VerticalAlignment="Top" />
+                  <StackPanel Grid.Column="1" Margin="10,0,0,0" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="15" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Text="{Binding State}" Foreground="{Binding StateBrush}" FontSize="12" />
+                  </StackPanel>
+                </Grid>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+        </DockPanel>
+        <GridSplitter Grid.Column="1" />
+        <StackPanel Grid.Column="2" Margin="28" Spacing="14" IsVisible="{Binding HasSelection}">
+          <StackPanel Orientation="Horizontal" Spacing="18">
+            <ContentControl Content="{Binding Selected.Icon}" Width="96" Height="96" />
+            <StackPanel VerticalAlignment="Center" Spacing="4">
+              <TextBlock Text="{Binding Selected.Title}" FontSize="28" FontWeight="Bold" />
+              <TextBlock Text="{Binding Selected.State}" Foreground="{Binding Selected.StateBrush}" />
+            </StackPanel>
+          </StackPanel>
+          <TextBlock Text="{Binding Selected.Description}" TextWrapping="Wrap" MaxWidth="560" HorizontalAlignment="Left" />
+          <StackPanel Spacing="4" IsVisible="{Binding ChoosesInstall}">
+            <TextBlock Text="Where do you own it?" Opacity="0.7" />
+            <ComboBox ItemsSource="{Binding Installs}" SelectedItem="{Binding SelectedInstall}" Width="320">
+              <ComboBox.ItemTemplate>
+                <DataTemplate x:DataType="vm:InstallChoice"><TextBlock Text="{Binding Name}" /></DataTemplate>
+              </ComboBox.ItemTemplate>
+            </ComboBox>
+            <TextBlock Text="{Binding SelectedInstall.Description}" Opacity="0.6" FontSize="12" TextWrapping="Wrap" MaxWidth="560" HorizontalAlignment="Left" />
+          </StackPanel>
+          <Button Content="{Binding ActionLabel}" Command="{Binding ActCommand}" IsEnabled="{Binding CanAct}"
+                  FontSize="18" Padding="36,10" HorizontalAlignment="Left" />
+          <TextBlock Text="{Binding Message}" TextWrapping="Wrap" MaxWidth="560" Foreground="SteelBlue" HorizontalAlignment="Left" />
+          <views:ProgramsPanel DataContext="{Binding Programs}" MaxWidth="640" HorizontalAlignment="Left" />
+        </StackPanel>
+      </Grid>
+    </TabItem>
+
+    <TabItem Header="Recipes">
+      <DockPanel>
+        <!-- Toolbar -->
+        <Border DockPanel.Dock="Top" Padding="8" BorderBrush="Gray" BorderThickness="0,0,0,1">
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <Button Content="Save" Command="{Binding SaveCommand}" IsEnabled="{Binding Dirty}" />
+            <Button Content="Reload" Command="{Binding ReloadCommand}" />
+            <TextBox Text="{Binding NewName}" Watermark="Name of a new recipe…" Width="220" />
+            <Button Content="New recipe" Command="{Binding NewRecipeCommand}" />
+            <TextBlock Text="{Binding RecipesRoot}" VerticalAlignment="Center" Opacity="0.6" />
+          </StackPanel>
+        </Border>
+
+        <!-- Status bar -->
+        <Border DockPanel.Dock="Bottom" Padding="8,4" BorderBrush="Gray" BorderThickness="0,1,0,0">
+          <StackPanel Orientation="Horizontal" Spacing="16">
+            <TextBlock Text="{Binding Status}" />
+            <TextBlock Text="● unsaved" IsVisible="{Binding Dirty}" Foreground="Orange" />
+          </StackPanel>
+        </Border>
+
+        <Grid ColumnDefinitions="260,4,*,4,420">
+          <!-- File list -->
+          <ListBox Grid.Column="0" ItemsSource="{Binding Files}" SelectedItem="{Binding SelectedFile}">
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="vm:RecipeFile">
+                <StackPanel>
+                  <StackPanel IsVisible="{Binding ShowHeading}" Margin="0,10,0,4">
+                    <TextBlock Text="{Binding Heading}" FontWeight="Bold" FontSize="12" Opacity="0.8" />
+                    <TextBlock Text="{Binding HeadingNote}" FontSize="10" Opacity="0.5" TextWrapping="Wrap" />
+                  </StackPanel>
+                  <Grid ColumnDefinitions="30,*" Margin="0,2">
+                    <ContentControl Grid.Column="0" Content="{Binding Icon}" Width="24" Height="24" VerticalAlignment="Top" />
+                    <StackPanel Grid.Column="1" Margin="8,0,0,0">
+                      <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                      <TextBlock Text="{Binding Description}" Opacity="0.65" FontSize="11" TextWrapping="Wrap" MaxHeight="32" />
+                    </StackPanel>
+                  </Grid>
+                </StackPanel>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+          <GridSplitter Grid.Column="1" />
+
+          <!-- Editor -->
+          <ae:TextEditor Grid.Column="2" Name="Editor" FontFamily="Menlo,Consolas,monospace" FontSize="13"
+                         ShowLineNumbers="True" WordWrap="False" HorizontalScrollBarVisibility="Auto" />
+          <GridSplitter Grid.Column="3" />
+
+          <!-- Analysis -->
+          <TabControl Grid.Column="4">
+            <TabItem Header="Diagnostics">
+              <ListBox Name="DiagList" ItemsSource="{Binding Diagnostics}">
+                <ListBox.ItemTemplate>
+                  <DataTemplate x:DataType="vm:DiagnosticRow">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                      <TextBlock Text="{Binding Icon}" Foreground="{Binding Brush}" />
+                      <StackPanel>
+                        <TextBlock Text="{Binding Message}" TextWrapping="Wrap" MaxWidth="340" />
+                        <TextBlock Text="{Binding Hint}" TextWrapping="Wrap" MaxWidth="340" Foreground="SteelBlue" IsVisible="{Binding Hint, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                        <TextBlock Text="{Binding Location}" Opacity="0.6" FontSize="11" />
+                      </StackPanel>
+                    </StackPanel>
+                  </DataTemplate>
+                </ListBox.ItemTemplate>
+              </ListBox>
+            </TabItem>
+
+            <TabItem Header="Includes">
+              <TreeView ItemsSource="{Binding Tree}">
+                <TreeView.ItemTemplate>
+                  <TreeDataTemplate x:DataType="vm:TreeRow" ItemsSource="{Binding Children}">
+                    <TextBlock Text="{Binding Text}" Foreground="{Binding Brush}" />
+                  </TreeDataTemplate>
+                </TreeView.ItemTemplate>
+              </TreeView>
+            </TabItem>
+
+            <TabItem Header="Effective config">
+              <ListBox ItemsSource="{Binding Effective}">
+                <ListBox.ItemTemplate>
+                  <DataTemplate x:DataType="vm:EffectiveRow">
+                    <Grid ColumnDefinitions="140,*,100" ColumnSpacing="8" Background="Transparent" ToolTip.Tip="{Binding Help}">
+                      <TextBlock Grid.Column="0" Text="{Binding Path}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                      <TextBlock Grid.Column="1" Text="{Binding Value}" TextWrapping="Wrap" FontFamily="Menlo,monospace" />
+                      <TextBlock Grid.Column="2" Text="{Binding Source}" Opacity="0.6" FontSize="11" />
+                    </Grid>
+                  </DataTemplate>
+                </ListBox.ItemTemplate>
+              </ListBox>
+            </TabItem>
+          </TabControl>
+        </Grid>
+      </DockPanel>
+    </TabItem>
+
+        <TabItem Header="Bottles">
+          <DockPanel DataContext="{Binding Bottles}" x:DataType="vm:BottlesViewModel">
+            <Border DockPanel.Dock="Top" Padding="8" BorderBrush="Gray" BorderThickness="0,0,0,1">
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <TextBox Text="{Binding NewName}" Watermark="Bottle name (optional)" Width="220" />
+                <ComboBox ItemsSource="{Binding Recipes}" SelectedItem="{Binding SelectedRecipe}" Width="280">
+                  <ComboBox.ItemTemplate>
+                    <DataTemplate x:DataType="vm:RecipeFile"><TextBlock Text="{Binding Title}" /></DataTemplate>
+                  </ComboBox.ItemTemplate>
+                </ComboBox>
+                <Button Content="New bottle" Command="{Binding CreateCommand}" IsEnabled="{Binding !IsBusy}" ToolTip.Tip="Advanced: make a bottle straight from a setup recipe. Normal users: use the Library tab." />
+                <Button Content="Change storage…" Click="OnChangeStorage" />
+                <TextBlock Text="{Binding Home}" VerticalAlignment="Center" Opacity="0.6" />
+              </StackPanel>
+            </Border>
+            <Grid ColumnDefinitions="300,4,*">
+              <ListBox Grid.Column="0" ItemsSource="{Binding Bottles}" SelectedItem="{Binding SelectedBottle}">
+                <ListBox.ItemTemplate>
+                  <DataTemplate x:DataType="vm:BottleRow">
+                    <Grid ColumnDefinitions="36,*" Margin="0,2">
+                      <ContentControl Grid.Column="0" Content="{Binding Icon}" Width="30" Height="30" VerticalAlignment="Top" />
+                      <StackPanel Grid.Column="1" Margin="8,0,0,0">
+                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold" />
+                        <TextBlock Text="{Binding Subtitle}" Opacity="0.65" FontSize="11" />
+                        <TextBlock Text="{Binding Status}" Foreground="{Binding StatusBrush}" FontSize="11" />
+                        <TextBlock Text="{Binding Engine}" Opacity="0.55" FontSize="10" />
+                      </StackPanel>
+                    </Grid>
+                  </DataTemplate>
+                </ListBox.ItemTemplate>
+              </ListBox>
+              <GridSplitter Grid.Column="1" />
+              <DockPanel Grid.Column="2" Margin="8">
+                <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="8">
+                  <Button Content="Initialize" Command="{Binding InitializeCommand}" IsEnabled="{Binding HasSelection}" />
+                  <Button Content="Recreate" Command="{Binding RecreateCommand}" IsEnabled="{Binding HasSelection}" />
+                  <Button Content="{Binding DeleteLabel}" Command="{Binding DeleteCommand}" IsEnabled="{Binding HasSelection}" />
+                  <Button Content="Open folder" Command="{Binding OpenFolderCommand}" IsEnabled="{Binding HasSelection}" />
+                  <Button Content="Refresh" Command="{Binding RefreshCommand}" />
+                </StackPanel>
+                <TextBlock DockPanel.Dock="Top" Text="{Binding Message}" TextWrapping="Wrap" Margin="0,8" Foreground="SteelBlue" />
+                <views:ProgramsPanel DockPanel.Dock="Top" DataContext="{Binding Programs}" Margin="0,0,0,8" />
+                <TextBox Text="{Binding Detail}" IsReadOnly="True" AcceptsReturn="True" FontFamily="Menlo,monospace" FontSize="12" />
+              </DockPanel>
+            </Grid>
+          </DockPanel>
+        </TabItem>
+  </TabControl>
+</Window>

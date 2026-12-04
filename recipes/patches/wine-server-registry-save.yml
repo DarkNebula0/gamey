@@ -1,0 +1,14 @@
+# Patch for Wine's source code, taken from the Recall project and pinned by hash.
+name: Registry save without a pause
+description: Wine's server saves its registry from a forked copy, so the game no longer stops for a tenth of a second every 30 seconds.
+author: AsherJN (Recall project)
+kind: patch
+target: wine
+base: crossover-26.3
+license: LGPL-2.1-or-later
+source:
+  url: https://raw.githubusercontent.com/AsherJN/recall/878223c44cb9edbb3da8c0fb76ff93a3f321353d/patches/wine-server-registry-save.patch
+  sha256: 8f89556d5daff60c75ae60720ae5125c68021abc244a95df5f6352468323a1a3
+  strip: 1
+provides:
+  - fast-registry-save

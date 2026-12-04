@@ -1,0 +1,351 @@
+using System.Security.Cryptography;
+using System.Text;
+using Gamey.Core.Bottles;
+using Gamey.Core.Recipes;
+using Gamey.Core.Util;
+
+namespace Gamey.Core.Engines;
+
+/// <summary>A build problem the user can act on. <see cref="LogFile"/> holds the full output of the failed step.</summary>
+public sealed class EngineBuildException(string message, string? logFile = null) : Exception(message)
+{
+    public string? LogFile { get; } = logFile;
+}
+
+/// <param name="Unit">What is being done, e.g. "patch wine-mouselook" or "gnutls: configure".</param>
+/// <param name="Event">start, skip, done or line.</param>
+public sealed record BuildProgress(string Unit, string Event, string? Line = null);
+
+public sealed class BuildOptions
+{
+    public int Jobs { get; set; } = Environment.ProcessorCount;
+    /// <summary>Throw away the work folder and start from nothing.</summary>
+    public bool Clean { get; set; }
+    /// <summary>Build again even if this engine is already built.</summary>
+    public bool Force { get; set; }
+    /// <summary>Redo everything from the first unit whose name contains this text.</summary>
+    public string? FromStep { get; set; }
+}
+
+public sealed record BuildResult(string EngineDir, bool AlreadyBuilt, TimeSpan Elapsed, IReadOnlyList<string> Ran, IReadOnlyList<string> Skipped);
+
+public sealed record BuildStatus(bool Built, string EngineDir, bool HasWorkDir, int CompletedUnits, string? LastLog);
+
+/// <summary>
+/// Builds an engine (Wine) from the YAML engine file: fetches and verifies the source, applies the patches in order,
+/// builds the dependencies, runs the build steps and moves the result into place in one atomic step.
+/// Every unit is remembered by a hash chained to everything before it, so a failed or interrupted build resumes where
+/// it stopped, while editing a step (or a patch, or a dependency) redoes that unit and everything after it.
+/// </summary>
+public sealed class EngineBuilder
+{
+    private readonly string _home;
+    private readonly EngineStore _store;
+    private readonly Func<string> _sdkPath;
+    private string? _sdkCache;
+
+    public EngineBuilder(string home, Func<string>? sdkPath = null)
+    {
+        _home = home;
+        _store = new EngineStore(home);
+        _sdkPath = sdkPath ?? DefaultSdkPath;
+    }
+
+    public string ToolsDir => Path.Combine(_home, "toolchains");
+    // Keyed by the engine's name, not its fingerprint: editing a build step changes the fingerprint, but work already
+    // done before that step (a 20-minute library build, say) must survive. Units are matched by a hash chain instead.
+    public string WorkDir(string engineName) => Path.Combine(_home, "work", engineName);
+    public string DepsDir(string engineName) => Path.Combine(_home, "deps", engineName);
+
+    private static string DefaultSdkPath()
+    {
+        var r = Proc.Run("/usr/bin/xcrun", ["--sdk", "macosx", "--show-sdk-path"]);
+        if (!r.Ok || string.IsNullOrWhiteSpace(r.Stdout))
+            throw new EngineBuildException("Couldn't find the macOS SDK. Install Xcode or the command line tools (xcode-select --install).");
+        return r.Stdout.Trim();
+    }
+
+    private string Sdk => _sdkCache ??= _sdkPath();
+
+    private static string Sha(string text) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text))).ToLowerInvariant();
+    private static string Safe(string name) => new(name.Select(c => char.IsLetterOrDigit(c) || c is '-' or '.' ? c : '-').ToArray());
+
+    private string ToolPrefix(EngineDependency d) => Path.Combine(ToolsDir, $"{d.Name}-{d.Sha256![..8]}");
+    private static string ToolMarker(string prefix) => Path.Combine(prefix, ".gamey-installed");
+    private bool ToolInstalled(EngineDependency d) => File.Exists(ToolMarker(ToolPrefix(d)));
+
+    // ---------------------------------------------------------------- status
+
+    public BuildStatus Status(ResolveResult resolved)
+    {
+        if (resolved.Engine is null || resolved.EngineFingerprint is null) throw new EngineBuildException("This recipe has no engine to build.");
+        var work = WorkDir(resolved.Engine);
+        var stamps = Path.Combine(work, "stamps");
+        var logs = Path.Combine(work, "logs");
+        return new BuildStatus(
+            _store.IsBuilt(resolved.Engine, resolved.EngineFingerprint),
+            _store.DirFor(resolved.Engine, resolved.EngineFingerprint),
+            Directory.Exists(work),
+            Directory.Exists(stamps) ? Directory.GetFiles(stamps, "*.stamp").Length : 0,
+            Directory.Exists(logs) ? Directory.GetFiles(logs, "*.log").OrderByDescending(File.GetLastWriteTimeUtc).FirstOrDefault() : null);
+    }
+
+    // ---------------------------------------------------------------- tools only
+
+    /// <summary>Installs the engine's tool dependencies (bison, mingw, …) that aren't there yet. Nothing else is built.</summary>
+    public async Task<IReadOnlyList<string>> PrepareToolsAsync(EngineDefinition engine, BuildOptions? options = null,
+        IProgress<BuildProgress>? progress = null, CancellationToken ct = default)
+    {
+        options ??= new BuildOptions();
+        var installed = new List<string>();
+        var work = Path.Combine(_home, "work", "_tools");
+        Directory.CreateDirectory(Path.Combine(work, "logs"));
+        foreach (var d in engine.Dependencies.Where(d => d.Role == "tool"))
+        {
+            if (ToolInstalled(d)) continue;
+            var unit = $"tool {d.Name}";
+            progress?.Report(new BuildProgress(unit, "start"));
+            await InstallDependencyAsync(engine, d, null, work, "_tools", options, progress, ct);
+            installed.Add(d.Name!);
+            progress?.Report(new BuildProgress(unit, "done"));
+        }
+        return installed;
+    }
+
+    // ---------------------------------------------------------------- build
+
+    public async Task<BuildResult> BuildAsync(ResolveResult resolved, BuildOptions? options = null,
+        IProgress<BuildProgress>? progress = null, CancellationToken ct = default)
+    {
+        options ??= new BuildOptions();
+        var engine = resolved.EngineDefinition ?? throw new EngineBuildException("This recipe has no engine to build.");
+        var fingerprint = resolved.EngineFingerprint ?? throw new EngineBuildException("The engine can't be worked out because the recipe has problems. Run  gamey recipe inspect <recipe>.");
+        var name = resolved.Engine!;
+        var id = name;
+        var started = DateTime.UtcNow;
+
+        var finalDir = _store.DirFor(name, fingerprint);
+        if (_store.IsBuilt(name, fingerprint) && !options.Force)
+            return new BuildResult(finalDir, true, TimeSpan.Zero, [], []);
+        if (string.IsNullOrWhiteSpace(engine.Base?.Sha256))
+            throw new EngineBuildException("The engine's source isn't pinned yet. Run  gamey engine fetch " + engine.Id + "  and add the printed sha256 to the engine file.");
+
+        var work = WorkDir(id);
+        var building = finalDir + ".building";
+        if (options.Clean || options.Force)
+        {
+            foreach (var d in new[] { work, DepsDir(id), building }) if (Directory.Exists(d)) Directory.Delete(d, true);
+            if (options.Force && Directory.Exists(finalDir)) Directory.Delete(finalDir, true);
+        }
+        var stamps = Path.Combine(work, "stamps");
+        var logs = Path.Combine(work, "logs");
+        foreach (var d in new[] { stamps, logs, Path.Combine(work, "src"), Path.Combine(work, "build"), Path.Combine(work, "install"), DepsDir(id), ToolsDir })
+            Directory.CreateDirectory(d);
+
+        // One build of an engine at a time.
+        FileStream lockFile;
+        try { lockFile = new FileStream(Path.Combine(work, ".lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None); }
+        catch (IOException) { throw new EngineBuildException($"Another build of {id} is already running."); }
+        using var _ = lockFile;
+
+        var tools = new PatchTools(_home);
+        var (archive, archiveSha) = await tools.FetchBaseAsync(engine, null, ct);
+
+        var ran = new List<string>();
+        var skipped = new List<string>();
+        var chain = archiveSha;                 // what everything after builds on: the exact base source
+        var invalid = false;
+        var index = 0;
+
+        async Task Unit(string unit, string inputKey, Func<string, Task> action, Func<bool>? outputsExist = null)
+        {
+            index++;
+            var key = Sha($"{chain}\n{unit}\n{inputKey}");
+            var stampFile = Path.Combine(stamps, $"{index:00}-{Safe(unit)}.stamp");
+            var logFile = Path.Combine(logs, $"{index:00}-{Safe(unit)}.log");
+            var forced = options.FromStep is { Length: > 0 } from && unit.Contains(from, StringComparison.OrdinalIgnoreCase);
+            var fresh = File.Exists(stampFile) && File.ReadAllText(stampFile).Trim() == key && (outputsExist?.Invoke() ?? true);
+            if (fresh && !invalid && !forced)
+            {
+                chain = key;
+                skipped.Add(unit);
+                progress?.Report(new BuildProgress(unit, "skip"));
+                return;
+            }
+            invalid = true;
+            foreach (var old in Directory.GetFiles(stamps, "*.stamp").Where(f => int.TryParse(Path.GetFileName(f)[..2], out var n) && n >= index)) File.Delete(old);
+
+            progress?.Report(new BuildProgress(unit, "start"));
+            await action(logFile);
+            await File.WriteAllTextAsync(stampFile, key, ct);
+            chain = key;
+            ran.Add(unit);
+            progress?.Report(new BuildProgress(unit, "done"));
+        }
+
+        // 1. Wine's source, then the patches in order.
+        var wineSrc = Path.Combine(work, "src", "wine");
+        await Unit("unpack wine source", $"{archiveSha}|{engine.Base!.Subtree}", async _ =>
+        {
+            if (Directory.Exists(wineSrc)) Directory.Delete(wineSrc, true);
+            await PatchTools.ExtractBaseAsync(archive, engine.Base.Subtree, wineSrc, ct);
+        }, () => Directory.Exists(wineSrc) && Directory.EnumerateFileSystemEntries(wineSrc).Any());
+
+        foreach (var p in resolved.Patches)
+            await Unit($"patch {p.Name}", $"{p.Def.Source!.Sha256}|{p.Def.Source.Strip}", async log =>
+            {
+                var file = await tools.FetchPatchAsync(p.Def, ct);
+                var r = await PatchTools.ApplyAsync(wineSrc, file, p.Def.Source.Strip, ct);
+                await File.WriteAllTextAsync(log, r.Stdout + r.Stderr, ct);
+                if (!r.Ok) throw new EngineBuildException($"The patch '{p.Name}' doesn't apply (requested by {p.RequestedBy}):\n{r.Tail(8)}", log);
+            });
+
+        // 2. Dependencies, in the order the engine lists them.
+        foreach (var d in engine.Dependencies)
+        {
+            var depSrc = Path.Combine(work, "src", d.Name!);
+            var depKey = $"{d.Url}|{d.Sha256}|{d.Subtree}|{d.FromBase}|{(d.FromBase is null ? "" : archiveSha)}";
+            await Unit($"unpack {d.Name}", depKey, async _ =>
+            {
+                if (d.Role == "tool" && ToolInstalled(d)) return;       // shared tool already installed: nothing to unpack
+                var depArchive = await FetchDependencyAsync(d, archive, ct);
+                if (Directory.Exists(depSrc)) Directory.Delete(depSrc, true);
+                await PatchTools.ExtractBaseAsync(depArchive, d.FromBase ?? d.Subtree, depSrc, ct);
+            }, () => d.Role == "tool" && ToolInstalled(d) || Directory.Exists(depSrc) && Directory.EnumerateFileSystemEntries(depSrc).Any());
+
+            foreach (var step in d.Steps)
+                await Unit($"{d.Name}: {step.Name}", Canonical(step), async log =>
+                {
+                    if (d.Role == "tool" && ToolInstalled(d)) return;
+                    await RunStepAsync($"{d.Name}: {step.Name}", step, Vars(engine, id, d.Name!, d, Path.Combine(work, "src", d.Name!), options, building), Env(engine, id, building), log, progress, ct);
+                    if (d.Role == "tool" && step == d.Steps[^1])
+                    {
+                        Directory.CreateDirectory(ToolPrefix(d));
+                        await File.WriteAllTextAsync(ToolMarker(ToolPrefix(d)), $"{d.Name} {d.Sha256}\n", ct);
+                    }
+                });
+        }
+
+        // 3. Wine itself.
+        foreach (var step in engine.Build)
+            await Unit($"wine: {step.Name}", Canonical(step), log =>
+                RunStepAsync($"wine: {step.Name}", step, Vars(engine, id, "wine", null, wineSrc, options, building), Env(engine, id, building), log, progress, ct));
+
+        // 4. Done: check, describe and move into place in one step.
+        if (!File.Exists(Path.Combine(building, "bin", "wine")))
+            throw new EngineBuildException($"The build steps finished, but {Path.Combine(building, "bin", "wine")} doesn't exist. The last step should put Wine into {{engine}}.");
+        await File.WriteAllTextAsync(Path.Combine(building, "engine.yml"),
+            $"name: {name}\nfingerprint: {fingerprint}\nbuilt: {DateTimeOffset.UtcNow:yyyy-MM-dd'T'HH:mm:ss'Z'}\nbase: {engine.Base.Id}\nbase_sha256: {archiveSha}\n" +
+            "patches:\n" + string.Concat(resolved.Patches.Select(p => $"  - {p.Name}  # {p.Def.Source!.Sha256}\n")), ct);
+        Directory.CreateDirectory(Path.GetDirectoryName(finalDir)!);
+        if (Directory.Exists(finalDir)) Directory.Delete(finalDir, true);
+        Directory.Move(building, finalDir);
+        return new BuildResult(finalDir, false, DateTime.UtcNow - started, ran, skipped);
+    }
+
+    // ---------------------------------------------------------------- one tool, outside a full build
+
+    private async Task InstallDependencyAsync(EngineDefinition engine, EngineDependency d, string? baseArchive, string work, string id,
+        BuildOptions options, IProgress<BuildProgress>? progress, CancellationToken ct)
+    {
+        var src = Path.Combine(work, "src", d.Name!);
+        var archive = await FetchDependencyAsync(d, baseArchive ?? "", ct);
+        if (Directory.Exists(src)) Directory.Delete(src, true);
+        await PatchTools.ExtractBaseAsync(archive, d.FromBase ?? d.Subtree, src, ct);
+        var vars = Vars(engine, id, d.Name!, d, src, options, Path.Combine(work, "unused-engine"));
+        var i = 0;
+        foreach (var step in d.Steps)
+            await RunStepAsync($"{d.Name}: {step.Name}", step, vars, Env(engine, id, vars["engine"]),
+                Path.Combine(work, "logs", $"{d.Name}-{++i:00}-{Safe(step.Name!)}.log"), progress, ct);
+        Directory.CreateDirectory(ToolPrefix(d));
+        await File.WriteAllTextAsync(ToolMarker(ToolPrefix(d)), $"{d.Name} {d.Sha256}\n", ct);
+    }
+
+    private async Task<string> FetchDependencyAsync(EngineDependency d, string baseArchive, CancellationToken ct)
+    {
+        if (!string.IsNullOrWhiteSpace(d.FromBase)) return baseArchive;
+        var dest = Path.Combine(_home, "downloads", Path.GetFileName(new Uri(d.Url!).LocalPath));
+        await Downloader.DownloadAsync(d.Url!, dest, d.Sha256, null, ct);
+        return dest;
+    }
+
+    // ---------------------------------------------------------------- running steps
+
+    private static string Canonical(BuildStep s) =>
+        $"{s.Name}\t{s.Run}\t{s.Script}\t{s.Arch}\t{s.Cwd}\t{string.Join('\u001f', s.Arguments)}\t" +
+        string.Join('\u001f', s.Environment.OrderBy(e => e.Key, StringComparer.Ordinal).Select(e => $"{e.Key}={e.Value}"));
+
+    private Dictionary<string, string> Vars(EngineDefinition engine, string id, string component, EngineDependency? dep, string source,
+        BuildOptions options, string engineDir)
+    {
+        var work = Path.Combine(_home, "work", id);
+        var build = Path.Combine(work, "build", component);
+        Directory.CreateDirectory(build);
+        Directory.CreateDirectory(source);
+        var prefix = dep is { Role: "tool" } ? ToolPrefix(dep) : DepsDir(id);
+        return new Dictionary<string, string>
+        {
+            ["home"] = _home, ["work"] = work, ["downloads"] = Path.Combine(_home, "downloads"),
+            ["tools"] = ToolsDir, ["deps"] = DepsDir(id), ["install"] = Path.Combine(work, "install"),
+            ["engine"] = engineDir, ["jobs"] = options.Jobs.ToString(), ["sdk"] = Sdk,
+            ["source"] = source, ["build"] = build, ["prefix"] = prefix,
+        };
+    }
+
+    /// <summary>The environment every step starts from: managed tools first, then the caller's PATH, then the system's.</summary>
+    private Dictionary<string, string> Env(EngineDefinition engine, string id, string engineDir)
+    {
+        var bins = engine.Dependencies.Where(d => d.Role == "tool" && d.Sha256 is not null)
+            .Select(d => Path.Combine(ToolPrefix(d), "bin")).Where(Directory.Exists);
+        var path = string.Join(':', bins.Concat((Environment.GetEnvironmentVariable("PATH") ?? "").Split(':', StringSplitOptions.RemoveEmptyEntries))
+            .Concat(["/usr/bin", "/bin", "/usr/sbin", "/sbin"]).Distinct());
+        var env = new Dictionary<string, string>
+        {
+            ["PATH"] = path,
+            ["HOME"] = Environment.GetEnvironmentVariable("HOME") ?? Path.GetTempPath(),
+            ["TMPDIR"] = Environment.GetEnvironmentVariable("TMPDIR") ?? "/tmp",
+            ["SDKROOT"] = Sdk,
+            ["LC_ALL"] = "C",
+        };
+        if (Environment.GetEnvironmentVariable("DEVELOPER_DIR") is { Length: > 0 } dev) env["DEVELOPER_DIR"] = dev;
+        return env;
+    }
+
+    private static string ResolveProgram(string program, string cwd, string path)
+    {
+        if (program.Contains('/')) return Path.IsPathRooted(program) ? program : Path.GetFullPath(Path.Combine(cwd, program));
+        foreach (var dir in path.Split(':', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var c = Path.Combine(dir, program);
+            if (File.Exists(c)) return c;
+        }
+        return program;
+    }
+
+    private async Task RunStepAsync(string unit, BuildStep step, Dictionary<string, string> vars, Dictionary<string, string> baseEnv,
+        string logFile, IProgress<BuildProgress>? progress, CancellationToken ct)
+    {
+        string X(string t) => BuildPlaceholders.Expand(t, vars);
+        var cwd = step.Cwd == "build" ? vars["build"] : vars["source"];
+        var env = new Dictionary<string, string>(baseEnv);
+        foreach (var (k, v) in step.Environment) env[k] = X(v);
+
+        string file; var args = new List<string>();
+        if (step.Script is not null) { file = "/bin/sh"; args.AddRange(["-ex", "-c", X(step.Script)]); }
+        else { file = ResolveProgram(X(step.Run!), cwd, env["PATH"]); args.AddRange(step.Arguments.Select(X)); }
+        if (step.Arch == "x86_64") { args.InsertRange(0, ["-x86_64", file]); file = "/usr/bin/arch"; }
+
+        Directory.CreateDirectory(Path.GetDirectoryName(logFile)!);
+        await using var log = new StreamWriter(logFile, append: false) { AutoFlush = true };
+        await log.WriteLineAsync($"# {unit}\n# cwd: {cwd}\n$ {file} {string.Join(' ', args.Select(a => a.Contains(' ') || a.Contains('\n') ? "'" + a.Replace("\n", "\n  ") + "'" : a))}");
+        var tail = new Queue<string>();
+        var exit = await Proc.RunStreamingAsync(file, args, cwd, env, line =>
+        {
+            log.WriteLine(line);
+            tail.Enqueue(line); while (tail.Count > 20) tail.Dequeue();
+            progress?.Report(new BuildProgress(unit, "line", line));
+        }, false, ct);
+        if (exit != 0)
+            throw new EngineBuildException($"Step '{unit}' failed (exit code {exit}).\nThe last lines of its log:\n  {string.Join("\n  ", tail)}\nFull log: {logFile}", logFile);
+    }
+}

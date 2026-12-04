@@ -1,0 +1,158 @@
+namespace Gamey.Core.Recipes;
+
+/// <summary>
+/// The vocabulary of the recipe format in one place: which settings exist where, what they mean in
+/// plain language, and which old names were renamed. Drives typo hints, "was renamed" messages and UI tooltips.
+/// </summary>
+public static class KeyHints
+{
+    public const string Recipe = "recipe";
+    public const string Runtime = "runtime";
+    public const string Feature = "feature";
+    public const string Patch = "patch";
+    public const string Engine = "engine";
+    public const string Test = "test";
+    public const string Game = "game";
+    public static readonly string[] Kinds = [Recipe, Runtime, Feature, Patch, Engine, Test, Game];
+
+    /// <summary>Keys every kind of file may have to show a picture: a file next to the recipe, an https link, or a data: URI.</summary>
+    public static readonly string[] IconKeys = ["icon", "icon_sha256"];
+
+    /// <summary>Allowed keys by place. "@recipe"/"@runtime" are the top level of each kind of file (all of them also take the icon keys).</summary>
+    public static readonly IReadOnlyDictionary<string, string[]> Allowed = WithIcons(Places);
+
+    private static IReadOnlyDictionary<string, string[]> WithIcons(Dictionary<string, string[]> places) =>
+        places.ToDictionary(kv => kv.Key, kv => kv.Key.StartsWith('@') ? kv.Value.Concat(IconKeys).ToArray() : kv.Value);
+
+    private static Dictionary<string, string[]> Places => new()
+    {
+        ["@recipe"] = ["name", "description", "author", "kind", "engine", "uses", "wine", "environment", "dll_overrides", "registry", "setup", "launch", "scripts"],
+        ["@feature"] = ["name", "description", "author", "kind", "uses", "needs_engine", "conflicts", "patches", "tests", "native", "debug", "options", "wine", "environment", "dll_overrides", "registry", "setup", "launch", "scripts"],
+        ["native"] = ["name", "language", "output", "arch", "source"],
+        ["debug-tag"] = ["description", "kind", "environment", "dll_overrides", "launch"],
+        ["@patch"] = ["name", "description", "author", "kind", "target", "base", "license", "source", "after", "provides"],
+        ["@engine"] = ["name", "description", "author", "kind", "base", "architecture", "needs", "dependencies", "build", "environment", "provides"],
+        ["@test"] = ["name", "description", "author", "kind", "type", "checks", "program", "libraries", "driver", "input", "runs", "arms", "metrics"],
+        ["@game"] = ["name", "description", "author", "kind", "installs"],
+        ["game-install"] = ["name", "recipe", "description"],
+        ["test-check"] = ["id", "level"],
+        ["test-input"] = ["rate_hz", "seconds", "dx", "dy"],
+        ["test-arm"] = ["name", "description", "environment", "hardware"],
+        ["test-metric"] = ["name", "label", "better", "unit"],
+        ["dependency"] = ["name", "role", "url", "sha256", "subtree", "from_base", "steps"],
+        ["patch-ref"] = ["patch"],
+        ["patch-source"] = ["url", "file", "sha256", "strip"],
+        ["engine-base"] = ["id", "url", "sha256", "subtree"],
+        ["build-step"] = ["name", "run", "script", "arguments", "environment", "arch", "cwd"],
+        ["feature-option"] = ["description", "environment", "dll_overrides", "registry", "launch"],
+        ["download-step"] = ["url", "sha256", "as"],
+        ["@runtime"] = ["name", "description", "author", "kind", "license_notice", "versions"],
+        ["wine"] = ["version", "sync", "architecture", "windows_version", "program"],
+        ["launch"] = ["program", "arguments"],
+        ["scripts"] = ["after_setup", "before_launch", "after_exit"],
+        ["uses"] = ["recipe", "runtime", "feature", "version", "options"],
+        ["version"] = ["download", "open", "copy", "into", "options"],
+        ["download"] = ["type", "url", "file", "volume_name", "steps", "sha256"],
+        ["option"] = ["description", "dlls", "environment"],
+        ["step"] = ["install", "install_from_file", "download", "run", "arguments"],
+        ["script"] = ["name", "run"],
+    };
+
+    /// <summary>Old name → new name, by place.</summary>
+    public static readonly IReadOnlyDictionary<(string Place, string Old), string> Renamed = new Dictionary<(string, string), string>
+    {
+        [("@top", "includes")] = "uses",
+        [("@top", "env")] = "environment",
+        [("@top", "install")] = "setup",
+        [("@top", "id")] = "name",
+        [("@top", "type")] = "kind",
+        [("wine", "arch")] = "architecture",
+        [("launch", "target")] = "program",
+        [("launch", "args")] = "arguments",
+        [("scripts", "post_prefix")] = "after_setup",
+        [("scripts", "pre_launch")] = "before_launch",
+        [("scripts", "post_exit")] = "after_exit",
+        [("uses", "provider")] = "runtime",
+        [("uses", "variants")] = "options",
+        [("version", "variants")] = "options",
+        [("version", "source")] = "download",
+        [("version", "extract")] = "copy",
+    };
+
+    /// <summary>Friendly Windows version → the short name winecfg understands.</summary>
+    public static readonly IReadOnlyDictionary<string, string> WindowsVersions = new Dictionary<string, string>
+    {
+        ["Windows 11"] = "win11",
+        ["Windows 10"] = "win10",
+        ["Windows 8.1"] = "win81",
+        ["Windows 8"] = "win8",
+        ["Windows 7"] = "win7",
+        ["Windows XP"] = "winxp",
+    };
+
+    public static readonly string[] Architectures = ["64-bit", "32-bit"];
+    public static readonly string[] SyncModes = ["msync", "esync", "none"];
+
+    public static readonly string[] DllOverrideValues =
+        ["native", "builtin", "native then builtin", "builtin then native", "disabled"];
+
+    private static readonly Dictionary<string, string> Help = new()
+    {
+        ["uses"] = "Other recipes, features and runtimes this one builds on.",
+        ["tests"] = "Check tests (files in recipes/tests) that prove this feature works. Run them with: gamey bottle verify <bottle>.",
+        ["engine"] = "Which Wine to run the game with (a file in recipes/engines). Gamey builds it from source, including the patches your features need.",
+        ["patches"] = "Changes to Wine's source code this feature needs. Gamey applies them when it builds the engine.",
+        ["debug"] = "Debug tags this feature offers: logging (kind: log) or switches for comparing (kind: flag). Off unless switched on for a bottle (gamey bottle debug on) or one run (gamey start --debug <tag>), in any bottle.",
+        ["native"] = "Small Mac libraries this feature brings as C source (name, arch, source: |). Gamey builds them when the bottle is made or refreshed; use the result in settings as {native:<name>}.",
+        ["needs_engine"] = "Abilities the Wine must have for this feature to work.",
+        ["conflicts"] = "Features that can't be used together with this one.",
+        ["registry.*"] = "A Windows registry value set when the bottle is created.",
+        ["wine"] = "Which Wine (the Windows compatibility layer) to run the game with.",
+        ["wine.version"] = "Name of the Wine build.",
+        ["wine.sync"] = "How Wine keeps game threads in sync. msync is the fast choice on macOS.",
+        ["wine.architecture"] = "64-bit or 32-bit Windows.",
+        ["wine.windows_version"] = "Which version of Windows the game should think it runs on (Windows 10 is a good default).",
+        ["wine.program"] = "Optional: full path to a Wine program to use instead of looking for one.",
+        ["environment.*"] = "A setting passed to the game when it starts.",
+        ["dll_overrides.*"] = "Whether Windows uses its own file ('native') or Wine's ('builtin') for this component.",
+        ["setup"] = "Things to install when the bottle is created.",
+        ["launch.program"] = "The Windows program that starts the game or launcher.",
+        ["launch.arguments"] = "Extra options given to that program.",
+        ["scripts.after_setup"] = "Runs once, right after the bottle is created.",
+        ["scripts.before_launch"] = "Runs every time before the game starts.",
+        ["scripts.after_exit"] = "Runs every time after the game closes.",
+        ["runtimes.*"] = "A graphics or Wine component this recipe uses (version and options).",
+        ["runtime.*"] = "Files provided by the chosen runtime options.",
+    };
+
+    public static string? HelpFor(string path)
+    {
+        if (path.StartsWith("registry[")) path = "registry.x";
+        if (Help.TryGetValue(path, out var h)) return h;
+        var dot = path.IndexOf('.');
+        if (dot > 0 && Help.TryGetValue(path[..dot] + ".*", out h)) return h;
+        return null;
+    }
+
+    public static string? Suggest(string word, IEnumerable<string> candidates)
+    {
+        string? best = null; var bestD = 3;
+        foreach (var c in candidates)
+        {
+            var d = Distance(word.ToLowerInvariant(), c.ToLowerInvariant());
+            if (d < bestD) { bestD = d; best = c; }
+        }
+        return best;
+    }
+
+    private static int Distance(string a, string b)
+    {
+        var d = new int[a.Length + 1, b.Length + 1];
+        for (var i = 0; i <= a.Length; i++) d[i, 0] = i;
+        for (var j = 0; j <= b.Length; j++) d[0, j] = j;
+        for (var i = 1; i <= a.Length; i++)
+            for (var j = 1; j <= b.Length; j++)
+                d[i, j] = Math.Min(Math.Min(d[i - 1, j] + 1, d[i, j - 1] + 1), d[i - 1, j - 1] + (a[i - 1] == b[j - 1] ? 0 : 1));
+        return d[a.Length, b.Length];
+    }
+}

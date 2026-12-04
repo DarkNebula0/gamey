@@ -1,0 +1,7 @@
+name: Smooth registry saving
+description: Stops the small pause every 30 seconds while Wine saves its settings.
+author: Gamey
+kind: feature
+
+patches:
+  - patch: wine-server-registry-save

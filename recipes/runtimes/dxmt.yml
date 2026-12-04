@@ -1,0 +1,21 @@
+# Example entry – the version, link and checksum still need to be checked before real use.
+name: DXMT
+description: Open-source translator from DirectX 11 to Metal. Often smoother than D3DMetal in DirectX 11 games.
+author: Gamey
+kind: runtime
+
+versions:
+  "0.40":
+    download:
+      type: manual
+      steps:
+        - Download the macOS release of DXMT from its official project page.
+    copy:
+      - from: d3d11.dll
+        to: lib/wine/x86_64-windows/
+      - from: dxgi.dll
+        to: lib/wine/x86_64-windows/
+    options:
+      default:
+        description: The two files DirectX 11 games need.
+        dlls: [d3d11.dll, dxgi.dll]

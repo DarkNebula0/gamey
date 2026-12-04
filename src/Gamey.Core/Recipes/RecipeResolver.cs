@@ -1,0 +1,982 @@
+using Gamey.Core.Engines;
+using YamlDotNet.Core;
+using YamlDotNet.RepresentationModel;
+
+namespace Gamey.Core.Recipes;
+
+/// <summary>
+/// Resolves a recipe: follows <c>uses</c> depth-first (recipes, features, runtimes), merges (later/child wins;
+/// <c>scripts</c>, <c>setup</c> and <c>launch.arguments</c> lists append, other lists replace), records where each
+/// value came from, collects the engine and the ordered source patches the chosen features need.
+/// The root document may be an unsaved editor buffer; everything it uses is read from disk.
+/// Folders under the recipes root: runtimes/, features/, patches/, engines/.
+/// </summary>
+public sealed class RecipeResolver
+{
+    private static readonly string[] MetaKeys = ["name", "description", "author", "kind", "uses", "engine", "patches", "options", "needs_engine", "conflicts", "icon", "icon_sha256", "installs", "tests", "native", "debug"];
+    private readonly string _root;
+
+    public RecipeResolver(string recipesRoot) => _root = recipesRoot;
+
+    private string RuntimesDir => Path.Combine(_root, "runtimes");
+    private string FeaturesDir => Path.Combine(_root, "features");
+    private string PatchesDir => Path.Combine(_root, "patches");
+    private string EnginesDir => Path.Combine(_root, "engines");
+
+    private sealed record UseRequest(IReadOnlyList<string> Options, string FromPath, int Line);
+
+    private sealed class PatchReq
+    {
+        public required string Name { get; init; }
+        public required string RequestedBy { get; init; }
+        public required string File { get; init; }
+        public required int Line { get; init; }
+        public required IncludeNode Node { get; init; }
+    }
+
+    private sealed class Ctx
+    {
+        public required ResolveResult Res { get; init; }
+        public Dictionary<string, EffectiveEntry> Merged { get; } = new();
+        public List<string> Order { get; } = new();
+        public List<PatchReq> PatchRequests { get; } = new();
+        public Dictionary<string, HashSet<string>> VisitedFeatures { get; } = new();
+        public HashSet<string> VisitedRecipes { get; } = new();
+        public string RootKind { get; set; } = KeyHints.Recipe;
+        public (string Name, string File, int Line)? EngineChoice { get; set; }
+        public List<(string Cap, string Feature, string File, int Line)> NeededCaps { get; } = new();
+        public List<(string A, string B, string File, int Line)> Conflicts { get; } = new();
+    }
+
+    public ResolveResult Resolve(string rootText, string rootPath) => Resolve(rootText, rootPath, []);
+
+    /// <summary>
+    /// Resolves a recipe plus features one bottle switched on for itself (bottle.yml: extra_features). They are applied
+    /// after the recipe, exactly like a last entry under its 'uses', so they win over it and touch no other bottle.
+    /// </summary>
+    public ResolveResult Resolve(string rootText, string rootPath, IReadOnlyList<FeatureUse> extraFeatures) =>
+        Resolve(rootText, rootPath, extraFeatures, []);
+
+    /// <summary>
+    /// As above, plus debug tags ("feature:tag" or a unique "tag"). They are applied last, so they win. A tag whose
+    /// feature the recipe doesn't use brings that feature in (with its native libraries), so a tag works in any bottle.
+    /// </summary>
+    public ResolveResult Resolve(string rootText, string rootPath, IReadOnlyList<FeatureUse> extraFeatures, IReadOnlyList<string> debugTags)
+    {
+        var ctx = new Ctx { Res = new ResolveResult() };
+        ctx.Res.Tree = Visit(rootText, rootPath, new List<string>(), ctx, null, null);
+        foreach (var extra in extraFeatures)
+        {
+            var item = new YamlMappingNode { { "feature", extra.Name } };
+            if (extra.Options.Count > 0) item.Add("options", new YamlSequenceNode(extra.Options.Select(o => new YamlScalarNode(o))));
+            var child = VisitUse(item, BottleFeaturesLabel, [Path.GetFullPath(rootPath)], ctx);
+            child.Note = "this bottle only";
+            ctx.Res.Tree.Children.Add(child);
+        }
+        if (debugTags.Count > 0) ApplyDebugTags(debugTags, rootPath, ctx);
+        Finish(ctx, ctx.Res.Tree);
+        foreach (var k in ctx.Order) ctx.Res.Effective.Add(ctx.Merged[k]);
+        return ctx.Res;
+    }
+
+    // ---------------------------------------------------------------- files
+
+    private IncludeNode Visit(string text, string path, List<string> chain, Ctx ctx, string? expectedKind, UseRequest? use)
+    {
+        var node = new IncludeNode { Label = Path.GetFileNameWithoutExtension(path), File = path };
+        var full = Path.GetFullPath(path);
+        chain.Add(full);
+        if (!ctx.Res.Files.Contains(full)) ctx.Res.Files.Add(full);
+        try
+        {
+            if (!TryParse(text, path, node, ctx, out var root)) return node;
+
+            var kind = Scalar(root, "kind") ?? KeyHints.Recipe;
+            if (!KeyHints.Kinds.Contains(kind))
+            {
+                Report(ctx, node, Severity.Error, $"Unknown kind '{kind}'.", path, LineOf(root, "kind"),
+                    $"Use one of: {string.Join(", ", KeyHints.Kinds)}.");
+                kind = KeyHints.Recipe;
+            }
+            if (expectedKind is not null && kind != expectedKind)
+            {
+                var (file, line) = use is null ? (path, 1) : (use.FromPath, use.Line);
+                Report(ctx, node, Severity.Error, $"'{node.Label}' is a {kind}, not a {expectedKind}.", file, line,
+                    $"Write it as:  - {kind}: {node.Label}");
+                return node;
+            }
+            if (chain.Count == 1) ctx.RootKind = kind;
+            var place = "@" + kind;
+            var isBody = kind is KeyHints.Recipe or KeyHints.Feature;
+
+            if (Scalar(root, "name") is null)
+                Report(ctx, node, Severity.Warning, $"This {kind} has no name yet.", path, 1, "Add a line like:  name: My game setup");
+            CheckKeys(root, place, path, node, ctx);
+            if (kind != KeyHints.Game && Scalar(root, "icon") is { } iconValue && Icons.IconSource.Describe(iconValue, path) is { } iconProblem)
+                Report(ctx, node, Severity.Warning, iconProblem, path, LineOf(root, "icon"));
+
+            var featureName = Path.GetFileNameWithoutExtension(path);
+            if (isBody)
+            {
+                if (Child(root, "uses") is { } uses)
+                {
+                    if (uses is not YamlSequenceNode seq)
+                        Report(ctx, node, Severity.Error, "'uses' must be a list.", path, Line(uses),
+                            "Write each item on its own line starting with  - recipe: …  - feature: …  or  - runtime: …");
+                    else
+                        foreach (var item in seq.Children) node.Children.Add(VisitUse(item, path, chain, ctx));
+                }
+                CheckBodyDetails(root, kind == KeyHints.Feature, path, node, ctx);
+            }
+            switch (kind)
+            {
+                case KeyHints.Recipe:
+                    if (Scalar(root, "engine") is { } engine) ctx.EngineChoice = (engine, path, LineOf(root, "engine"));
+                    break;
+                case KeyHints.Feature:
+                    CollectFeatureRequests(root, featureName, path, node, ctx);
+                    CollectTests(root, path, node, ctx);
+                    CollectNatives(root, featureName, path, node, ctx);
+                    CheckDebugTags(root, path, node, ctx);
+                    break;
+                case KeyHints.Runtime:
+                    CheckRuntimeDetails(root, path, node, ctx);
+                    break;
+                default:
+                    ValidateDefinition(kind, text, path, node, ctx);
+                    break;
+            }
+
+            foreach (var (k, v) in root.Children)
+            {
+                var key = ((YamlScalarNode)k).Value ?? "";
+                if (MetaKeys.Contains(key) || !KeyHints.Allowed[place].Contains(key)) continue;
+                Flatten(v, key, path, ctx, node);
+            }
+
+            if (kind == KeyHints.Feature && use is not null && ctx.VisitedFeatures.TryGetValue(featureName, out var applied))
+                ApplyOptions(root, path, node, ctx, use, applied);
+        }
+        finally { chain.RemoveAt(chain.Count - 1); }
+        return node;
+    }
+
+    private bool TryParse(string text, string path, IncludeNode node, Ctx ctx, out YamlMappingNode root)
+    {
+        root = null!;
+        try
+        {
+            var stream = new YamlStream();
+            stream.Load(new StringReader(text));
+            if (stream.Documents.Count == 0 || stream.Documents[0].RootNode is not YamlMappingNode m)
+            {
+                Report(ctx, node, Severity.Error, "This file is empty or isn't a list of settings.", path, 1, "Start with:  name: My recipe");
+                return false;
+            }
+            root = m;
+            return true;
+        }
+        catch (YamlException ex)
+        {
+            Report(ctx, node, Severity.Error, $"The file can't be read: {ex.Message}", path, (int)ex.Start.Line,
+                "Check the spaces at the start of the line – YAML needs consistent indentation (spaces, not tabs).");
+            return false;
+        }
+    }
+
+    // ---------------------------------------------------------------- uses
+
+    private IncludeNode VisitUse(YamlNode item, string fromPath, List<string> chain, Ctx ctx)
+    {
+        var line = Line(item);
+        var node = new IncludeNode { Label = "(unclear)" };
+        if (item is not YamlMappingNode m)
+        {
+            Report(ctx, node, Severity.Error, "Each item under 'uses' needs to say whether it is a recipe, a feature or a runtime.", fromPath, line,
+                "Write it as:   - recipe: overwatch-base   or   - feature: metal   or   - runtime: d3dmetal");
+            return node;
+        }
+        CheckKeys(m, "uses", fromPath, node, ctx);
+
+        var recipe = Scalar(m, "recipe");
+        var runtime = Scalar(m, "runtime");
+        var feature = Scalar(m, "feature");
+        if (new[] { recipe, runtime, feature }.Count(x => x is not null) != 1)
+        {
+            Report(ctx, node, Severity.Error, "Each item under 'uses' needs exactly one of 'recipe:', 'feature:' or 'runtime:'.", fromPath, line);
+            return node;
+        }
+        if (recipe is not null) return UseRecipe(recipe, fromPath, line, chain, ctx);
+        if (feature is not null) return UseFeature(feature, m, fromPath, line, chain, ctx);
+        return UseRuntime(runtime!, m, fromPath, line, ctx);
+    }
+
+    private IncludeNode UseRecipe(string name, string fromPath, int line, List<string> chain, Ctx ctx)
+    {
+        var node = new IncludeNode { Label = name };
+        var target = Path.GetFullPath(Path.Combine(_root, name + ".yml"));
+        if (chain.Contains(target))
+        {
+            var loop = string.Join(" → ", chain.Concat([target]).Select(Path.GetFileNameWithoutExtension));
+            Report(ctx, node, Severity.Error, $"These recipes use each other in a loop: {loop}", fromPath, line, "Remove one of the 'uses' lines so the chain ends.");
+            return node;
+        }
+        if (!File.Exists(target))
+        {
+            var known = Names(_root);
+            Report(ctx, node, Severity.Error, $"There is no recipe called '{name}'.", fromPath, line,
+                (KeyHints.Suggest(name, known) is { } s ? $"Did you mean '{s}'? " : "") + $"Available recipes: {Join(known)}");
+            return node;
+        }
+        if (!ctx.VisitedRecipes.Add(target)) { node.File = target; node.Note = "already included"; return node; }
+        var child = Visit(File.ReadAllText(target), target, chain, ctx, KeyHints.Recipe, new UseRequest([], fromPath, line));
+        child.Label = name;
+        return child;
+    }
+
+    private IncludeNode UseFeature(string name, YamlMappingNode m, string fromPath, int line, List<string> chain, Ctx ctx)
+    {
+        var node = new IncludeNode { Label = name };
+        var options = ParseOptions(m, name, node, fromPath, ctx);
+        var target = Path.GetFullPath(Path.Combine(FeaturesDir, name + ".yml"));
+        if (chain.Contains(target))
+        {
+            var loop = string.Join(" → ", chain.Concat([target]).Select(Path.GetFileNameWithoutExtension));
+            Report(ctx, node, Severity.Error, $"These features use each other in a loop: {loop}", fromPath, line, "Remove one of the 'uses' lines so the chain ends.");
+            return node;
+        }
+        if (!File.Exists(target))
+        {
+            var known = Names(FeaturesDir);
+            Report(ctx, node, Severity.Error, $"There is no feature called '{name}'.", fromPath, line,
+                (KeyHints.Suggest(name, known) is { } s ? $"Did you mean '{s}'? " : "") + $"Available features: {Join(known)}");
+            return node;
+        }
+
+        var use = new UseRequest(options, fromPath, line);
+        var fu = ctx.Res.Features.FirstOrDefault(f => f.Name == name);
+        if (fu is null) ctx.Res.Features.Add(fu = new FeatureUse { Name = name });
+        foreach (var o in options) if (!fu.Options.Contains(o)) fu.Options.Add(o);
+
+        if (ctx.VisitedFeatures.TryGetValue(name, out var applied))
+        {
+            // Already included once: only switch on any extra options.
+            node.File = target; node.Note = "already included";
+            var again = new YamlStream();
+            again.Load(new StringReader(File.ReadAllText(target)));
+            if (again.Documents[0].RootNode is YamlMappingNode r) ApplyOptions(r, target, node, ctx, use, applied);
+            return node;
+        }
+        ctx.VisitedFeatures[name] = new HashSet<string>();
+        var child = Visit(File.ReadAllText(target), target, chain, ctx, KeyHints.Feature, use);
+        child.Label = options.Count > 0 ? $"{name}  [{string.Join(", ", options)}]" : name;
+        return child;
+    }
+
+    private IncludeNode UseRuntime(string name, YamlMappingNode m, string fromPath, int line, Ctx ctx)
+    {
+        var node = new IncludeNode { Label = name };
+        var version = Scalar(m, "version");
+        if (string.IsNullOrWhiteSpace(version))
+        {
+            Report(ctx, node, Severity.Error, $"'{name}' needs a version.", fromPath, line, "Add a line like:  version: \"3.0\"");
+            return node;
+        }
+        var options = ParseOptions(m, name, node, fromPath, ctx);
+
+        var file = Path.Combine(RuntimesDir, name + ".yml");
+        node.Label = $"{name} {version}";
+        if (!File.Exists(file))
+        {
+            var known = Names(RuntimesDir);
+            Report(ctx, node, Severity.Warning, $"There is no runtime called '{name}'.", fromPath, line,
+                (KeyHints.Suggest(name, known) is { } s ? $"Did you mean '{s}'? " : "") + $"Available runtimes: {Join(known)}");
+            return node;
+        }
+
+        YamlMappingNode? doc;
+        try
+        {
+            var stream = new YamlStream();
+            stream.Load(new StringReader(File.ReadAllText(file)));
+            doc = stream.Documents[0].RootNode as YamlMappingNode;
+        }
+        catch (Exception ex)
+        {
+            Report(ctx, node, Severity.Error, $"The runtime file for '{name}' can't be read: {ex.Message}", file, 1);
+            return node;
+        }
+
+        var versions = doc is null ? null : Child(doc, "versions") as YamlMappingNode;
+        var verNode = versions is null ? null : Child(versions, version!) as YamlMappingNode;
+        if (verNode is null)
+        {
+            var known = versions is null ? "none" : string.Join(", ", versions.Children.Keys.Select(k => ((YamlScalarNode)k).Value));
+            Report(ctx, node, Severity.Error, $"{name} has no version '{version}'.", fromPath, line, $"Available versions: {known}");
+            return node;
+        }
+
+        var defined = Child(verNode, "options") as YamlMappingNode;
+        foreach (var opt in options)
+        {
+            if (defined is null || Child(defined, opt) is not YamlMappingNode om)
+            {
+                var names = defined is null ? [] : defined.Children.Keys.Select(k => ((YamlScalarNode)k).Value ?? "").ToArray();
+                Report(ctx, node, Severity.Error, $"'{opt}' is not an option of {name} {version}.", fromPath, line,
+                    (KeyHints.Suggest(opt, names) is { } s ? $"Did you mean '{s}'? " : "") + $"Choose from: {string.Join(", ", names)}");
+                continue;
+            }
+            var src = $"{file}#{opt}";
+            if (Child(om, "environment") is YamlMappingNode env)
+                foreach (var (ek, ev) in env.Children) Flatten(ev, $"environment.{((YamlScalarNode)ek).Value}", src, ctx, node);
+            if (Child(om, "dlls") is { } dlls) Flatten(dlls, $"runtime.{name}.dlls", src, ctx, node);
+        }
+
+        node.Note = options.Count > 0 ? $"options: {string.Join(", ", options)}" : null;
+        node.File = file;
+        var fullRuntimeFile = Path.GetFullPath(file);
+        if (!ctx.Res.Files.Contains(fullRuntimeFile)) ctx.Res.Files.Add(fullRuntimeFile);
+        if (!ctx.Res.Runtimes.Any(r => r.Name == name && r.Version == version && r.Options.SequenceEqual(options)))
+            ctx.Res.Runtimes.Add(new RuntimeUse { Name = name, Version = version!, Options = options });
+        Set(ctx, new EffectiveEntry($"runtimes.{name}",
+            [new SourcedValue(options.Count > 0 ? $"{version} ({string.Join(", ", options)})" : version!, fromPath, line)], false));
+        return node;
+    }
+
+    private List<string> ParseOptions(YamlMappingNode m, string name, IncludeNode node, string fromPath, Ctx ctx)
+    {
+        var options = new List<string>();
+        if (Child(m, "options") is not { } on) return options;
+        if (on is YamlSequenceNode os)
+            foreach (var c in os.Children)
+            {
+                if (c is YamlScalarNode { Value: { Length: > 0 } t }) options.Add(t);
+                else Report(ctx, node, Severity.Error, "Each option is just a name.", fromPath, Line(c), "Example:\n    options:\n      - slim");
+            }
+        else Report(ctx, node, Severity.Error, "'options' must be a list.", fromPath, Line(on), "Write each option on its own line starting with  - ");
+        return options;
+    }
+
+    /// <summary>Switches on the chosen options of a feature (each adds environment, DLL overrides, registry values, launch flags).</summary>
+    private void ApplyOptions(YamlMappingNode root, string path, IncludeNode node, Ctx ctx, UseRequest use, HashSet<string> applied)
+    {
+        var defined = Child(root, "options") as YamlMappingNode;
+        foreach (var opt in use.Options)
+        {
+            if (!applied.Add(opt)) continue;
+            if (defined is null || Child(defined, opt) is not YamlMappingNode om)
+            {
+                var names = defined is null ? [] : defined.Children.Keys.Select(k => ((YamlScalarNode)k).Value ?? "").ToArray();
+                Report(ctx, node, Severity.Error, $"'{opt}' is not an option of the feature '{Path.GetFileNameWithoutExtension(path)}'.", use.FromPath, use.Line,
+                    (KeyHints.Suggest(opt, names) is { } s ? $"Did you mean '{s}'? " : "") + (names.Length == 0 ? "This feature has no options." : $"Choose from: {string.Join(", ", names)}"));
+                continue;
+            }
+            var src = $"{path}#{opt}";
+            foreach (var key in new[] { "environment", "dll_overrides", "registry", "launch" })
+                if (Child(om, key) is { } v) Flatten(v, key, src, ctx, node);
+        }
+    }
+
+    // ---------------------------------------------------------------- features: patches, needs, conflicts
+
+    /// <summary>A feature may name check tests that prove it works. They must exist and be check tests.</summary>
+    private void CollectTests(YamlMappingNode root, string path, IncludeNode node, Ctx ctx)
+    {
+        if (Child(root, "tests") is not { } tests) return;
+        if (tests is not YamlSequenceNode seq)
+        {
+            Report(ctx, node, Severity.Error, "'tests' must be a list.", path, Line(tests), "Write it as:\n    tests:\n      - metal");
+            return;
+        }
+        var dir = Path.Combine(_root, "tests");
+        var known = Names(dir);
+        foreach (var item in seq.Children)
+        {
+            if (item is not YamlScalarNode { Value: { Length: > 0 } id })
+            {
+                Report(ctx, node, Severity.Error, "Each test is just a name.", path, Line(item), "Example:\n    tests:\n      - metal");
+                continue;
+            }
+            var file = Path.Combine(dir, id + ".yml");
+            if (!File.Exists(file))
+            {
+                Report(ctx, node, Severity.Warning, $"There is no test called '{id}'.", path, Line(item),
+                    (KeyHints.Suggest(id, known) is { } s ? $"Did you mean '{s}'? " : "") + $"Tests: {Join(known)}");
+                continue;
+            }
+            bool isCheck;
+            try { isCheck = Testing.TestDefinition.Parse(File.ReadAllText(file), file).IsCheck; }
+            catch (Exception) { isCheck = false; }
+            if (!isCheck) { Report(ctx, node, Severity.Warning, $"'{id}' is a comparison test; a feature can only list check tests.", path, Line(item), "Check tests have  type: check."); continue; }
+            if (!ctx.Res.Tests.Contains(id)) ctx.Res.Tests.Add(id);
+            var full = Path.GetFullPath(file);
+            if (!ctx.Res.Files.Contains(full)) ctx.Res.Files.Add(full);
+        }
+    }
+
+    /// <summary>Where problems with debug tags are reported (they are chosen per bottle or per run, not in a recipe file).</summary>
+    public const string DebugTagsLabel = "debug tags";
+
+    /// <summary>Every debug tag the features in this recipes folder offer, sorted by feature and tag.</summary>
+    public IReadOnlyList<DebugTagInfo> DebugCatalog()
+    {
+        var list = new List<DebugTagInfo>();
+        foreach (var name in Names(FeaturesDir))
+        {
+            if (LoadMapping(Path.Combine(FeaturesDir, name + ".yml")) is not { } root || Child(root, "debug") is not YamlMappingNode tags) continue;
+            foreach (var (k, v) in tags.Children)
+                if (k is YamlScalarNode { Value: { Length: > 0 } tag } && v is YamlMappingNode tm)
+                    list.Add(new DebugTagInfo(name, tag, Scalar(tm, "kind") ?? "log", Scalar(tm, "description") ?? ""));
+        }
+        return list;
+    }
+
+    /// <summary>Finds a tag by "feature:tag" or by its short name; returns null and a message when it is unknown or ambiguous.</summary>
+    public DebugTagInfo? FindDebugTag(string wanted, out string? problem)
+    {
+        problem = null;
+        var all = DebugCatalog();
+        var matches = wanted.Contains(':') ? all.Where(t => t.FullName == wanted).ToList() : all.Where(t => t.Tag == wanted).ToList();
+        if (matches.Count == 1) return matches[0];
+        problem = matches.Count > 1
+            ? $"The debug tag '{wanted}' exists in several features: {string.Join(", ", matches.Select(m => m.FullName))}. Write the full name."
+            : $"There is no debug tag '{wanted}'." + (KeyHints.Suggest(wanted, all.Select(t => wanted.Contains(':') ? t.FullName : t.Tag).ToArray()) is { } s ? $" Did you mean '{s}'?" : "") + "  (list them: gamey debug list)";
+        return null;
+    }
+
+    private static YamlMappingNode? LoadMapping(string file)
+    {
+        try
+        {
+            var s = new YamlStream();
+            s.Load(new StringReader(File.ReadAllText(file)));
+            return s.Documents.Count > 0 ? s.Documents[0].RootNode as YamlMappingNode : null;
+        }
+        catch (Exception) { return null; }
+    }
+
+    private void ApplyDebugTags(IReadOnlyList<string> wantedTags, string rootPath, Ctx ctx)
+    {
+        var node = new IncludeNode { Label = DebugTagsLabel };
+        foreach (var wanted in wantedTags.Distinct())
+        {
+            if (FindDebugTag(wanted, out var problem) is not { } tag) { Report(ctx, node, Severity.Error, problem!, DebugTagsLabel, 1); continue; }
+            if (ctx.Res.DebugTags.Contains(tag.FullName)) continue;
+            if (!ctx.VisitedFeatures.ContainsKey(tag.Feature))
+            {
+                // the bottle doesn't use this feature: bring it in (base settings and native libraries) for the tag
+                var child = VisitUse(new YamlMappingNode { { "feature", tag.Feature } }, DebugTagsLabel, [Path.GetFullPath(rootPath)], ctx);
+                child.Note = $"brought in by debug tag {tag.FullName}";
+                node.Children.Add(child);
+            }
+            var file = Path.Combine(FeaturesDir, tag.Feature + ".yml");
+            if (LoadMapping(file) is { } root && Child(root, "debug") is YamlMappingNode tags && Child(tags, tag.Tag) is YamlMappingNode tm)
+            {
+                var src = $"{Path.GetFullPath(file)}#debug:{tag.Tag}";
+                foreach (var key in new[] { "environment", "dll_overrides", "launch" })
+                    if (Child(tm, key) is { } v) Flatten(v, key, src, ctx, node);
+                ctx.Res.DebugTags.Add(tag.FullName);
+                node.Children.Add(new IncludeNode { Label = $"debug: {tag.FullName}", File = file, Note = tag.Kind });
+            }
+        }
+        ctx.Res.Tree.Children.Add(node);
+    }
+
+    /// <summary>`debug:` – tags are a mapping name → { description, kind log|flag, environment / dll_overrides / launch }.</summary>
+    private static void CheckDebugTags(YamlMappingNode root, string path, IncludeNode node, Ctx ctx)
+    {
+        if (Child(root, "debug") is not { } d) return;
+        const string Example = "Write it as:\n    debug:\n      my-log:\n        description: What it logs\n        kind: log\n        environment:\n          MY_LOG: \"1\"";
+        if (d is not YamlMappingNode tags) { Report(ctx, node, Severity.Error, "'debug' must be a list of named tags.", path, Line(d), Example); return; }
+        foreach (var (k, v) in tags.Children)
+        {
+            var name = (k as YamlScalarNode)?.Value ?? "";
+            if (!NativeName.IsMatch(name)) { Report(ctx, node, Severity.Error, $"'{name}' is not a usable name for a debug tag.", path, Line(k), "Use small letters, digits and dashes, e.g.  pipelines"); continue; }
+            if (v is not YamlMappingNode tm) { Report(ctx, node, Severity.Error, $"Debug tag '{name}' needs a description and what it switches on.", path, Line(v), Example); continue; }
+            CheckKeys(tm, "debug-tag", path, node, ctx);
+            if (string.IsNullOrWhiteSpace(Scalar(tm, "description")))
+                Report(ctx, node, Severity.Error, $"Debug tag '{name}' has no description.", path, Line(tm), "Say in one line what it logs or changes:  description: …");
+            if (Scalar(tm, "kind") is { } kind && kind is not ("log" or "flag"))
+                Report(ctx, node, Severity.Error, $"Debug tag '{name}': kind must be log (only observes) or flag (changes behaviour).", path, LineOf(tm, "kind"));
+        }
+    }
+
+    /// <summary>Where problems with a bottle's own features are reported (they are not written in any recipe file).</summary>
+    public const string BottleFeaturesLabel = "bottle.yml (extra_features)";
+
+    private static readonly System.Text.RegularExpressions.Regex NativeName = new("^[a-z0-9][a-z0-9-]{0,39}$");
+
+    /// <summary>`native:` – Mac libraries a feature carries as source text. Checked here, built by the bottle service.</summary>
+    private static void CollectNatives(YamlMappingNode root, string feature, string path, IncludeNode node, Ctx ctx)
+    {
+        if (Child(root, "native") is not { } n) return;
+        const string Example = "Write it as:\n    native:\n      - name: my-shim\n        arch: x86_64\n        source: |\n          #include <stdio.h>\n          …";
+        if (n is not YamlSequenceNode seq) { Report(ctx, node, Severity.Error, "'native' must be a list.", path, Line(n), Example); return; }
+        foreach (var item in seq.Children)
+        {
+            if (item is not YamlMappingNode m) { Report(ctx, node, Severity.Error, "Each entry under 'native' needs a name and a source.", path, Line(item), Example); continue; }
+            CheckKeys(m, "native", path, node, ctx);
+            var lib = new NativeLibrary
+            {
+                Name = Scalar(m, "name") ?? "", Feature = feature,
+                Language = Scalar(m, "language") ?? "c", Output = Scalar(m, "output") ?? "dylib", Arch = Scalar(m, "arch") ?? "x86_64",
+                Source = Scalar(m, "source") ?? "",
+            };
+            var line = Line(item);
+            if (!NativeName.IsMatch(lib.Name)) { Report(ctx, node, Severity.Error, $"'{lib.Name}' is not a usable name for a native library.", path, line, "Use small letters, digits and dashes, e.g.  name: d3dm-pso-shim"); continue; }
+            if (lib.Language != "c") { Report(ctx, node, Severity.Error, $"Native library '{lib.Name}': only  language: c  is supported.", path, LineOf(m, "language")); continue; }
+            if (lib.Output != "dylib") { Report(ctx, node, Severity.Error, $"Native library '{lib.Name}': only  output: dylib  is supported.", path, LineOf(m, "output")); continue; }
+            if (lib.Arch is not ("x86_64" or "arm64")) { Report(ctx, node, Severity.Error, $"Native library '{lib.Name}': arch must be x86_64 (Wine under Rosetta) or arm64.", path, LineOf(m, "arch")); continue; }
+            if (string.IsNullOrWhiteSpace(lib.Source)) { Report(ctx, node, Severity.Error, $"Native library '{lib.Name}' has no source.", path, line, "Put the C source right here:\n    source: |\n      …"); continue; }
+            if (LooksLikeFilePath(lib.Source.Trim())) { Report(ctx, node, Severity.Error, $"Native library '{lib.Name}': 'source' must be the C code itself, not a file name.", path, LineOf(m, "source"), "Recipes are self-contained: paste the code as a block (source: |)."); continue; }
+            if (ctx.Res.Natives.FirstOrDefault(x => x.Name == lib.Name) is { } other)
+            {
+                if (other.Sha256 != lib.Sha256)
+                    Report(ctx, node, Severity.Error, $"Two different native libraries are called '{lib.Name}' (features '{other.Feature}' and '{feature}').", path, line, "Give one of them another name.");
+                continue;
+            }
+            ctx.Res.Natives.Add(lib);
+        }
+    }
+
+    private void CollectFeatureRequests(YamlMappingNode root, string feature, string path, IncludeNode node, Ctx ctx)
+    {
+        if (Child(root, "patches") is { } pn)
+        {
+            if (pn is not YamlSequenceNode ps)
+                Report(ctx, node, Severity.Error, "'patches' must be a list.", path, Line(pn), "Write each patch as:   - patch: wine-mouselook");
+            else
+                foreach (var item in ps.Children)
+                {
+                    if (item is not YamlMappingNode pm || Scalar(pm, "patch") is not { Length: > 0 } name)
+                    {
+                        Report(ctx, node, Severity.Error, "Each patch needs a name.", path, Line(item), "Write it as:   - patch: wine-mouselook");
+                        continue;
+                    }
+                    CheckKeys(pm, "patch-ref", path, node, ctx);
+                    var child = new IncludeNode { Label = "patch: " + name, File = Path.Combine(PatchesDir, name + ".yml") };
+                    node.Children.Add(child);
+                    ctx.PatchRequests.Add(new PatchReq { Name = name, RequestedBy = $"feature '{feature}'", File = path, Line = Line(item), Node = child });
+                }
+        }
+        foreach (var (key, list) in new[] { ("needs_engine", true), ("conflicts", false) })
+            if (Child(root, key) is { } n)
+            {
+                if (n is not YamlSequenceNode seq) { Report(ctx, node, Severity.Error, $"'{key}' must be a list of names.", path, Line(n)); continue; }
+                foreach (var c in seq.Children)
+                {
+                    if (c is not YamlScalarNode { Value: { Length: > 0 } v }) { Report(ctx, node, Severity.Error, $"Each entry under '{key}' is just a name.", path, Line(c)); continue; }
+                    if (list) ctx.NeededCaps.Add((v, feature, path, Line(c)));
+                    else ctx.Conflicts.Add((feature, v, path, Line(c)));
+                }
+            }
+    }
+
+    // ---------------------------------------------------------------- end of resolve: patches + engine
+
+    private void Finish(Ctx ctx, IncludeNode rootNode)
+    {
+        var res = ctx.Res;
+        var present = res.Features.Select(f => f.Name).ToHashSet();
+        foreach (var c in ctx.Conflicts.Where(c => present.Contains(c.B)))
+            Report(ctx, rootNode, Severity.Error, $"The feature '{c.A}' can't be used together with '{c.B}'.", c.File, c.Line, $"Remove one of them from 'uses'.");
+
+        if (ctx.PatchRequests.Count > 0)
+        {
+            var (ordered, problems) = PatchSeries.Order(ctx.PatchRequests.Select(r => new PatchRequest(r.Name, r.RequestedBy)), PatchesDir);
+            foreach (var pr in problems)
+            {
+                var req = ctx.PatchRequests.FirstOrDefault(r => r.Name == pr.PatchName) ?? ctx.PatchRequests[0];
+                Report(ctx, req.Node, Severity.Error, pr.Message, req.File, req.Line, pr.Hint);
+            }
+            res.Patches.AddRange(ordered);
+            foreach (var p in ordered)
+            {
+                var f = Path.GetFullPath(p.Def.FilePath);
+                if (!res.Files.Contains(f)) res.Files.Add(f);
+                foreach (var req in ctx.PatchRequests.Where(r => r.Name == p.Name))
+                    req.Node.Note = $"for {p.Def.Target} ({p.Def.License})";
+            }
+        }
+
+        var choice = ctx.EngineChoice;
+        var needsEngine = res.Patches.Count > 0 || ctx.NeededCaps.Count > 0;
+        if (choice is null)
+        {
+            if (needsEngine && ctx.RootKind == KeyHints.Recipe)
+            {
+                var (file, line) = res.Patches.Count > 0 && ctx.PatchRequests.Count > 0
+                    ? (ctx.PatchRequests[0].File, ctx.PatchRequests[0].Line) : (ctx.NeededCaps[0].File, ctx.NeededCaps[0].Line);
+                Report(ctx, rootNode, Severity.Error, "These features need a specially built Wine, so the recipe must say which one.", file, line,
+                    $"Add a line like:  engine: {Names(EnginesDir).FirstOrDefault() ?? "cx-wine-26.3"}   (available engines: {Join(Names(EnginesDir))})");
+            }
+            return;
+        }
+
+        var engineFile = Path.Combine(EnginesDir, choice.Value.Name + ".yml");
+        var engineNode = new IncludeNode { Label = "engine: " + choice.Value.Name, File = engineFile };
+        rootNode.Children.Add(engineNode);
+        if (!File.Exists(engineFile))
+        {
+            var known = Names(EnginesDir);
+            Report(ctx, engineNode, Severity.Error, $"There is no engine called '{choice.Value.Name}'.", choice.Value.File, choice.Value.Line,
+                (KeyHints.Suggest(choice.Value.Name, known) is { } s ? $"Did you mean '{s}'? " : "") + $"Available engines: {Join(known)}");
+            return;
+        }
+
+        EngineDefinition def;
+        try { def = EngineDefinition.Load(engineFile); }
+        catch (Exception ex)
+        {
+            Report(ctx, engineNode, Severity.Error, $"The engine file '{choice.Value.Name}' can't be read: {ex.Message}", engineFile, 1);
+            return;
+        }
+        var fullEngine = Path.GetFullPath(engineFile);
+        if (!res.Files.Contains(fullEngine)) res.Files.Add(fullEngine);
+
+        var bad = false;
+        foreach (var p in def.Validate())
+        {
+            Report(ctx, engineNode, p.IsError ? Severity.Error : Severity.Warning, $"Engine '{choice.Value.Name}': {p.Message}", engineFile, 1, p.Hint);
+            bad |= p.IsError;
+        }
+
+        var provided = def.Provides.Concat(res.Patches.SelectMany(p => p.Def.Provides)).ToHashSet();
+        foreach (var (cap, feature, file, line) in ctx.NeededCaps.Where(n => !provided.Contains(n.Cap)))
+        {
+            Report(ctx, engineNode, Severity.Error, $"The feature '{feature}' needs a Wine that can '{cap}', but the engine '{choice.Value.Name}' doesn't offer that.", file, line,
+                provided.Count == 0 ? "Add a feature whose patch provides it, or choose another engine." : $"This engine offers: {string.Join(", ", provided.Order())}.");
+            bad = true;
+        }
+        foreach (var p in res.Patches.Where(p => def.Base?.Id is not null && p.Def.Base != def.Base.Id))
+        {
+            var req = ctx.PatchRequests.FirstOrDefault(r => r.Name == p.Name);
+            Report(ctx, engineNode, Severity.Error, $"The patch '{p.Name}' is made for '{p.Def.Base}', but the engine '{choice.Value.Name}' is based on '{def.Base!.Id}'.",
+                req?.File ?? choice.Value.File, req?.Line ?? choice.Value.Line, "Use a patch for this Wine, or an engine with the matching base.");
+            bad = true;
+        }
+        if (res.Diagnostics.Any(d => d.Severity == Severity.Error && ctx.PatchRequests.Any(r => r.Node.Problem == Severity.Error))) bad = true;
+
+        res.Engine = choice.Value.Name;
+        res.EngineDefinition = def;
+        if (!bad)
+        {
+            res.EngineFingerprint = EngineFingerprint.Compute(def, res.Patches.Select(p => p.Def));
+            engineNode.Note = $"build {EngineFingerprint.Short(res.EngineFingerprint)}";
+        }
+
+        Set(ctx, new EffectiveEntry("engine", [new SourcedValue(choice.Value.Name, choice.Value.File, choice.Value.Line)], false));
+        if (res.EngineFingerprint is not null)
+            Set(ctx, new EffectiveEntry("engine.build", [new SourcedValue(EngineFingerprint.Short(res.EngineFingerprint), engineFile, 1)], false));
+        if (res.Patches.Count > 0)
+            Set(ctx, new EffectiveEntry("engine.patches",
+                res.Patches.Select(p =>
+                {
+                    var req = ctx.PatchRequests.FirstOrDefault(r => r.Name == p.Name);
+                    return new SourcedValue(p.Name, req?.File ?? p.Def.FilePath, req?.Line ?? 1);
+                }).ToList(), false));
+    }
+
+    // ---------------------------------------------------------------- checks
+
+    private static void CheckBodyDetails(YamlMappingNode root, bool isFeature, string path, IncludeNode node, Ctx ctx)
+    {
+        foreach (var (key, place) in new[] { ("wine", "wine"), ("launch", "launch"), ("scripts", "scripts") })
+            if (Child(root, key) is YamlMappingNode sub) CheckKeys(sub, place, path, node, ctx);
+
+        if (Child(root, "wine") is YamlMappingNode wine)
+        {
+            CheckChoice(wine, "windows_version", KeyHints.WindowsVersions.Keys, path, node, ctx);
+            CheckChoice(wine, "architecture", KeyHints.Architectures, path, node, ctx);
+            CheckChoice(wine, "sync", KeyHints.SyncModes, path, node, ctx);
+        }
+
+        CheckDllOverrides(Child(root, "dll_overrides"), path, node, ctx);
+
+        if (isFeature && Child(root, "options") is YamlMappingNode opts)
+            foreach (var (_, o) in opts.Children)
+                if (o is YamlMappingNode om)
+                {
+                    CheckKeys(om, "feature-option", path, node, ctx);
+                    CheckDllOverrides(Child(om, "dll_overrides"), path, node, ctx);
+                    if (Child(om, "launch") is YamlMappingNode ol) CheckKeys(ol, "launch", path, node, ctx);
+                }
+
+        if (Child(root, "setup") is YamlSequenceNode steps)
+            foreach (var s in steps.Children)
+            {
+                if (s is not YamlMappingNode sm) { Report(ctx, node, Severity.Error, "Each setup step needs a name, like 'install: steam'.", path, Line(s)); continue; }
+                CheckKeys(sm, "step", path, node, ctx);
+                if (Scalar(sm, "install_from_file") is { } instFile)
+                {
+                    var argNode = Child(sm, "arguments");
+                    var argList = argNode switch
+                    {
+                        YamlSequenceNode q => q.Children.OfType<YamlScalarNode>().Select(a => a.Value ?? "").ToList(),
+                        YamlScalarNode { Value: { } v } => v.Split(' ', StringSplitOptions.RemoveEmptyEntries).ToList(),
+                        _ => new List<string>()
+                    };
+                    if (instFile.Contains('/') || instFile.Contains(".."))
+                        Report(ctx, node, Severity.Error, "'install_from_file' takes the name of a downloaded file, without folders.", path, Line(sm), "Download it first with a download step ('as:' is the name).");
+                    else ctx.Res.Installs.Add(new InstallFileStep { File = instFile, Arguments = argList });
+                }
+                if (Child(sm, "download") is YamlMappingNode dl)
+                {
+                    CheckKeys(dl, "download-step", path, node, ctx);
+                    if (Scalar(dl, "url") is null)
+                        Report(ctx, node, Severity.Error, "A download step needs a 'url'.", path, Line(dl));
+                    if (Scalar(dl, "sha256") is not { } sha || !System.Text.RegularExpressions.Regex.IsMatch(sha, "^[a-f0-9]{64}$"))
+                        Report(ctx, node, Severity.Warning, "This download isn't pinned to a sha256, so Gamey can't tell if the file was swapped.", path, Line(dl),
+                            "Add:  sha256: <64 hex characters>   (shasum -a 256 the-file)");
+                    if (Scalar(dl, "as") is null)
+                        Report(ctx, node, Severity.Error, "A download step needs 'as:' – the file name to save it under.", path, Line(dl));
+                    else if (Scalar(dl, "as")!.Contains('/') || Scalar(dl, "as")!.Contains(".."))
+                        Report(ctx, node, Severity.Error, "'as:' must be a plain file name, without folders.", path, Line(dl));
+                    else if (Scalar(dl, "url") is { } dlUrl)
+                        ctx.Res.Downloads.Add(new DownloadStep { Url = dlUrl, Sha256 = Scalar(dl, "sha256") ?? "", As = Scalar(dl, "as")! });
+                }
+                else if (Child(sm, "download") is { } bad)
+                    Report(ctx, node, Severity.Error, "A download step needs url, sha256 and as.", path, Line(bad),
+                        "Write it as:\n    - download:\n        url: https://…\n        sha256: …\n        as: Setup.exe");
+            }
+
+        if (Child(root, "scripts") is YamlMappingNode scripts)
+            foreach (var (_, list) in scripts.Children)
+                if (list is YamlSequenceNode ls)
+                    foreach (var item in ls.Children)
+                    {
+                        if (item is not YamlMappingNode im) { Report(ctx, node, Severity.Error, "Write scripts as a block of commands:  - run: |", path, Line(item), ScriptFix); continue; }
+                        CheckKeys(im, "script", path, node, ctx);
+                        var run = Scalar(im, "run");
+                        if (string.IsNullOrWhiteSpace(run)) Report(ctx, node, Severity.Error, "A script needs 'run:' with the commands to run.", path, Line(item), ScriptFix);
+                        else if (LooksLikeFilePath(run))
+                            Report(ctx, node, Severity.Error, $"'{run.Trim()}' points at a loose file. Recipes are self-contained: put the commands in the recipe.", path, Line(item), ScriptFix);
+                    }
+    }
+
+    private const string ScriptFix = "Write the commands right here:\n    run: |\n      wine reg add \"HKCU\\Software\\Wine\\Mac Driver\" /v RetinaMode /d Y /f\nTo use something from the internet, add a download step (url + sha256) instead.";
+
+    /// <summary>One word with a slash or a file extension and no spaces/newlines: a path, not commands.</summary>
+    public static bool LooksLikeFilePath(string text)
+    {
+        var t = text.Trim();
+        if (t.Length == 0 || t.Any(char.IsWhiteSpace)) return false;
+        return t.Contains('/') || Path.HasExtension(t);
+    }
+
+    private static void CheckDllOverrides(YamlNode? n, string path, IncludeNode node, Ctx ctx)
+    {
+        if (n is YamlMappingNode dll)
+            foreach (var (k, v) in dll.Children)
+                if (v is YamlScalarNode { Value: { } val } && !KeyHints.DllOverrideValues.Contains(val))
+                    Report(ctx, node, Severity.Warning, $"'{val}' isn't a known way to handle {((YamlScalarNode)k).Value}.", path, Line(v),
+                        $"Use one of: {string.Join(", ", KeyHints.DllOverrideValues)}");
+    }
+
+    private static void CheckChoice(YamlMappingNode map, string key, IEnumerable<string> allowed, string path, IncludeNode node, Ctx ctx)
+    {
+        if (Child(map, key) is YamlScalarNode { Value: { } v } n && !allowed.Contains(v))
+            Report(ctx, node, Severity.Warning, $"'{v}' isn't a known value for {key}.", path, Line(n), $"Use one of: {string.Join(", ", allowed)}");
+    }
+
+    private static void CheckRuntimeDetails(YamlMappingNode root, string path, IncludeNode node, Ctx ctx)
+    {
+        if (Child(root, "versions") is not YamlMappingNode versions) return;
+        foreach (var (_, v) in versions.Children)
+        {
+            if (v is not YamlMappingNode vm) continue;
+            CheckKeys(vm, "version", path, node, ctx);
+            if (Child(vm, "download") is YamlMappingNode dl) CheckKeys(dl, "download", path, node, ctx);
+            if (Child(vm, "options") is YamlMappingNode opts)
+                foreach (var (_, o) in opts.Children)
+                    if (o is YamlMappingNode om) CheckKeys(om, "option", path, node, ctx);
+        }
+    }
+
+    /// <summary>Patch and engine files, opened on their own in the Studio, get the same checks the resolver applies when they are used.</summary>
+    private void ValidateDefinition(string kind, string text, string path, IncludeNode node, Ctx ctx)
+    {
+        IEnumerable<DefinitionProblem> problems;
+        try
+        {
+            problems = kind switch
+            {
+                KeyHints.Patch => PatchDefinition.Parse(text, path).Validate(),
+                KeyHints.Test => Testing.TestDefinition.Parse(text, path).Validate(),
+                KeyHints.Game => Games.GameDefinition.Parse(text, path).Validate(_root),
+                _ => EngineDefinition.Parse(text, path).Validate(),
+            };
+        }
+        catch (Exception ex)
+        {
+            Report(ctx, node, Severity.Error, $"This {kind} file can't be understood: {ex.Message}", path, 1);
+            return;
+        }
+        foreach (var p in problems) Report(ctx, node, p.IsError ? Severity.Error : Severity.Warning, p.Message, path, 1, p.Hint);
+
+        var root = new YamlStream();
+        root.Load(new StringReader(text));
+        if (root.Documents[0].RootNode is not YamlMappingNode m) return;
+        if (kind == KeyHints.Patch && Child(m, "source") is YamlMappingNode src) CheckKeys(src, "patch-source", path, node, ctx);
+        if (kind == KeyHints.Game && Child(m, "installs") is YamlSequenceNode installs)
+            foreach (var i in installs.Children) if (i is YamlMappingNode im) CheckKeys(im, "game-install", path, node, ctx);
+        if (kind == KeyHints.Test)
+        {
+            if (Child(m, "checks") is YamlSequenceNode checks)
+                foreach (var x in checks.Children) if (x is YamlMappingNode cm) CheckKeys(cm, "test-check", path, node, ctx);
+            if (Child(m, "input") is YamlMappingNode inp) CheckKeys(inp, "test-input", path, node, ctx);
+            if (Child(m, "arms") is YamlSequenceNode arms)
+                foreach (var a in arms.Children) if (a is YamlMappingNode am) CheckKeys(am, "test-arm", path, node, ctx);
+            if (Child(m, "metrics") is YamlSequenceNode metrics)
+                foreach (var x in metrics.Children) if (x is YamlMappingNode mm) CheckKeys(mm, "test-metric", path, node, ctx);
+        }
+        if (kind == KeyHints.Engine)
+        {
+            if (Child(m, "base") is YamlMappingNode b) CheckKeys(b, "engine-base", path, node, ctx);
+            if (Child(m, "build") is YamlSequenceNode steps)
+                foreach (var s in steps.Children) if (s is YamlMappingNode sm) CheckKeys(sm, "build-step", path, node, ctx);
+            if (Child(m, "dependencies") is YamlSequenceNode deps)
+                foreach (var d in deps.Children)
+                {
+                    if (d is not YamlMappingNode dm) continue;
+                    CheckKeys(dm, "dependency", path, node, ctx);
+                    if (Child(dm, "steps") is YamlSequenceNode dsteps)
+                        foreach (var s in dsteps.Children) if (s is YamlMappingNode sm) CheckKeys(sm, "build-step", path, node, ctx);
+                }
+        }
+    }
+
+    private static void CheckKeys(YamlMappingNode map, string place, string file, IncludeNode node, Ctx ctx)
+    {
+        var allowed = KeyHints.Allowed[place];
+        var legacyPlace = place.StartsWith('@') ? "@top" : place;
+        foreach (var (k, _) in map.Children)
+        {
+            var key = (k as YamlScalarNode)?.Value ?? "";
+            var line = Line(k);
+            if (allowed.Contains(key)) continue;
+            if (KeyHints.Renamed.TryGetValue((legacyPlace, key), out var renamed))
+                Report(ctx, node, Severity.Warning, $"'{key}' has been renamed to '{renamed}'.", file, line, $"Change '{key}' to '{renamed}'.");
+            else
+                Report(ctx, node, Severity.Warning, $"Unknown setting '{key}'.", file, line,
+                    KeyHints.Suggest(key, allowed) is { } s ? $"Did you mean '{s}'?" : $"Settings allowed here: {string.Join(", ", allowed)}");
+        }
+    }
+
+    // ---------------------------------------------------------------- merging
+
+    private static void Flatten(YamlNode value, string path, string file, Ctx ctx, IncludeNode node)
+    {
+        if (path == "registry") { FlattenRegistry(value, file, ctx, node); return; }
+        switch (value)
+        {
+            case YamlMappingNode map:
+                foreach (var (k, v) in map.Children) Flatten(v, $"{path}.{((YamlScalarNode)k).Value}", file, ctx, node);
+                break;
+            case YamlSequenceNode seq:
+                AddList(ctx, path, seq.Children.Select(c => new SourcedValue(Render(c), file, Line(c))).ToList());
+                break;
+            case YamlScalarNode s:
+                if (IsAppending(path)) AddList(ctx, path, [new SourcedValue(s.Value ?? "", file, Line(s))]);
+                else Set(ctx, new EffectiveEntry(path, [new SourcedValue(s.Value ?? "", file, Line(s))], false));
+                break;
+        }
+    }
+
+    private static bool IsAppending(string path) => path.StartsWith("scripts.") || path == "setup" || path == "launch.arguments";
+
+    private static void AddList(Ctx ctx, string path, List<SourcedValue> items)
+    {
+        var append = IsAppending(path);
+        if (append && ctx.Merged.TryGetValue(path, out var old)) items.InsertRange(0, old.Values);
+        Set(ctx, new EffectiveEntry(path, items, append));
+    }
+
+    /// <summary>registry: a mapping of registry key → { value name: text }. Stored as registry[KEY].NAME.</summary>
+    private static void FlattenRegistry(YamlNode value, string file, Ctx ctx, IncludeNode node)
+    {
+        if (value is not YamlMappingNode keys)
+        {
+            Report(ctx, node, Severity.Error, "'registry' must list registry keys.", file, Line(value),
+                "Example:\n    registry:\n      HKCU\\Software\\Wine\\Mac Driver:\n        RetinaMode: \"Y\"");
+            return;
+        }
+        foreach (var (k, v) in keys.Children)
+        {
+            var key = ((YamlScalarNode)k).Value ?? "";
+            if (v is not YamlMappingNode values)
+            {
+                Report(ctx, node, Severity.Error, $"Under '{key}' list the values to set, like  RetinaMode: \"Y\"", file, Line(v));
+                continue;
+            }
+            foreach (var (nk, nv) in values.Children)
+            {
+                var name = ((YamlScalarNode)nk).Value;
+                if (nv is YamlMappingNode typed)
+                {
+                    foreach (var tk in typed.Children.Keys.OfType<YamlScalarNode>().Where(t => t.Value != "dword"))
+                        Report(ctx, node, Severity.Error, $"'{tk.Value}' isn't a known registry value type.", file, Line(tk),
+                            (KeyHints.Suggest(tk.Value ?? "", ["dword"]) is { } sg ? $"Did you mean '{sg}'? " : "") + "Write a number as  { dword: 2 }");
+                    if (Scalar(typed, "dword") is not { } num) continue;
+                    if (!Gamey.Core.Bottles.RegistryValue.TryParseNumber(num, out var n))
+                    {
+                        Report(ctx, node, Severity.Error, $"'{num}' isn't a valid number for {name}.", file, Line(typed), "A dword is a whole number from 0 to 4294967295, like 2 or 0x10.");
+                        continue;
+                    }
+                    Set(ctx, new EffectiveEntry($"registry[{key}].{name}", [new SourcedValue(n.ToString(System.Globalization.CultureInfo.InvariantCulture), file, Line(typed), "dword")], false));
+                    continue;
+                }
+                if (nv is not YamlScalarNode s)
+                {
+                    Report(ctx, node, Severity.Error, $"The value '{name}' must be text, or a number like  {{ dword: 2 }}.", file, Line(nv));
+                    continue;
+                }
+                if (s.Style == YamlDotNet.Core.ScalarStyle.Plain && Gamey.Core.Bottles.RegistryValue.TryParseNumber(s.Value, out _))
+                {
+                    Report(ctx, node, Severity.Error, $"'{name}: {s.Value}' could be text or a number – say which.", file, Line(s),
+                        $"For a number write  {name}: {{ dword: {s.Value} }}\nFor text write  {name}: \"{s.Value}\"");
+                    continue;
+                }
+                Set(ctx, new EffectiveEntry($"registry[{key}].{name}", [new SourcedValue(s.Value ?? "", file, Line(s))], false));
+            }
+        }
+    }
+
+    /// <summary>Single-pair mappings read like a sentence: "install steam", "run scripts/x.sh".</summary>
+    private static string Render(YamlNode n) => n switch
+    {
+        YamlScalarNode s => s.Value ?? "",
+        YamlSequenceNode q => string.Join(", ", q.Children.Select(Render)),
+        YamlMappingNode { Children.Count: 1 } m => $"{Render(m.Children.Keys.First())} {Render(m.Children.Values.First())}",
+        YamlMappingNode m => string.Join(", ", m.Children.Select(p => $"{Render(p.Key)}: {Render(p.Value)}")),
+        _ => ""
+    };
+
+    private static void Set(Ctx ctx, EffectiveEntry e)
+    {
+        if (!ctx.Merged.ContainsKey(e.Path)) ctx.Order.Add(e.Path);
+        ctx.Merged[e.Path] = e;
+    }
+
+    // ---------------------------------------------------------------- helpers
+
+    private static string[] Names(string dir) =>
+        Directory.Exists(dir) ? Directory.EnumerateFiles(dir, "*.yml").Select(f => Path.GetFileNameWithoutExtension(f)!).Order().ToArray() : [];
+
+    private static string Join(string[] names) => names.Length == 0 ? "none" : string.Join(", ", names);
+
+    private static YamlNode? Child(YamlMappingNode m, string key) =>
+        m.Children.TryGetValue(new YamlScalarNode(key), out var n) ? n : null;
+
+    private static string? Scalar(YamlMappingNode m, string key) => (Child(m, key) as YamlScalarNode)?.Value;
+
+    private static int LineOf(YamlMappingNode m, string key) => Child(m, key) is { } n ? Line(n) : 1;
+
+    private static int Line(YamlNode n) => (int)n.Start.Line;
+
+    private static void Report(Ctx ctx, IncludeNode node, Severity sev, string msg, string? file, int line, string? hint = null)
+    {
+        ctx.Res.Diagnostics.Add(new Diagnostic(sev, msg, file, line, hint));
+        if (node.Problem is null || sev > node.Problem) node.Problem = sev;
+    }
+}

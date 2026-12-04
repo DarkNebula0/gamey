@@ -1,0 +1,16 @@
+# ─────────────────────────────────────────────────────────────
+#  Debug – Metal
+#  A small bottle with no game in it, for checking that Apple's D3DMetal really works:
+#      gamey bottle create debug-metal --recipe debug-metal
+#      gamey test run metal --bottle debug-metal
+#  It is made like the Overwatch bottles (same engine, same Metal setup), so what the test finds is true for them too.
+# ─────────────────────────────────────────────────────────────
+name: Debug – Metal
+description: Test bottle for Metal / D3DMetal. No game, same engine and graphics setup as the Overwatch recipes.
+author: Gamey
+kind: recipe
+
+uses:
+  - recipe: overwatch-base   # engine, Metal (with Apple's performance overlay), Rosetta settings – exactly what the games use
+  - feature: retina
+  - feature: battlenet-dpi   # only here so the Wine patches match the Battle.net recipe exactly: same engine, no rebuild

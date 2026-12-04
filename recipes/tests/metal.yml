@@ -1,0 +1,326 @@
+# ─────────────────────────────────────────────────────────────
+#  Metal check
+#  Answers, with evidence, "is Metal available and usable in this bottle?"
+#  A program runs inside the bottle and reports what Direct3D really gets; the Mac side looks at the files,
+#  at the running process and at the developer tools. It also runs the same program on plain Wine, so a pass
+#  can't be a false alarm.
+#
+#  Run it with:   gamey test run metal --bottle <bottle>
+# ─────────────────────────────────────────────────────────────
+name: Metal is available and usable
+description: Proves that Apple's D3DMetal is in the bottle, loaded, and drawing on the GPU – and shows whether the Metal developer tools work.
+author: Gamey
+kind: test
+type: check
+
+libraries: [d3d11, d3d12, dxgi, dxguid]
+
+# "required" checks decide the verdict. "advisory" ones are good to know (games run without them).
+checks:
+  - id: mac_gpu
+    level: required
+  - id: runtime_imported
+    level: required
+  - id: engine_has_runtime
+    level: required
+  - id: environment
+    level: required
+  - id: d3d11_device
+    level: required
+  - id: d3d12_device
+    level: required
+  - id: d3dmetal_in_process
+    level: required
+  - id: d3d11_render
+    level: required
+  - id: stock_wine_fails        # the control: without D3DMetal the same program must fail
+    level: required
+  - id: d3d11_draw
+    level: advisory
+  - id: dev_metal_compiler
+    level: advisory
+  - id: dev_shader_converter
+    level: advisory
+  - id: dev_gpu_capture
+    level: advisory
+
+# ─── Sources (part of the recipe, nothing lives next to it) ───
+
+# The Windows program: runs inside the bottle, built with the mingw compiler the first time.
+program: |
+  /* Gamey Metal probe – runs INSIDE a bottle and reports, as key=value lines, what Direct3D can really do there.
+   *
+   *   metal-probe <result-file> <ready-file> <hold-seconds>
+   *
+   * It creates a DirectX 11 device and a DirectX 12 device, draws on the GPU and reads the pixels back, then writes
+   * <ready-file> and keeps everything alive for <hold-seconds> so the Mac side can look at the running process
+   * (which libraries are loaded) before it exits. Nothing here knows about Metal: it only asks Direct3D what it gets.
+   */
+  #define COBJMACROS
+  #include <windows.h>
+  #include <d3d11.h>
+  #include <d3d12.h>
+  #include <dxgi.h>
+  #include <d3dcompiler.h>
+  #include <stdarg.h>
+  #include <stdio.h>
+  #include <stdlib.h>
+  #include <string.h>
+
+  static FILE *out;
+
+  static void kv(const char *key, const char *fmt, ...)
+  {
+      char value[512];
+      va_list ap;
+      va_start(ap, fmt);
+      vsnprintf(value, sizeof value, fmt, ap);
+      va_end(ap);
+      fprintf(out, "%s=%s\n", key, value);
+      printf("%s=%s\n", key, value);
+      fflush(out);
+      fflush(stdout);
+  }
+
+  static ID3D11Device *dev;
+  static ID3D11DeviceContext *ctx;
+
+  #define SIZE 64
+
+  /* Copies a texture into a CPU-readable one and returns the pixel at (x, y) as "RRGGBBAA". */
+  static ID3D11Texture2D *make_staging(DXGI_FORMAT format)
+  {
+      D3D11_TEXTURE2D_DESC d = {0};
+      ID3D11Texture2D *t = NULL;
+      d.Width = SIZE; d.Height = SIZE; d.MipLevels = 1; d.ArraySize = 1; d.Format = format;
+      d.SampleDesc.Count = 1; d.Usage = D3D11_USAGE_STAGING; d.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+      if (FAILED(ID3D11Device_CreateTexture2D(dev, &d, NULL, &t))) return NULL;
+      return t;
+  }
+
+  static int read_pixels(ID3D11Texture2D *rt, ID3D11Texture2D *staging, unsigned char out_px[SIZE][SIZE][4])
+  {
+      D3D11_MAPPED_SUBRESOURCE m;
+      ID3D11DeviceContext_CopyResource(ctx, (ID3D11Resource *)staging, (ID3D11Resource *)rt);
+      if (FAILED(ID3D11DeviceContext_Map(ctx, (ID3D11Resource *)staging, 0, D3D11_MAP_READ, 0, &m))) return 0;
+      for (int y = 0; y < SIZE; y++) memcpy(out_px[y], (unsigned char *)m.pData + (size_t)y * m.RowPitch, SIZE * 4);
+      ID3D11DeviceContext_Unmap(ctx, (ID3D11Resource *)staging, 0);
+      return 1;
+  }
+
+  /* "RRGGBBAA" of the pixel at the centre, or of the first pixel that differs from it. */
+  static void describe(unsigned char px[SIZE][SIZE][4], char *dst, size_t n)
+  {
+      unsigned char *c = px[SIZE / 2][SIZE / 2];
+      for (int y = 0; y < SIZE; y++)
+          for (int x = 0; x < SIZE; x++)
+              if (memcmp(px[y][x], c, 4) != 0) { snprintf(dst, n, "%02X%02X%02X%02X", px[y][x][0], px[y][x][1], px[y][x][2], px[y][x][3]); return; }
+      snprintf(dst, n, "%02X%02X%02X%02X", c[0], c[1], c[2], c[3]);
+  }
+
+  static void test_d3d11(void)
+  {
+      D3D_FEATURE_LEVEL want[] = { D3D_FEATURE_LEVEL_11_1, D3D_FEATURE_LEVEL_11_0 }, got = 0;
+      HRESULT hr = D3D11CreateDevice(NULL, D3D_DRIVER_TYPE_HARDWARE, NULL, 0, want, 2, D3D11_SDK_VERSION, &dev, &got, &ctx);
+      kv("d3d11.hr", "0x%08lx", (unsigned long)hr);
+      kv("d3d11.feature_level", "0x%x", (unsigned)(SUCCEEDED(hr) ? got : 0));
+      if (FAILED(hr)) { dev = NULL; return; }
+
+      IDXGIDevice *dxgi = NULL;
+      if (SUCCEEDED(ID3D11Device_QueryInterface(dev, &IID_IDXGIDevice, (void **)&dxgi))) {
+          IDXGIAdapter *ad = NULL;
+          if (SUCCEEDED(IDXGIDevice_GetAdapter(dxgi, &ad))) {
+              DXGI_ADAPTER_DESC d;
+              char name[256] = "";
+              if (SUCCEEDED(IDXGIAdapter_GetDesc(ad, &d))) {
+                  WideCharToMultiByte(CP_UTF8, 0, d.Description, -1, name, sizeof name, NULL, NULL);
+                  kv("adapter.description", "%s", name);
+                  kv("adapter.vendor", "0x%04x", d.VendorId);
+                  kv("adapter.vram_mb", "%llu", (unsigned long long)(d.DedicatedVideoMemory >> 20));
+              }
+          }
+      }
+  }
+
+  static void test_render(void)
+  {
+      static unsigned char px[SIZE][SIZE][4];
+      D3D11_TEXTURE2D_DESC d = {0};
+      ID3D11Texture2D *rt = NULL;
+      ID3D11RenderTargetView *rtv = NULL;
+      d.Width = SIZE; d.Height = SIZE; d.MipLevels = 1; d.ArraySize = 1; d.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+      d.SampleDesc.Count = 1; d.Usage = D3D11_USAGE_DEFAULT; d.BindFlags = D3D11_BIND_RENDER_TARGET;
+      ID3D11Texture2D *staging = make_staging(d.Format);
+      if (FAILED(ID3D11Device_CreateTexture2D(dev, &d, NULL, &rt)) || !staging ||
+          FAILED(ID3D11Device_CreateRenderTargetView(dev, (ID3D11Resource *)rt, NULL, &rtv))) {
+          kv("render.error", "could-not-create-render-target");
+          return;
+      }
+
+      /* 1. clear to a known colour and read it back */
+      const float colour[4] = { 0.25f, 0.5f, 0.75f, 1.0f };
+      char text[16];
+      ID3D11DeviceContext_ClearRenderTargetView(ctx, rtv, colour);
+      kv("render.expected", "4080BFFF");
+      if (read_pixels(rt, staging, px)) { describe(px, text, sizeof text); kv("render.pixel", "%s", text); }
+      else kv("render.pixel", "read-failed");
+
+      /* 2. a buffer goes to the GPU and comes back unchanged */
+      enum { BYTES = 1 << 20 };
+      unsigned *src = malloc(BYTES);
+      unsigned x = 2463534242u;
+      for (int i = 0; i < BYTES / 4; i++) { x ^= x << 13; x ^= x >> 17; x ^= x << 5; src[i] = x; }
+      D3D11_BUFFER_DESC bd = {0};
+      D3D11_SUBRESOURCE_DATA init = { src, 0, 0 };
+      ID3D11Buffer *gpu = NULL, *cpu = NULL;
+      bd.ByteWidth = BYTES; bd.Usage = D3D11_USAGE_DEFAULT; bd.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+      int ok = SUCCEEDED(ID3D11Device_CreateBuffer(dev, &bd, &init, &gpu));
+      bd.Usage = D3D11_USAGE_STAGING; bd.BindFlags = 0; bd.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+      ok = ok && SUCCEEDED(ID3D11Device_CreateBuffer(dev, &bd, NULL, &cpu));
+      if (ok) {
+          D3D11_MAPPED_SUBRESOURCE m;
+          ID3D11DeviceContext_CopyResource(ctx, (ID3D11Resource *)cpu, (ID3D11Resource *)gpu);
+          if (SUCCEEDED(ID3D11DeviceContext_Map(ctx, (ID3D11Resource *)cpu, 0, D3D11_MAP_READ, 0, &m))) {
+              kv("render.buffer", memcmp(m.pData, src, BYTES) == 0 ? "ok" : "mismatch");
+              ID3D11DeviceContext_Unmap(ctx, (ID3D11Resource *)cpu, 0);
+          } else kv("render.buffer", "map-failed");
+      } else kv("render.buffer", "create-failed");
+      free(src);
+
+      /* 3. timing, for information only: clear, copy and read back 300 times */
+      LARGE_INTEGER f, t0, t1;
+      QueryPerformanceFrequency(&f);
+      QueryPerformanceCounter(&t0);
+      for (int i = 0; i < 300; i++) {
+          float c[4] = { (i % 256) / 255.0f, 0.0f, 0.0f, 1.0f };
+          ID3D11DeviceContext_ClearRenderTargetView(ctx, rtv, c);
+          read_pixels(rt, staging, px);
+      }
+      QueryPerformanceCounter(&t1);
+      kv("render.loop_n", "300");
+      kv("render.loop_ms", "%lld", (long long)((t1.QuadPart - t0.QuadPart) * 1000 / f.QuadPart));
+
+      /* 4. draw a red full-screen triangle with shaders compiled by Wine's own compiler */
+      HMODULE comp = LoadLibraryA("d3dcompiler_47.dll");
+      pD3DCompile compile = comp ? (pD3DCompile)GetProcAddress(comp, "D3DCompile") : NULL;
+      if (!compile) { kv("draw.status", "skipped: d3dcompiler_47.dll has no D3DCompile in this bottle"); return; }
+      static const char vs_src[] = "float4 vs(uint id : SV_VertexID) : SV_Position { float2 p = float2((id << 1) & 2, id & 2); return float4(p * 2.0 - 1.0, 0, 1); }";
+      static const char ps_src[] = "float4 ps() : SV_Target { return float4(1, 0, 0, 1); }";
+      ID3DBlob *vsb = NULL, *psb = NULL, *err = NULL;
+      HRESULT h1 = compile(vs_src, sizeof vs_src - 1, NULL, NULL, NULL, "vs", "vs_4_0", 0, 0, &vsb, &err);
+      HRESULT h2 = SUCCEEDED(h1) ? compile(ps_src, sizeof ps_src - 1, NULL, NULL, NULL, "ps", "ps_4_0", 0, 0, &psb, &err) : h1;
+      if (FAILED(h1) || FAILED(h2)) { kv("draw.status", "skipped: shader compile failed (0x%08lx)", (unsigned long)(FAILED(h1) ? h1 : h2)); return; }
+      ID3D11VertexShader *vs = NULL; ID3D11PixelShader *ps = NULL;
+      if (FAILED(ID3D11Device_CreateVertexShader(dev, ID3D10Blob_GetBufferPointer(vsb), ID3D10Blob_GetBufferSize(vsb), NULL, &vs)) ||
+          FAILED(ID3D11Device_CreatePixelShader(dev, ID3D10Blob_GetBufferPointer(psb), ID3D10Blob_GetBufferSize(psb), NULL, &ps))) {
+          kv("draw.status", "shader-creation-failed");
+          return;
+      }
+      /* the triangle winds counter-clockwise, which Direct3D culls by default: switch culling off */
+      D3D11_RASTERIZER_DESC rd = {0};
+      ID3D11RasterizerState *rs = NULL;
+      rd.FillMode = D3D11_FILL_SOLID; rd.CullMode = D3D11_CULL_NONE; rd.DepthClipEnable = TRUE;
+      if (FAILED(ID3D11Device_CreateRasterizerState(dev, &rd, &rs))) { kv("draw.status", "rasterizer-state-failed"); return; }
+      const float black[4] = { 0, 0, 0, 1 };
+      D3D11_VIEWPORT vp = { 0, 0, SIZE, SIZE, 0, 1 };
+      ID3D11DeviceContext_ClearRenderTargetView(ctx, rtv, black);
+      ID3D11DeviceContext_OMSetRenderTargets(ctx, 1, &rtv, NULL);
+      ID3D11DeviceContext_RSSetViewports(ctx, 1, &vp);
+      ID3D11DeviceContext_RSSetState(ctx, rs);
+      ID3D11DeviceContext_IASetPrimitiveTopology(ctx, D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+      ID3D11DeviceContext_VSSetShader(ctx, vs, NULL, 0);
+      ID3D11DeviceContext_PSSetShader(ctx, ps, NULL, 0);
+      ID3D11DeviceContext_Draw(ctx, 3, 0);
+      kv("draw.expected", "FF0000FF");
+      if (read_pixels(rt, staging, px)) { describe(px, text, sizeof text); kv("draw.pixel", "%s", text); kv("draw.status", "ok"); }
+      else kv("draw.status", "read-failed");
+  }
+
+  typedef HRESULT (WINAPI *PFN_D3D12_CREATE)(IUnknown *, D3D_FEATURE_LEVEL, REFIID, void **);
+
+  static ID3D12Device *dev12;
+
+  static void test_d3d12(void)
+  {
+      HMODULE m = LoadLibraryA("d3d12.dll");
+      PFN_D3D12_CREATE create = m ? (PFN_D3D12_CREATE)GetProcAddress(m, "D3D12CreateDevice") : NULL;
+      if (!create) { kv("d3d12.hr", "0x80070057"); kv("d3d12.error", "no-d3d12.dll"); return; }
+      HRESULT hr = create(NULL, (D3D_FEATURE_LEVEL)0xc000, &IID_ID3D12Device, (void **)&dev12);
+      kv("d3d12.hr", "0x%08lx", (unsigned long)hr);
+      if (FAILED(hr)) { dev12 = NULL; kv("d3d12.feature_level", "0x0"); return; }
+
+      unsigned highest = 0xc000;
+      const unsigned levels[] = { 0xc200, 0xc100, 0xc000 };
+      for (int i = 0; i < 3; i++)
+          if (SUCCEEDED(create(NULL, (D3D_FEATURE_LEVEL)levels[i], &IID_ID3D12Device, NULL))) { highest = levels[i]; break; }
+      kv("d3d12.feature_level", "0x%x", highest);
+
+      D3D12_COMMAND_QUEUE_DESC qd = {0};
+      ID3D12CommandQueue *queue = NULL; ID3D12CommandAllocator *alloc = NULL; ID3D12GraphicsCommandList *list = NULL; ID3D12Fence *fence = NULL;
+      qd.Type = D3D12_COMMAND_LIST_TYPE_DIRECT;
+      if (FAILED(ID3D12Device_CreateCommandQueue(dev12, &qd, &IID_ID3D12CommandQueue, (void **)&queue))) { kv("d3d12.queue", "failed"); return; }
+      kv("d3d12.queue", "ok");
+      if (FAILED(ID3D12Device_CreateCommandAllocator(dev12, D3D12_COMMAND_LIST_TYPE_DIRECT, &IID_ID3D12CommandAllocator, (void **)&alloc)) ||
+          FAILED(ID3D12Device_CreateCommandList(dev12, 0, D3D12_COMMAND_LIST_TYPE_DIRECT, alloc, NULL, &IID_ID3D12GraphicsCommandList, (void **)&list)) ||
+          FAILED(ID3D12GraphicsCommandList_Close(list)) ||
+          FAILED(ID3D12Device_CreateFence(dev12, 0, D3D12_FENCE_FLAG_NONE, &IID_ID3D12Fence, (void **)&fence))) { kv("d3d12.fence", "setup-failed"); return; }
+      ID3D12CommandList *lists[] = { (ID3D12CommandList *)list };
+      ID3D12CommandQueue_ExecuteCommandLists(queue, 1, lists);
+      HANDLE ev = CreateEventA(NULL, FALSE, FALSE, NULL);
+      ID3D12CommandQueue_Signal(queue, fence, 1);
+      ID3D12Fence_SetEventOnCompletion(fence, 1, ev);
+      kv("d3d12.fence", WaitForSingleObject(ev, 5000) == WAIT_OBJECT_0 ? "ok" : "timeout");
+  }
+
+  int main(int argc, char **argv)
+  {
+      if (argc < 4) { fprintf(stderr, "usage: metal-probe <result-file> <ready-file> <hold-seconds>\n"); return 64; }
+      out = fopen(argv[1], "w");
+      if (!out) return 65;
+
+      test_d3d11();
+      if (dev) test_render();
+      test_d3d12();
+
+      FILE *ready = fopen(argv[2], "w");     /* everything is created and still alive: the Mac side can look now */
+      if (ready) { fprintf(ready, "ready\n"); fclose(ready); }
+      kv("probe.done", "1");
+      fclose(out);
+      Sleep((DWORD)(atof(argv[3]) * 1000));
+      return 0;
+  }
+
+# The Mac program: runs on the Mac and describes it.
+driver: |
+  // Gamey Mac helper – tells the Metal test what this Mac is, as key=value lines.
+  //
+  //   mac-gpu
+  //
+  // Needs nothing but macOS itself (Metal framework).
+  import Foundation
+  import Metal
+
+  func sysctlString(_ name: String) -> String {
+      var size = 0
+      guard sysctlbyname(name, nil, &size, nil, 0) == 0, size > 0 else { return "" }
+      var buf = [CChar](repeating: 0, count: size)
+      guard sysctlbyname(name, &buf, &size, nil, 0) == 0 else { return "" }
+      return String(cString: buf)
+  }
+
+  var info = utsname()
+  uname(&info)
+  let machine = withUnsafePointer(to: &info.machine) { $0.withMemoryRebound(to: CChar.self, capacity: 256) { String(cString: $0) } }
+  let os = ProcessInfo.processInfo.operatingSystemVersion
+  print("mac.architecture=\(machine)")
+  print("mac.macos=\(os.majorVersion).\(os.minorVersion).\(os.patchVersion)")
+  print("mac.chip=\(sysctlString("machdep.cpu.brand_string"))")
+  print("mac.memory_mb=\(ProcessInfo.processInfo.physicalMemory / 1_048_576)")
+  print("mac.rosetta=\(FileManager.default.fileExists(atPath: "/Library/Apple/usr/libexec/oah/libRosettaRuntime") ? 1 : 0)")
+  if let device = MTLCreateSystemDefaultDevice() {
+      print("mac.metal_device=\(device.name)")
+      print("mac.unified_memory=\(device.hasUnifiedMemory ? 1 : 0)")
+      print("mac.metal_working_set_mb=\(device.recommendedMaxWorkingSetSize / 1_048_576)")
+  } else {
+      print("mac.metal_device=")
+  }

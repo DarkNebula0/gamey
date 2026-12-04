@@ -1,0 +1,19 @@
+# ─────────────────────────────────────────────────────────────
+#  Debug bottle – mouse
+#  A small bottle with no game and no launcher, for running the mouse test.
+#  It builds on the Overwatch setup, so it uses the very same engine:
+#  nothing extra to build.
+#
+#  gamey bottle create debug-mouse --recipe debug-mouse
+#  gamey test run mouse-input --bottle debug-mouse
+# ─────────────────────────────────────────────────────────────
+name: Debug – mouse
+description: Test bottle for mouse input. No game, same engine as the Overwatch recipes.
+author: Gamey
+kind: recipe
+
+uses:
+  - recipe: overwatch-base
+  - feature: retina          # same display mode as the game bottles, so results are comparable
+  - feature: battlenet-dpi   # only here so the Wine patches match the Battle.net recipe exactly: same engine, no rebuild
+                             # (its settings only affect Battle.net programs, not the test)

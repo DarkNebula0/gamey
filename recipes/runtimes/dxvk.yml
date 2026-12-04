@@ -1,0 +1,20 @@
+# Example entry – the version, link and checksum still need to be checked before real use.
+name: DXVK
+description: Open-source translator from DirectX 9/10/11 to Vulkan. Good for older games.
+author: Gamey
+kind: runtime
+
+versions:
+  "2.5":
+    download:
+      type: manual
+      url: https://github.com/doitsujin/dxvk/releases
+      steps:
+        - Download a macOS-compatible DXVK build from the releases page.
+    copy:
+      - from: x64/*.dll
+        to: lib/wine/x86_64-windows/
+    options:
+      default:
+        description: Direct3D 9, 10 and 11 support.
+        dlls: [d3d9.dll, d3d10core.dll, d3d11.dll, dxgi.dll]

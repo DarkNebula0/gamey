@@ -1,0 +1,32 @@
+# ─────────────────────────────────────────────────────────────
+#  Overwatch 2 – shared setup
+#  Everything both versions of the game need (Steam and Battle.net).
+#  The two game recipes build on this one, so fix things here once.
+# ─────────────────────────────────────────────────────────────
+name: Overwatch 2 – shared setup
+description: Metal graphics, Rosetta tweaks, raw mouse input and Game Mode for Overwatch 2.
+author: Gamey
+kind: recipe
+
+# Which Wine to run the game with. Gamey builds it, including the patches
+# that the features below need.
+engine: cx-wine-26.3
+
+# Features are ready-made behaviours. Each one can add settings, files and
+# even changes to Wine itself. "options" switch on optional parts.
+uses:
+  - feature: metal
+    options:
+      - hud           # show Apple's performance overlay while testing
+  - feature: rosetta-compat
+  - feature: raw-mouse
+  - feature: game-mode
+  - feature: smooth-registry-save
+  - feature: object-directory-fix
+
+# Which Wine settings to use.
+wine:
+  version: cx-wine-26.3
+  sync: msync            # fastest way to keep game threads in step on macOS
+  architecture: 64-bit
+  windows_version: Windows 10   # which Windows the game believes it runs on

@@ -1,0 +1,14 @@
+# Patch for Wine's source code, taken from the Recall project and pinned by hash.
+name: Game Mode and freeze fix
+description: Removes 150-400 ms freezes under Rosetta and starts chosen programs from an app bundle so macOS can turn Game Mode on.
+author: AsherJN (Recall project)
+kind: patch
+target: wine
+base: crossover-26.3
+license: LGPL-2.1-or-later
+source:
+  url: https://raw.githubusercontent.com/AsherJN/recall/878223c44cb9edbb3da8c0fb76ff93a3f321353d/patches/wine-ntdll-syscall-log.patch
+  sha256: 6954daf1e96013d2508920b2999b2532e135541838958d04bb0baccab25b78a1
+  strip: 1
+provides:
+  - game-mode

@@ -1,0 +1,14 @@
+# Patch for Wine's source code, taken from the Recall project and pinned by hash.
+name: Fullscreen and focus integration
+description: Keeps the fullscreen and focus behaviour of Wine's Mac driver that other driver patches build on.
+author: AsherJN (Recall project)
+kind: patch
+target: wine
+base: crossover-26.3
+license: LGPL-2.1-or-later
+source:
+  url: https://raw.githubusercontent.com/AsherJN/recall/878223c44cb9edbb3da8c0fb76ff93a3f321353d/patches/wine-v1-canvas.patch
+  sha256: 33d57c155761838988d98777a7cddb1b2d00417d07b2e19ca9533221aa9b6f65
+  strip: 1
+provides:
+  - fullscreen-canvas

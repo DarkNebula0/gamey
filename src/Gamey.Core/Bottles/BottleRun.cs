@@ -1,0 +1,123 @@
+using System.Text;
+using Gamey.Core.Engines;
+
+namespace Gamey.Core.Bottles;
+
+public sealed record RunOptions
+{
+    /// <summary>Environment on top of the bottle's own (a test uses this to switch one feature on or off).</summary>
+    public IReadOnlyDictionary<string, string> ExtraEnvironment { get; init; } = new Dictionary<string, string>();
+    public string? WorkDir { get; init; }
+    public string? LogName { get; init; }
+    public TimeSpan Timeout { get; init; } = TimeSpan.FromMinutes(10);
+    /// <summary>Run on this Wine program instead of the bottle's (tests use it to run on the plain built engine).</summary>
+    public string? WineOverride { get; init; }
+    /// <summary>Use another Wine prefix than the bottle's own (tests use a scratch one for a stock-Wine control).</summary>
+    public string? PrefixOverride { get; init; }
+    /// <summary>Environment variables to leave out, whatever the bottle's recipe says.</summary>
+    public IReadOnlyList<string> RemoveEnvironment { get; init; } = [];
+    /// <summary>Debug tags for this run only ("feature:tag" or a unique "tag"); bottle.yml is not changed.</summary>
+    public IReadOnlyList<string> DebugTags { get; init; } = [];
+}
+
+/// <summary>Everything needed to start something in a bottle: which Wine, and with what environment.</summary>
+/// <param name="Settings">The settings this run uses: the bottle's own, or with this run's debug tags added.</param>
+public sealed record LaunchPlan(Bottle Bottle, string Wine, string? BuiltWine, Dictionary<string, string> Env, BottleSettings Settings);
+
+public sealed record RunResult(int ExitCode, string Output, string LogFile);
+
+/// <summary>A program started in the background: its process id (0 if unknown), the log it writes to, and what was started.</summary>
+public sealed record StartResult(int Pid, string LogFile, string Program, IReadOnlyList<string> Arguments);
+
+public sealed partial class BottleService
+{
+    /// <summary>Works out which Wine a bottle runs on and the environment it gets, without starting anything.</summary>
+    public async Task<LaunchPlan> PlanAsync(string slug, RunOptions? options = null, CancellationToken ct = default)
+    {
+        options ??= new RunOptions();
+        var bottle = Get(slug);
+        if (bottle.Status != BottleStatus.Ready)
+            throw new BottleException($"'{bottle.Config.Name}' isn't ready (status: {bottle.Status}). Initialize it first.");
+        var settings = options.DebugTags.Count > 0
+            ? await SettingsWithDebugTagsAsync(bottle, options.DebugTags, ct).ConfigureAwait(false)
+            : bottle.Config.Settings;
+
+        var usesEngine = settings.Engine is not null && settings.EngineFingerprint is not null;
+        var built = usesEngine ? new EngineStore(Home).WineFor(settings.Engine!, settings.EngineFingerprint!) : null;
+        var wine = options.WineOverride ?? _locator.Locate(settings.Wine.Program, settings.Wine.Version, built, usesEngine)
+            ?? throw new BottleException("Wine for this bottle was not found. Build the engine or set GAMEY_WINE.");
+        if (options.WineOverride is null && built is not null && wine == built)
+            wine = await EngineOverlay.EnsureAsync(Home, _recipesRoot, wine, settings.Runtimes, ct).ConfigureAwait(false);
+        if (new NativeBuilder(Home).Missing(settings.Native) is { Count: > 0 } missing)
+            throw new BottleException($"'{bottle.Config.Name}' needs {string.Join(", ", missing.Select(m => $"'{m.Name}' (feature {m.Feature})"))}, which isn't built. Run:  gamey bottle refresh {bottle.Slug}");
+
+        Dictionary<string, string> env;
+        try { env = WineInitializer.Environment(bottle.Layout, settings, wine, forInit: false, Home); }
+        catch (ArgumentException ex) { throw new BottleException(ex.Message); }
+        foreach (var key in options.RemoveEnvironment) env.Remove(key);
+        foreach (var (k, v) in options.ExtraEnvironment) env[k] = Placeholders.Expand(v, bottle.Layout, wine, Home, settings.Runtimes, settings.Native);
+        if (options.PrefixOverride is not null) env["WINEPREFIX"] = options.PrefixOverride;
+        return new LaunchPlan(bottle, wine, built, env, settings);
+    }
+
+    /// <summary>Runs a Windows program inside a ready bottle with that bottle's environment. Output is also saved under logs/.</summary>
+    public async Task<RunResult> RunAsync(string slug, string program, IReadOnlyList<string> arguments, RunOptions? options = null, CancellationToken ct = default)
+    {
+        options ??= new RunOptions();
+        var plan = await PlanAsync(slug, options, ct).ConfigureAwait(false);
+        var bottle = plan.Bottle;
+        var settings = plan.Settings;
+        if (options.PrefixOverride is null)
+            await Engines.RuntimeOverlay.ApplyAsync(Home, _recipesRoot, bottle.Layout, settings.Runtimes, ct).ConfigureAwait(false);   // no-op when already in place
+
+        var args = new List<string> { program };
+        args.AddRange(arguments);
+        var cmd = new WineCommand(plan.Wine, args, plan.Env, options.WorkDir ?? bottle.Layout.Root);
+
+        Directory.CreateDirectory(bottle.Layout.Logs);
+        var name = options.LogName ?? $"run-{DateTime.Now:yyyyMMdd-HHmmss}";
+        var logFile = Path.Combine(bottle.Layout.Logs, name + ".log");
+
+        var runner = _runner is ProcessWineRunner ? new ProcessWineRunner(options.Timeout) : _runner;
+        var result = await runner.RunAsync(cmd, ct).ConfigureAwait(false);
+        var text = new StringBuilder().AppendLine($"$ {cmd}").Append(result.Output).AppendLine($"(exit code {result.ExitCode})").ToString();
+        File.WriteAllText(logFile, text);
+        return new RunResult(result.ExitCode, result.Output, logFile);
+    }
+
+    /// <summary>
+    /// Starts a program in the background with the bottle's environment and returns at once. Without a program it
+    /// starts the recipe's own entry (<c>launch.program</c> with its arguments).
+    /// </summary>
+    public async Task<StartResult> StartAsync(string slug, string? program = null, IReadOnlyList<string>? arguments = null, RunOptions? options = null, CancellationToken ct = default)
+    {
+        options ??= new RunOptions();
+        var plan = await PlanAsync(slug, options, ct).ConfigureAwait(false);
+        var bottle = plan.Bottle;
+        var settings = plan.Settings;
+        program ??= settings.Launch.Program;
+        if (string.IsNullOrWhiteSpace(program))
+            throw new BottleException($"'{bottle.Config.Name}' has no program to start. Name one:  gamey start {bottle.Slug} <program.exe>");
+        arguments ??= program == settings.Launch.Program ? settings.Launch.ArgumentList : [];
+        await Engines.RuntimeOverlay.ApplyAsync(Home, _recipesRoot, bottle.Layout, settings.Runtimes, ct).ConfigureAwait(false);
+
+        Directory.CreateDirectory(bottle.Layout.Logs);
+        var logFile = Path.Combine(bottle.Layout.Logs, (options.LogName ?? $"start-{DateTime.Now:yyyyMMdd-HHmmss}") + ".log");
+        File.WriteAllText(logFile, $"$ {program} {string.Join(' ', arguments)}\n");
+        var args = new List<string> { program };
+        args.AddRange(arguments);
+        var result = await _runner.RunAsync(new WineCommand(plan.Wine, args, plan.Env, options.WorkDir ?? bottle.Layout.Root, logFile), ct).ConfigureAwait(false);
+        if (result.ExitCode != 0) throw new BottleException(result.Output);
+        var pid = result.Output.StartsWith("pid ") && int.TryParse(result.Output[4..], out var n) ? n : 0;
+        return new StartResult(pid, logFile, program, arguments);
+    }
+
+    /// <summary>Closes everything running in the bottle (wineserver -k for its prefix). Safe when nothing is running.</summary>
+    public async Task StopAsync(string slug, CancellationToken ct = default)
+    {
+        var plan = await PlanAsync(slug, null, ct).ConfigureAwait(false);
+        var server = Path.Combine(Path.GetDirectoryName(plan.Wine)!, "wineserver");
+        if (!File.Exists(server)) throw new BottleException($"Couldn't find wineserver next to {plan.Wine}.");
+        await _runner.RunAsync(new WineCommand(server, ["-k"], plan.Env, plan.Bottle.Layout.Root), ct).ConfigureAwait(false);
+    }
+}

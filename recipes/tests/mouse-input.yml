@@ -1,0 +1,215 @@
+# ─────────────────────────────────────────────────────────────
+#  Mouse input test
+#  Behaves like a shooter's mouse code: hides the cursor, confines it to the window,
+#  puts it back in the middle every frame. A Mac program then moves the mouse by an
+#  exact amount, and the test counts what the Windows side actually receives.
+#
+#  Run it with:   gamey test run mouse-input --bottle <bottle>
+# ─────────────────────────────────────────────────────────────
+name: Mouse input
+description: Moves the mouse by a known amount while the cursor is hidden and re-centred, and counts what arrives – how much, how often, how late.
+author: Gamey
+kind: test
+
+libraries: [user32, gdi32]
+
+input:
+  rate_hz: 1000     # mouse moves per second (a fast gaming mouse)
+  seconds: 3
+  dx: 3             # counts per move → 3000 moves × 3 = 9000 counts in total
+
+runs: 3             # every arm runs this many times; the middle value counts
+
+# The ways of running that are compared. The first one is the baseline.
+arms:
+  - name: stock
+    description: Wine's normal mouse handling.
+    environment:
+      WINEMAC_MOUSELOOK: ""
+
+  - name: mouselook
+    description: Recall's mouselook patch, reading pointer movement (the part a synthetic mouse can reach).
+    environment:
+      WINEMAC_MOUSELOOK: mouse-probe.exe
+      WINEMAC_MOUSELOOK_RAW: "0"
+
+  # Needs a real mouse: the patch reads the hardware through Apple's Game Controller framework, which ignores
+  # synthetic movement. Skipped by the automatic test until the guided mode exists.
+  - name: mouselook-raw
+    description: Recall's mouselook patch reading the mouse hardware directly.
+    hardware: true
+    environment:
+      WINEMAC_MOUSELOOK: mouse-probe.exe
+
+metrics:
+  - name: delivery_error_pct
+    label: Movement lost or invented
+    better: lower
+    unit: "%"
+  - name: events_per_s
+    label: Updates per second
+    better: higher
+  - name: interval_p99_ms
+    label: Slowest gaps between updates (99th)
+    better: lower
+    unit: ms
+  - name: latency_p50_ms
+    label: Delay until movement arrives (typical)
+    better: lower
+    unit: ms
+  - name: latency_p95_ms
+    label: Delay until movement arrives (worst 5%)
+    better: lower
+    unit: ms
+  - name: received_ratio
+    label: Counts received per count sent
+    better: info
+
+# ─── Sources (part of the recipe, nothing lives next to it) ───
+
+# The Windows program: runs inside the bottle, built with the mingw compiler the first time.
+program: |
+  /* Gamey mouse probe – a tiny Windows program that behaves like a shooter's mouse code:
+   * it hides the cursor, confines it to its window, puts it back in the middle every "frame",
+   * and reads the mouse through raw input (WM_INPUT). It records what actually arrives.
+   *
+   *   mouse-probe.exe <result-file> <seconds>
+   *
+   * Output (result-file): one "key=value" per line, then a CSV of every raw-input event
+   *   t_us,wall_us,dx,dy   (t_us = microseconds since the probe started; wall_us = microseconds since 1970)
+   * Without any mouse movement the program just reports zero events.
+   */
+  #define WIN32_LEAN_AND_MEAN
+  #include <windows.h>
+  #include <stdio.h>
+  #include <stdlib.h>
+
+  #define MAX_EVENTS 400000
+  typedef struct { LONGLONG t, wall; int dx, dy; } Ev;
+  static Ev *events; static int nevents;
+  static LARGE_INTEGER freq, t0;
+  static long long moves_msg; static long long cursor_resets;
+  /* Wall clock in microseconds since 1970: the one clock the Mac-side injector shares with Wine. */
+  static LONGLONG wall_us(void) { FILETIME ft; GetSystemTimePreciseAsFileTime(&ft); ULARGE_INTEGER u; u.LowPart = ft.dwLowDateTime; u.HighPart = ft.dwHighDateTime; return (LONGLONG)(u.QuadPart / 10 - 11644473600000000ULL); }
+  static LONGLONG qpc_us(void) { LARGE_INTEGER n; QueryPerformanceCounter(&n); return (n.QuadPart - t0.QuadPart) * 1000000 / freq.QuadPart; }
+
+  static LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l)
+  {
+      switch (m) {
+      case WM_INPUT: {
+          UINT size = sizeof(RAWINPUT); RAWINPUT ri;
+          if (GetRawInputData((HRAWINPUT)l, RID_INPUT, &ri, &size, sizeof(RAWINPUTHEADER)) != (UINT)-1
+              && ri.header.dwType == RIM_TYPEMOUSE && nevents < MAX_EVENTS) {
+              events[nevents].t = qpc_us(); events[nevents].wall = wall_us(); events[nevents].dx = ri.data.mouse.lLastX; events[nevents].dy = ri.data.mouse.lLastY; nevents++;
+          }
+          break; }
+      case WM_MOUSEMOVE: moves_msg++; break;
+      case WM_DESTROY: PostQuitMessage(0); return 0;
+      }
+      return DefWindowProcA(h, m, w, l);
+  }
+
+  int main(int argc, char **argv)
+  {
+      const char *out = argc > 1 ? argv[1] : "mouse-probe.txt";
+      int seconds = argc > 2 ? atoi(argv[2]) : 10;
+      events = malloc(sizeof(Ev) * MAX_EVENTS);
+      QueryPerformanceFrequency(&freq); QueryPerformanceCounter(&t0);
+
+      WNDCLASSA wc = {0}; wc.lpfnWndProc = proc; wc.hInstance = GetModuleHandleA(NULL); wc.lpszClassName = "GameyMouseProbe";
+      wc.hbrBackground = (HBRUSH)GetStockObject(BLACK_BRUSH); RegisterClassA(&wc);
+      HWND hwnd = CreateWindowExA(WS_EX_TOPMOST, wc.lpszClassName, "Gamey mouse probe", WS_POPUP | WS_VISIBLE, 200, 200, 800, 600, NULL, NULL, wc.hInstance, NULL);
+      SetForegroundWindow(hwnd);
+
+      RAWINPUTDEVICE rid = { 0x01, 0x02, RIDEV_INPUTSINK, hwnd };
+      BOOL raw_ok = RegisterRawInputDevices(&rid, 1, sizeof rid);
+
+      RECT r; GetWindowRect(hwnd, &r);
+      int cx = (r.left + r.right) / 2, cy = (r.top + r.bottom) / 2;
+      while (ShowCursor(FALSE) >= 0) {}
+      ClipCursor(&r);
+      SetCursorPos(cx, cy);
+
+      printf("READY hwnd=%p raw=%d window=%ld,%ld,%ld,%ld qpc_freq=%lld\n", (void *)hwnd, raw_ok, r.left, r.top, r.right, r.bottom, (long long)freq.QuadPart);
+      fflush(stdout);
+      { char rf[1024]; snprintf(rf, sizeof rf, "%s.ready", out); FILE *g = fopen(rf, "w"); if (g) { fprintf(g, "ready\n"); fclose(g); } }  /* tells the injector it can start */
+
+      LONGLONG start = qpc_us(), end = start + (LONGLONG)seconds * 1000000;
+      MSG msg;
+      while (qpc_us() < end) {
+          while (PeekMessageA(&msg, NULL, 0, 0, PM_REMOVE)) { TranslateMessage(&msg); DispatchMessageA(&msg); }
+          SetCursorPos(cx, cy); cursor_resets++;           /* what a game does every frame */
+          Sleep(1);
+      }
+      ClipCursor(NULL); ShowCursor(TRUE);
+
+      long long sx = 0, sy = 0, ax = 0, ay = 0;
+      for (int i = 0; i < nevents; i++) { sx += events[i].dx; sy += events[i].dy; ax += abs(events[i].dx); ay += abs(events[i].dy); }
+      FILE *f = fopen(out, "w");
+      if (!f) { printf("cannot write %s\n", out); return 2; }
+      fprintf(f, "raw_registered=%d\nevents=%d\nsum_dx=%lld\nsum_dy=%lld\nabs_dx=%lld\nabs_dy=%lld\nwm_mousemove=%lld\ncursor_resets=%lld\nqpc_freq=%lld\n---\nt_us,wall_us,dx,dy\n",
+              raw_ok, nevents, sx, sy, ax, ay, moves_msg, cursor_resets, (long long)freq.QuadPart);
+      for (int i = 0; i < nevents; i++) fprintf(f, "%lld,%lld,%d,%d\n", events[i].t, events[i].wall, events[i].dx, events[i].dy);
+      fclose(f);
+      printf("DONE events=%d sum_dx=%lld sum_dy=%lld\n", nevents, sx, sy);
+      return 0;
+  }
+
+# The Mac program: runs on the Mac and produces the input.
+driver: |
+  // Gamey mouse injector – posts exact, timed mouse movement on the Mac, so a test can be repeated.
+  //
+  //   mouse-inject <ready-file> <send-log> <rate-hz> <seconds> <dx-per-event> [<dy-per-event>]
+  //
+  // Waits for <ready-file> (the probe writes it once its window is up), then posts <rate-hz> events a second
+  // for <seconds>, each moving <dx>,<dy>. Writes "wall_us,dx,dy" for every event it sent to <send-log>.
+  // Needs Accessibility permission (System Settings > Privacy & Security > Accessibility) for the app running it.
+  import Cocoa
+  import ApplicationServices
+
+  func wallUs() -> Int64 {
+      var ts = timespec(); clock_gettime(CLOCK_REALTIME, &ts)
+      return Int64(ts.tv_sec) * 1_000_000 + Int64(ts.tv_nsec) / 1000
+  }
+
+  let a = CommandLine.arguments
+  guard a.count >= 6, let rate = Double(a[3]), let secs = Double(a[4]), let dx = Int64(a[5]) else {
+      FileHandle.standardError.write("usage: mouse-inject <ready-file> <send-log> <rate-hz> <seconds> <dx> [<dy>]\n".data(using: .utf8)!); exit(64)
+  }
+  let dy: Int64 = a.count > 6 ? (Int64(a[6]) ?? 0) : 0
+
+  if !AXIsProcessTrusted() {
+      FileHandle.standardError.write("NO-ACCESSIBILITY: allow your terminal (or Gamey) under System Settings > Privacy & Security > Accessibility, then run again.\n".data(using: .utf8)!)
+      exit(77)
+  }
+
+  let deadline = Date().addingTimeInterval(30)
+  while !FileManager.default.fileExists(atPath: a[1]) {
+      if Date() > deadline { FileHandle.standardError.write("TIMEOUT waiting for the probe window\n".data(using: .utf8)!); exit(75) }
+      usleep(50_000)
+  }
+  usleep(700_000)   // let the window settle and take focus
+
+  let interval = 1.0 / rate
+  var log = "wall_us,dx,dy\n"
+  var sent = 0
+  let start = DispatchTime.now().uptimeNanoseconds
+  let total = Int(rate * secs)
+  while sent < total {
+      // fixed schedule (not "sleep after each"), so a slow iteration doesn't shift every later event
+      let due = start + UInt64(Double(sent) * interval * 1e9)
+      while DispatchTime.now().uptimeNanoseconds < due { }
+      // Like a hardware mouse: the pointer position moves by the delta AND the event carries the delta.
+      // (If the game keeps putting the pointer back, position-based movement is lost: the case being tested.)
+      let here = CGEvent(source: nil)?.location ?? CGPoint(x: 600, y: 400)
+      let target = CGPoint(x: here.x + CGFloat(dx), y: here.y + CGFloat(dy))
+      if let e = CGEvent(mouseEventSource: nil, mouseType: .mouseMoved, mouseCursorPosition: target, mouseButton: .left) {
+          e.setIntegerValueField(.mouseEventDeltaX, value: dx)
+          e.setIntegerValueField(.mouseEventDeltaY, value: dy)
+          log += "\(wallUs()),\(dx),\(dy)\n"
+          e.post(tap: .cghidEventTap)
+          sent += 1
+      }
+  }
+  try? log.write(toFile: a[2], atomically: true, encoding: .utf8)
+  print("SENT \(sent) events, total dx=\(Int64(sent) * dx) dy=\(Int64(sent) * dy)")

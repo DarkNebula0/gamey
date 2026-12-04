@@ -1,0 +1,20 @@
+name: Battle.net client settings
+description: Starts Battle.net with the graphics settings that work in Wine (it draws on the CPU).
+author: Gamey
+kind: feature
+
+launch:
+  arguments:
+    - --disable-gpu-compositing
+    - --from-launcher
+    - --in-process-gpu
+    - --use-gl=angle
+    - --use-angle=swiftshader
+
+debug:
+  devtools:
+    description: Opens Chromium's DevTools port on this Mac only (127.0.0.1:9222), so the login page can be inspected and photographed from a terminal.
+    kind: log
+    launch:
+      arguments:
+        - --remote-debugging-port=9222

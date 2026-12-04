@@ -1,0 +1,16 @@
+# Patch for Wine's source code, taken from the Recall project and pinned by hash.
+name: Raw mouse input
+description: While a game hides and confines its cursor, the Mac pointer is frozen and mouse movement reaches Wine as raw counts at the mouse's full report rate.
+author: AsherJN (Recall project)
+kind: patch
+target: wine
+base: crossover-26.3
+license: LGPL-2.1-or-later
+source:
+  url: https://raw.githubusercontent.com/AsherJN/recall/878223c44cb9edbb3da8c0fb76ff93a3f321353d/patches/wine-mouselook.patch
+  sha256: 4e9d4ab2aff6ec38b03100d4802d2764efe1e33caf151cdb4c5de7a8dfa3dfdb
+  strip: 1
+after:
+  - wine-v1-canvas
+provides:
+  - mouselook

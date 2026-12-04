@@ -1,0 +1,10 @@
+name: macOS Game Mode
+description: Starts the game from an app bundle so macOS turns Game Mode on, and removes long freezes under Rosetta.
+author: Gamey
+kind: feature
+
+patches:
+  - patch: wine-ntdll-syscall-log
+
+environment:
+  WINE_GAME_MODE: Overwatch.exe

@@ -1,0 +1,136 @@
+using System.Text.Json;
+using Gamey.Core.Bottles;
+using Gamey.Core.Util;
+using YamlDotNet.Serialization;
+using YamlDotNet.Serialization.NamingConventions;
+
+namespace Gamey.Core.Storage;
+
+/// <summary>Gamey's own small settings file (settings.yml).</summary>
+public sealed class GameySettings
+{
+    /// <summary>Where bottles, engines, runtimes and downloads live.</summary>
+    public string? Home { get; set; }
+}
+
+public sealed class SettingsStore
+{
+    private static readonly ISerializer Ser = new SerializerBuilder().WithNamingConvention(UnderscoredNamingConvention.Instance)
+        .ConfigureDefaultValuesHandling(DefaultValuesHandling.OmitNull).Build();
+    private static readonly IDeserializer De = new DeserializerBuilder().WithNamingConvention(UnderscoredNamingConvention.Instance)
+        .IgnoreUnmatchedProperties().Build();
+
+    public string Directory { get; }
+    public string FilePath => Path.Combine(Directory, "settings.yml");
+
+    public SettingsStore(string? directory = null)
+    {
+        Directory = directory
+            ?? Environment.GetEnvironmentVariable("GAMEY_SETTINGS_DIR")
+            ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Gamey");
+    }
+
+    public GameySettings Load()
+    {
+        if (!File.Exists(FilePath)) return new GameySettings();
+        try { return De.Deserialize<GameySettings>(File.ReadAllText(FilePath)) ?? new GameySettings(); }
+        catch (Exception ex) { throw new BottleException($"Gamey's settings file can't be read ({FilePath}): {ex.Message}"); }
+    }
+
+    public void Save(GameySettings settings)
+    {
+        System.IO.Directory.CreateDirectory(Directory);
+        File.WriteAllText(FilePath, "# Gamey settings\n" + Ser.Serialize(settings));
+    }
+}
+
+public sealed record VolumeInfo(string FileSystem, bool CaseSensitive, bool Writable, bool Network, string? Name);
+
+public interface IVolumeProbe
+{
+    VolumeInfo Probe(string existingPath);
+}
+
+/// <summary>Asks macOS (diskutil) about the volume a folder lives on.</summary>
+public sealed class DiskutilVolumeProbe : IVolumeProbe
+{
+    public VolumeInfo Probe(string existingPath)
+    {
+        // diskutil wants a mount point or device, not any folder: ask df which volume holds the folder.
+        var df = Proc.Run("/bin/df", ["-P", existingPath]);
+        var m = System.Text.RegularExpressions.Regex.Match(df.Stdout, @"\d+%\s+(?<mount>/.*)$", System.Text.RegularExpressions.RegexOptions.Multiline);
+        var mount = df.Ok && m.Success ? m.Groups["mount"].Value.Trim() : existingPath;
+        var info = Proc.Run("/usr/sbin/diskutil", ["info", "-plist", mount]);
+        if (!info.Ok) throw new BottleException($"Could not look at the drive for '{existingPath}': {info.Tail(2)}");
+        var json = Proc.Run("/usr/bin/plutil", ["-convert", "json", "-o", "-", "-"], stdin: info.Stdout);
+        if (!json.Ok) throw new BottleException($"Could not read the drive information: {json.Tail(2)}");
+
+        using var doc = JsonDocument.Parse(json.Stdout);
+        var r = doc.RootElement;
+        string Str(string k) => r.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() ?? "" : "";
+        bool Bool(string k) => r.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.True;
+
+        var type = Str("FilesystemType").ToLowerInvariant();
+        var names = $"{Str("FilesystemName")} {Str("FilesystemUserVisibleName")} {Str("FilePersonality")}".ToLowerInvariant();
+        return new VolumeInfo(type, names.Contains("case-sensitive"), Bool("WritableVolume") || Bool("Writable"), Bool("NetworkVolume"), Str("VolumeName"));
+    }
+}
+
+public static class StorageLocation
+{
+    public static string DefaultHome() =>
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Gamey");
+
+    /// <summary>GAMEY_HOME, else the saved setting, else the default.</summary>
+    public static string Resolve(SettingsStore store, Func<string, string?>? env = null)
+    {
+        var fromEnv = (env ?? Environment.GetEnvironmentVariable)("GAMEY_HOME");
+        if (!string.IsNullOrWhiteSpace(fromEnv)) return Path.GetFullPath(fromEnv);
+        var saved = store.Load().Home;
+        return string.IsNullOrWhiteSpace(saved) ? DefaultHome() : Path.GetFullPath(saved);
+    }
+
+    /// <summary>Everything that would make this folder a bad home. Empty means fine.</summary>
+    public static IReadOnlyList<string> Problems(string home, IVolumeProbe? probe = null)
+    {
+        var problems = new List<string>();
+        if (!Path.IsPathRooted(home)) return ["The storage folder must be a full path, like /Volumes/MyDrive/Gamey."];
+        home = Path.GetFullPath(home);
+
+        const string volumes = "/Volumes/";
+        if (home.StartsWith(volumes, StringComparison.Ordinal))
+        {
+            var name = home[volumes.Length..].Split('/')[0];
+            if (name.Length == 0 || !Directory.Exists(volumes + name))
+                return [$"The drive '{name}' isn't connected. Connect it, or choose another storage folder."];
+        }
+        if (home.Contains("/Library/Mobile Documents/") || home.Contains("com~apple~CloudDocs"))
+            return ["iCloud folders aren't supported: files may be moved off the Mac while the game runs."];
+
+        // Never create a missing parent: an unplugged drive must not turn into a stray folder on the Mac.
+        var existing = Directory.Exists(home) ? home : Path.GetDirectoryName(home);
+        if (existing is null || !Directory.Exists(existing))
+            return [$"The folder '{Path.GetDirectoryName(home)}' doesn't exist. Create it first (Gamey won't create missing parent folders)."];
+
+        VolumeInfo v;
+        try { v = (probe ?? new DiskutilVolumeProbe()).Probe(existing); }
+        catch (BottleException ex) { problems.Add(ex.Message); return problems; }
+
+        if (v.Network) problems.Add("Network drives aren't supported. Use a drive connected to this Mac.");
+        if (v.FileSystem is not ("apfs" or "hfs"))
+            problems.Add($"The drive is formatted as '{v.FileSystem}'. Use APFS or Mac OS Extended.");
+        if (v.CaseSensitive)
+            problems.Add("The drive is case-sensitive, which Windows programs don't expect. Add a regular APFS volume on that drive and use it.");
+        if (!v.Writable) problems.Add("The drive is read-only.");
+        return problems;
+    }
+
+    /// <summary>Checks the folder and creates it (one level only). Throws a readable error when unusable.</summary>
+    public static string EnsureUsable(string home, IVolumeProbe? probe = null)
+    {
+        var problems = Problems(home, probe);
+        if (problems.Count > 0) throw new BottleException(string.Join("\n", problems));
+        Directory.CreateDirectory(home);
+        return Path.GetFullPath(home);
+    }
+}

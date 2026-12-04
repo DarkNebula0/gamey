@@ -1,0 +1,10 @@
+name: Battle.net display scaling
+description: Gives Battle.net its own 200% scaling so it isn't tiny on a Retina screen, while the game keeps 100%.
+author: Gamey
+kind: feature
+
+patches:
+  - patch: wine-win32u-display-log
+
+environment:
+  WINE_APP_DPI: "192:Battle.net-Setup.exe;Battle.net.exe;Battle.net Launcher.exe;BlizzardError.exe"

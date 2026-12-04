@@ -1,0 +1,29 @@
+# ─────────────────────────────────────────────────────────────
+#  Diagnostics – debug tags for every bottle
+#  This feature changes nothing by itself. It only offers debug tags for
+#  Wine that work with any game:
+#    gamey start <bottle> --debug wine-seh          (one run)
+#    gamey bottle debug on <bottle> wine-loaddll    (keep it on)
+#  The output goes to the start/run log in <bottle>/logs/.
+# ─────────────────────────────────────────────────────────────
+name: Diagnostics
+description: Debug tags for Wine's own logging, usable in any bottle.
+author: Gamey
+kind: feature
+
+debug:
+  wine-seh:
+    description: Logs Wine errors and exceptions (WINEDEBUG=err+all,+seh) – for crashes and silent exits.
+    kind: log
+    environment:
+      WINEDEBUG: "err+all,+seh"
+  wine-loaddll:
+    description: Logs which DLLs are loaded and from where, native or Wine's own (WINEDEBUG=err+all,+loaddll).
+    kind: log
+    environment:
+      WINEDEBUG: "err+all,+loaddll"
+  wine-module:
+    description: Logs module loading in detail, incl. failures to find a DLL (WINEDEBUG=err+all,+module).
+    kind: log
+    environment:
+      WINEDEBUG: "err+all,+module"

@@ -1,0 +1,377 @@
+using System.Text;
+using System.Text.RegularExpressions;
+using Gamey.Core.Engines;
+using Gamey.Core.Recipes;
+
+namespace Gamey.Core.Bottles;
+
+/// <summary>A problem the user can understand and fix.</summary>
+public sealed class BottleException(string message) : Exception(message);
+
+public sealed record Bottle(BottleLayout Layout, BottleConfig Config, BottleLock? Lock)
+{
+    public string Slug => Config.Slug;
+    public string Status => Config.Status;
+}
+
+public sealed partial class BottleService
+{
+    private const string Header = "# Written by Gamey. Change the recipe, not this file – 'refresh' takes recipe changes in (keeps the installed games), 'recreate' rebuilds everything.\n";
+
+    private readonly string _recipesRoot;
+    private readonly IWineRunner _runner;
+    private readonly WineLocator _locator;
+    private readonly Func<DateTimeOffset> _clock;
+
+    public string Home { get; }
+    public string BottlesDir => Path.Combine(Home, "bottles");
+
+    public BottleService(string home, string recipesRoot, IWineRunner runner, WineLocator? locator = null, Func<DateTimeOffset>? clock = null)
+    {
+        Home = Path.GetFullPath(home);
+        _recipesRoot = Path.GetFullPath(recipesRoot);
+        _runner = runner;
+        _locator = locator ?? new WineLocator(Home);
+        _clock = clock ?? (() => DateTimeOffset.UtcNow);
+    }
+
+    [GeneratedRegex("^[a-z0-9][a-z0-9-]{0,39}$")]
+    private static partial Regex SlugPattern();
+
+    [GeneratedRegex("^[A-Za-z0-9][A-Za-z0-9_-]*$")]
+    private static partial Regex RecipeIdPattern();
+
+    public static string Slugify(string name)
+    {
+        var chars = name.Trim().ToLowerInvariant().Select(c => c is >= 'a' and <= 'z' or >= '0' and <= '9' ? c : '-').ToArray();
+        var slug = string.Join('-', new string(chars).Split('-', StringSplitOptions.RemoveEmptyEntries));
+        return slug.Length > 40 ? slug[..40].TrimEnd('-') : slug;
+    }
+
+    // ---------------------------------------------------------------- create
+
+    public async Task<Bottle> CreateAsync(string name, string recipeId, CancellationToken ct = default, string? game = null)
+    {
+        var slug = Slugify(name);
+        if (slug.Length == 0) throw new BottleException("Give the bottle a name using letters or numbers.");
+        var layout = LayoutFor(slug);
+        if (Directory.Exists(layout.Root)) throw new BottleException($"A bottle called '{slug}' already exists.");
+
+        var (resolved, settings) = ResolveRecipe(recipeId);   // throws before anything is written
+        await BuildNativesAsync(resolved, ct);
+
+        Directory.CreateDirectory(layout.Prefix);
+        Directory.CreateDirectory(layout.Mods);
+        Directory.CreateDirectory(layout.Snapshots);
+        Directory.CreateDirectory(layout.Logs);
+
+        var config = new BottleConfig
+        {
+            Name = name.Trim(), Slug = slug, Recipe = recipeId, Game = game,
+            Status = BottleStatus.Created, Created = Stamp(), Settings = settings,
+        };
+        BottleYaml.Write(layout.ConfigFile, config, Header);
+        BottleYaml.Write(layout.LockFile, BottleLock.Build(recipeId, resolved, _recipesRoot, null), Header);
+
+        return await InitializeAsync(slug, ct);
+    }
+
+    // ---------------------------------------------------------------- initialize
+
+    /// <summary>Sets up Wine inside the bottle using the bottle's saved settings. Safe to repeat.</summary>
+    public async Task<Bottle> InitializeAsync(string slug, CancellationToken ct = default)
+    {
+        var bottle = Get(slug);
+        var layout = bottle.Layout;
+        var config = bottle.Config;
+        var settings = config.Settings;
+
+        var usesEngine = settings.Engine is not null && settings.EngineFingerprint is not null;
+        var built = usesEngine ? new EngineStore(Home).WineFor(settings.Engine!, settings.EngineFingerprint!) : null;
+        var wine = _locator.Locate(settings.Wine.Program, settings.Wine.Version, built, usesEngine);
+        if (wine is null)
+        {
+            File.WriteAllText(layout.InitLog, usesEngine
+                ? $"This bottle needs the engine '{settings.Engine}' (build {EngineFingerprint.Short(settings.EngineFingerprint!)}), which hasn't been built yet.\n"
+                : "No Wine program was found, so the Wine prefix has not been created yet.\n");
+            return SetStatus(bottle, usesEngine ? BottleStatus.NeedsEngine : BottleStatus.NeedsWine, null);
+        }
+
+        var missing = new Engines.RuntimeFetcher(Home, _recipesRoot).Missing(settings.Runtimes);
+        if (missing.Count > 0)
+        {
+            File.WriteAllText(layout.InitLog, "This bottle needs files you have to bring yourself, which haven't been imported yet:\n" +
+                string.Concat(missing.Select(m => $"  • {m.Name} {m.Version}  (gamey runtime get {m.Name} --version {m.Version})\n")));
+            return SetStatus(bottle, BottleStatus.NeedsRuntime, wine);
+        }
+
+        try { if (built is not null && wine == built) wine = await Engines.EngineOverlay.EnsureAsync(Home, _recipesRoot, wine, settings.Runtimes, ct); }
+        catch (BottleException ex)
+        {
+            File.WriteAllText(layout.InitLog, ex.Message + "\n");
+            return SetStatus(bottle, BottleStatus.Failed, wine);
+        }
+
+        var log = new StringBuilder();
+        IReadOnlyList<WineCommand> commands;
+        try { commands = WineInitializer.Build(layout, settings, wine, Home); }
+        catch (ArgumentException ex)
+        {
+            File.WriteAllText(layout.InitLog, ex.Message + "\n");
+            return SetStatus(bottle, BottleStatus.Failed, wine);
+        }
+
+        Directory.CreateDirectory(layout.Prefix);
+        Directory.CreateDirectory(layout.Logs);
+        var ok = true;
+        foreach (var cmd in commands)
+        {
+            log.AppendLine($"$ {cmd}");
+            var result = await _runner.RunAsync(cmd, ct);
+            log.AppendLine(result.Output.TrimEnd());
+            log.AppendLine($"(exit code {result.ExitCode})");
+            if (result.ExitCode != 0) { ok = false; break; }
+        }
+        if (ok && !(Directory.Exists(layout.DriveC) && File.Exists(layout.SystemReg)))
+        {
+            ok = false;
+            log.AppendLine("Wine finished, but the prefix looks incomplete (drive_c or system.reg is missing).");
+        }
+        if (ok)
+        {
+            try
+            {
+                var placed = await Engines.RuntimeOverlay.ApplyAsync(Home, _recipesRoot, layout, settings.Runtimes, ct);
+                foreach (var p in placed) log.AppendLine($"runtime file put into the bottle: {p}");
+            }
+            catch (BottleException ex) { ok = false; log.AppendLine(ex.Message); }
+        }
+        File.WriteAllText(layout.InitLog, log.ToString());
+        return SetStatus(bottle, ok ? BottleStatus.Ready : BottleStatus.Failed, wine);
+    }
+
+    private Bottle SetStatus(Bottle bottle, string status, string? wineProgram)
+    {
+        bottle.Config.Status = status;
+        BottleYaml.Write(bottle.Layout.ConfigFile, bottle.Config, Header);
+        var lockFile = bottle.Lock ?? new BottleLock();
+        lockFile.WineProgram = wineProgram;
+        BottleYaml.Write(bottle.Layout.LockFile, lockFile, Header);
+        return new Bottle(bottle.Layout, bottle.Config, lockFile);
+    }
+
+    // ---------------------------------------------------------------- read
+
+    public IReadOnlyList<Bottle> List()
+    {
+        if (!Directory.Exists(BottlesDir)) return [];
+        var list = new List<Bottle>();
+        foreach (var dir in Directory.EnumerateDirectories(BottlesDir).Order())
+        {
+            var slug = Path.GetFileName(dir);
+            if (!SlugPattern().IsMatch(slug) || !File.Exists(Path.Combine(dir, "bottle.yml"))) continue;
+            try { list.Add(Get(slug)); } catch (Exception) { /* unreadable bottle: skip, don't hide the others */ }
+        }
+        return list;
+    }
+
+    public Bottle Get(string slug)
+    {
+        var layout = LayoutFor(slug);
+        if (!File.Exists(layout.ConfigFile)) throw new BottleException($"There is no bottle called '{slug}'.");
+        BottleConfig config;
+        try { config = BottleYaml.Read<BottleConfig>(layout.ConfigFile); }
+        catch (Exception ex) { throw new BottleException($"The settings of bottle '{slug}' can't be read: {ex.Message}"); }
+        var lockFile = File.Exists(layout.LockFile) ? BottleYaml.Read<BottleLock>(layout.LockFile) : null;
+        return new Bottle(layout, config, lockFile);
+    }
+
+    // ---------------------------------------------------------------- delete / recreate
+
+    public void Delete(string slug)
+    {
+        var layout = LayoutFor(slug);
+        if (!Directory.Exists(layout.Root)) throw new BottleException($"There is no bottle called '{slug}'.");
+        if (new DirectoryInfo(layout.Root).LinkTarget is not null)
+            throw new BottleException($"'{slug}' is a link, not a bottle. Gamey won't delete it.");
+        Directory.Delete(layout.Root, recursive: true);
+    }
+
+    /// <summary>Wipes the Wine prefix and sets it up again from the recipe as it is now. Keeps mods and snapshots.</summary>
+    public async Task<Bottle> RecreateAsync(string slug, CancellationToken ct = default)
+    {
+        var bottle = Get(slug);
+        var (resolved, settings) = ResolveRecipe(bottle.Config.Recipe, bottle.Config.ExtraFeatures, bottle.Config.DebugTags);   // fails first: nothing is deleted if the recipe is broken
+        await BuildNativesAsync(resolved, ct);
+        var layout = bottle.Layout;
+
+        if (Directory.Exists(layout.Prefix)) Directory.Delete(layout.Prefix, recursive: true);
+        if (Directory.Exists(layout.Logs)) Directory.Delete(layout.Logs, recursive: true);
+        Directory.CreateDirectory(layout.Prefix);
+        Directory.CreateDirectory(layout.Logs);
+        Directory.CreateDirectory(layout.Mods);
+        Directory.CreateDirectory(layout.Snapshots);
+
+        bottle.Config.Settings = settings;
+        bottle.Config.Status = BottleStatus.Created;
+        bottle.Config.Recreated = Stamp();
+        BottleYaml.Write(layout.ConfigFile, bottle.Config, Header);
+        BottleYaml.Write(layout.LockFile, BottleLock.Build(bottle.Config.Recipe, resolved, _recipesRoot, null, bottle.Config.ExtraFeatures), Header);
+
+        return await InitializeAsync(slug, ct);
+    }
+
+    // ---------------------------------------------------------------- refresh / features of one bottle
+
+    /// <summary>What a refresh changed, in words, and whether Wine's setup has to run again for all of it to apply.</summary>
+    public sealed record RefreshResult(Bottle Bottle, IReadOnlyList<string> Changes, bool NeedsInit);
+
+    /// <summary>
+    /// Takes the recipe as it is now (plus this bottle's own features) into bottle.yml and the lock, and builds the
+    /// native libraries they need. Keeps the Wine prefix (the installed games), the logs and pinned programs.
+    /// Settings that only matter when Wine is set up (registry, Windows version, runtimes, engine) are saved too;
+    /// <see cref="RefreshResult.NeedsInit"/> says when 'gamey bottle init' must run to apply them.
+    /// </summary>
+    public async Task<RefreshResult> RefreshAsync(string slug, CancellationToken ct = default)
+    {
+        var bottle = Get(slug);
+        var (resolved, settings) = ResolveRecipe(bottle.Config.Recipe, bottle.Config.ExtraFeatures, bottle.Config.DebugTags);   // a broken recipe changes nothing
+        await BuildNativesAsync(resolved, ct);
+        var old = bottle.Config.Settings;
+        var changes = DescribeChanges(old, settings);
+        var needsInit = Yaml(old.Registry) != Yaml(settings.Registry) || Yaml(old.Runtimes) != Yaml(settings.Runtimes)
+            || old.Wine.WindowsVersion != settings.Wine.WindowsVersion || old.Wine.Architecture != settings.Wine.Architecture
+            || old.EngineFingerprint != settings.EngineFingerprint;
+
+        bottle.Config.Settings = settings;
+        BottleYaml.Write(bottle.Layout.ConfigFile, bottle.Config, Header);
+        var engineSame = old.EngineFingerprint == settings.EngineFingerprint && old.Wine.Version == settings.Wine.Version;
+        var lockFile = BottleLock.Build(bottle.Config.Recipe, resolved, _recipesRoot, engineSame ? bottle.Lock?.WineProgram : null, bottle.Config.ExtraFeatures);
+        BottleYaml.Write(bottle.Layout.LockFile, lockFile, Header);
+        return new RefreshResult(new Bottle(bottle.Layout, bottle.Config, lockFile), changes, needsInit);
+    }
+
+    /// <summary>Switches a feature on for this one bottle (or adds options to it), then refreshes. Nothing is saved if the result doesn't resolve.</summary>
+    public async Task<RefreshResult> AddFeatureAsync(string slug, string feature, IReadOnlyList<string> options, CancellationToken ct = default)
+    {
+        var bottle = Get(slug);
+        var extras = bottle.Config.ExtraFeatures.Select(f => new FeatureUse { Name = f.Name, Options = f.Options.ToList() }).ToList();
+        var entry = extras.FirstOrDefault(f => f.Name == feature);
+        if (entry is null) extras.Add(entry = new FeatureUse { Name = feature });
+        foreach (var o in options) if (!entry.Options.Contains(o)) entry.Options.Add(o);
+        ResolveRecipe(bottle.Config.Recipe, extras, bottle.Config.DebugTags);   // throws (and saves nothing) if the feature or an option doesn't exist
+        bottle.Config.ExtraFeatures = extras;
+        BottleYaml.Write(bottle.Layout.ConfigFile, bottle.Config, Header);
+        return await RefreshAsync(slug, ct);
+    }
+
+    /// <summary>Switches off a feature this bottle had switched on for itself, then refreshes.</summary>
+    public async Task<RefreshResult> RemoveFeatureAsync(string slug, string feature, CancellationToken ct = default)
+    {
+        var bottle = Get(slug);
+        if (bottle.Config.ExtraFeatures.RemoveAll(f => f.Name == feature) == 0)
+            throw new BottleException($"'{feature}' isn't switched on for bottle '{slug}' itself" +
+                (bottle.Config.Settings.Features.Any(f => f.Name == feature) ? " (it comes from the recipe; change the recipe instead)." : "."));
+        BottleYaml.Write(bottle.Layout.ConfigFile, bottle.Config, Header);
+        return await RefreshAsync(slug, ct);
+    }
+
+    /// <summary>
+    /// Switches debug tags on or off for this one bottle (kept in bottle.yml, survives refresh and recreate), then
+    /// refreshes. Nothing is saved if a tag doesn't exist or is ambiguous.
+    /// </summary>
+    public async Task<RefreshResult> SetDebugTagsAsync(string slug, IReadOnlyList<string> on, IReadOnlyList<string> off, CancellationToken ct = default)
+    {
+        var bottle = Get(slug);
+        var resolver = new RecipeResolver(_recipesRoot);
+        string Canonical(string t) => resolver.FindDebugTag(t, out var problem)?.FullName ?? throw new BottleException(problem!);
+        var tags = bottle.Config.DebugTags.Select(t => resolver.FindDebugTag(t, out _)?.FullName ?? t).ToList();
+        foreach (var t in on.Select(Canonical)) if (!tags.Contains(t)) tags.Add(t);
+        foreach (var t in off)
+        {
+            var full = resolver.FindDebugTag(t, out _)?.FullName ?? t;
+            if (tags.RemoveAll(x => x == full) == 0) throw new BottleException($"The debug tag '{t}' isn't on for bottle '{slug}'.");
+        }
+        ResolveRecipe(bottle.Config.Recipe, bottle.Config.ExtraFeatures, tags);   // throws, saves nothing
+        bottle.Config.DebugTags = tags;
+        BottleYaml.Write(bottle.Layout.ConfigFile, bottle.Config, Header);
+        return await RefreshAsync(slug, ct);
+    }
+
+    /// <summary>The settings a run gets with extra debug tags (for that run only, nothing is saved); natives are built if needed.</summary>
+    internal async Task<BottleSettings> SettingsWithDebugTagsAsync(Bottle bottle, IReadOnlyList<string> runTags, CancellationToken ct)
+    {
+        var tags = bottle.Config.DebugTags.Concat(runTags).ToList();
+        var (resolved, settings) = ResolveRecipe(bottle.Config.Recipe, bottle.Config.ExtraFeatures, tags);
+        if (settings.EngineFingerprint != bottle.Config.Settings.EngineFingerprint)
+            throw new BottleException("These debug tags need a differently built engine (they bring Wine patches). Switch them on with  gamey bottle debug on  and build the engine.");
+        await BuildNativesAsync(resolved, ct);
+        return settings;
+    }
+
+    private async Task BuildNativesAsync(ResolveResult resolved, CancellationToken ct)
+    {
+        var builder = new NativeBuilder(Home);
+        foreach (var lib in resolved.Natives) await builder.EnsureAsync(lib, ct).ConfigureAwait(false);
+    }
+
+    private static string Yaml<T>(T value) => new YamlDotNet.Serialization.SerializerBuilder().Build().Serialize(value!);
+
+    /// <summary>Plain-language list of what differs between two sets of settings.</summary>
+    public static IReadOnlyList<string> DescribeChanges(BottleSettings old, BottleSettings now)
+    {
+        var list = new List<string>();
+        void Dict(string what, IReadOnlyDictionary<string, string> a, IReadOnlyDictionary<string, string> b)
+        {
+            foreach (var k in a.Keys.Union(b.Keys).Order(StringComparer.Ordinal))
+            {
+                var had = a.TryGetValue(k, out var va); var has = b.TryGetValue(k, out var vb);
+                if (had && !has) list.Add($"{what} removed: {k}");
+                else if (!had && has) list.Add($"{what} added: {k}={vb}");
+                else if (va != vb) list.Add($"{what} changed: {k}={vb} (was {va})");
+            }
+        }
+        static string F(FeatureUse f) => f.Options.Count > 0 ? $"{f.Name} [{string.Join(", ", f.Options)}]" : f.Name;
+        foreach (var f in now.Features.Select(F).Except(old.Features.Select(F))) list.Add($"feature on: {f}");
+        foreach (var f in old.Features.Select(F).Except(now.Features.Select(F))) list.Add($"feature off: {f}");
+        Dict("environment", old.Environment, now.Environment);
+        Dict("dll override", old.DllOverrides, now.DllOverrides);
+        if (old.Launch.Program != now.Launch.Program || old.Launch.Arguments != now.Launch.Arguments)
+            list.Add($"launch: {now.Launch.Program} {now.Launch.Arguments}".TrimEnd());
+        foreach (var n in now.Native.Where(n => !old.Native.Any(o => o.Name == n.Name && o.Sha256 == n.Sha256))) list.Add($"native library: {n.Name} ({n.Sha256[..12]})");
+        foreach (var n in old.Native.Where(o => !now.Native.Any(x => x.Name == o.Name))) list.Add($"native library removed: {n.Name}");
+        if (Yaml(old.Registry) != Yaml(now.Registry)) list.Add("registry values changed");
+        if (Yaml(old.Runtimes) != Yaml(now.Runtimes)) list.Add("runtimes changed");
+        foreach (var t in now.DebugTags.Except(old.DebugTags)) list.Add($"debug tag on: {t}");
+        foreach (var t in old.DebugTags.Except(now.DebugTags)) list.Add($"debug tag off: {t}");
+        if (old.EngineFingerprint != now.EngineFingerprint) list.Add($"engine build changed: {EngineFingerprint.Short(now.EngineFingerprint ?? "????????")}");
+        return list;
+    }
+
+    // ---------------------------------------------------------------- helpers
+
+    private BottleLayout LayoutFor(string slug)
+    {
+        if (!SlugPattern().IsMatch(slug)) throw new BottleException($"'{slug}' is not a valid bottle name.");
+        return new BottleLayout(Path.Combine(BottlesDir, slug));
+    }
+
+    private (ResolveResult, BottleSettings) ResolveRecipe(string recipeId, IReadOnlyList<FeatureUse>? extraFeatures = null, IReadOnlyList<string>? debugTags = null)
+    {
+        if (!RecipeIdPattern().IsMatch(recipeId))
+            throw new BottleException($"'{recipeId}' is not a valid recipe name.");
+        var file = Path.Combine(_recipesRoot, recipeId + ".yml");
+        if (!File.Exists(file)) throw new BottleException($"There is no recipe called '{recipeId}'.");
+
+        var resolved = new RecipeResolver(_recipesRoot).Resolve(File.ReadAllText(file), file, extraFeatures ?? [], debugTags ?? []);
+        if (resolved.HasErrors)
+        {
+            var problems = resolved.Diagnostics.Where(d => d.Severity == Severity.Error)
+                .Select(d => $"  • {Path.GetFileName(d.File)}:{d.Line}  {d.Message}");
+            throw new BottleException($"Recipe '{recipeId}' has problems:\n{string.Join("\n", problems)}");
+        }
+        return (resolved, BottleSettings.From(resolved));
+    }
+
+    private string Stamp() => _clock().ToUniversalTime().ToString("yyyy-MM-dd'T'HH:mm:ss'Z'");
+}

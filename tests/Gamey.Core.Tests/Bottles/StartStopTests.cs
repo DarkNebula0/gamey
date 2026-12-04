@@ -1,0 +1,101 @@
+using Gamey.Core.Bottles;
+using Xunit;
+
+namespace Gamey.Core.Tests.Bottles;
+
+public class StartStopTests : BottleTestBase
+{
+    private async Task<Bottle> Bottle() => await Service().CreateAsync("bnet", "overwatch-battlenet");
+
+    [Fact]
+    public async Task Start_without_a_program_runs_the_recipes_own_entry_in_the_background()
+    {
+        var bottle = await Bottle();
+        Wine.Commands.Clear();
+        var r = await Service().StartAsync("bnet");
+
+        var cmd = Assert.Single(Wine.Commands);
+        Assert.Equal(FakeWineProgram, cmd.Program);
+        Assert.Equal(@"C:\Program Files (x86)\Battle.net\Battle.net.exe", cmd.Args[0]);
+        Assert.Contains("--use-angle=swiftshader", cmd.Args);                       // the recipe's launch flags, not the installer's defaults
+        Assert.Equal("--exec=launch Pro", cmd.Args[^1]);
+        Assert.Equal(bottle.Layout.Prefix, cmd.Env["WINEPREFIX"]);
+        Assert.Equal("1", cmd.Env["WINEMSYNC"]);
+        Assert.Equal(r.LogFile, cmd.DetachLog);                                      // started detached, writing to the log
+        Assert.Equal(4242, r.Pid);
+        Assert.StartsWith(bottle.Layout.Logs, r.LogFile);
+        Assert.Contains("Battle.net.exe", File.ReadAllText(r.LogFile));
+    }
+
+    [Fact]
+    public async Task Start_with_a_program_uses_only_what_was_asked()
+    {
+        await Bottle();
+        Wine.Commands.Clear();
+        await Service().StartAsync("bnet", @"C:\Tools\x.exe", ["--a", "b"]);
+        Assert.Equal(new[] { @"C:\Tools\x.exe", "--a", "b" }, Assert.Single(Wine.Commands).Args);
+
+        Wine.Commands.Clear();
+        await Service().StartAsync("bnet", @"C:\Tools\y.exe");
+        Assert.Equal(new[] { @"C:\Tools\y.exe" }, Assert.Single(Wine.Commands).Args);   // the recipe's arguments belong to the recipe's program
+    }
+
+    [Fact]
+    public async Task A_bottle_without_an_entry_says_what_to_do()
+    {
+        WriteRecipe("bare", "name: Bare\n");
+        await Service().CreateAsync("bare", "bare");
+        var ex = await Assert.ThrowsAsync<BottleException>(() => Service().StartAsync("bare"));
+        Assert.Contains("gamey start bare <program.exe>", ex.Message);
+    }
+
+    [Fact]
+    public async Task Stop_asks_the_engines_wineserver_to_kill_in_this_prefix()
+    {
+        var bottle = await Bottle();
+        var server = Path.Combine(Path.GetDirectoryName(FakeWineProgram)!, "wineserver");
+        File.WriteAllText(server, "");
+        Wine.Commands.Clear();
+        await Service().StopAsync("bnet");
+        var cmd = Assert.Single(Wine.Commands);
+        Assert.Equal(server, cmd.Program);
+        Assert.Equal(new[] { "-k" }, cmd.Args);
+        Assert.Equal(bottle.Layout.Prefix, cmd.Env["WINEPREFIX"]);
+        Assert.Null(cmd.DetachLog);
+    }
+
+    [Fact]
+    public async Task Stop_without_a_wineserver_is_a_clear_error()
+    {
+        await Bottle();
+        await Assert.ThrowsAsync<BottleException>(() => Service().StopAsync("bnet"));
+    }
+}
+
+public class DetachScriptTests
+{
+    [Fact]
+    public void The_shell_gets_the_DYLD_variables_back_because_macOS_strips_them_from_system_shells()
+    {
+        var script = ProcessWineRunner.DetachScript(new Dictionary<string, string>
+        {
+            ["DYLD_FALLBACK_LIBRARY_PATH"] = "/e/lib/external:/e/lib:/usr/lib",
+            ["WINEPREFIX"] = "/p",
+        });
+        Assert.StartsWith("export DYLD_FALLBACK_LIBRARY_PATH='/e/lib/external:/e/lib:/usr/lib'; ", script);
+        Assert.DoesNotContain("WINEPREFIX", script);                              // only DYLD_* is lost, so only DYLD_* is restored
+        Assert.EndsWith("& echo $!", script);
+        Assert.Contains(">>\"$log\"", script);
+    }
+
+    [Fact]
+    public void Quotes_in_a_value_cannot_break_out_of_the_script()
+    {
+        var script = ProcessWineRunner.DetachScript(new Dictionary<string, string> { ["DYLD_LIBRARY_PATH"] = "/it's; rm -rf x" });
+        Assert.Contains("export DYLD_LIBRARY_PATH='/it'\\''s; rm -rf x'; ", script);
+    }
+
+    [Fact]
+    public void Without_DYLD_variables_the_script_is_just_the_launch()
+        => Assert.StartsWith("log=$1; shift;", ProcessWineRunner.DetachScript(new Dictionary<string, string> { ["A"] = "b" }));
+}

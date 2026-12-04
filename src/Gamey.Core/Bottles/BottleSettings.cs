@@ -1,0 +1,129 @@
+using Gamey.Core.Recipes;
+
+namespace Gamey.Core.Bottles;
+
+public sealed class WineSettings
+{
+    public string? Version { get; set; }
+    public string Sync { get; set; } = "none";
+    public string Architecture { get; set; } = "64-bit";
+    public string? WindowsVersion { get; set; }
+    public string? Program { get; set; }
+}
+
+public sealed class LaunchSettings
+{
+    public string? Program { get; set; }
+    /// <summary>All arguments on one line, for reading.</summary>
+    public string? Arguments { get; set; }
+    /// <summary>The arguments one by one, as the program receives them.</summary>
+    public List<string> ArgumentList { get; set; } = new();
+}
+
+public sealed class PatchRef
+{
+    public string Name { get; set; } = "";
+    public string Sha256 { get; set; } = "";
+}
+
+/// <summary>A Mac library a feature brought as source (`native:`); built into Gamey's tools folder, found by its fingerprint.</summary>
+public sealed class NativeRef
+{
+    public string Name { get; set; } = "";
+    public string Feature { get; set; } = "";
+    public string Arch { get; set; } = "x86_64";
+    public string Sha256 { get; set; } = "";
+}
+
+/// <summary>The resolved recipe in typed form – what a bottle is configured with.</summary>
+public sealed class BottleSettings
+{
+    public WineSettings Wine { get; set; } = new();
+    public Dictionary<string, string> Environment { get; set; } = new();
+    public Dictionary<string, string> DllOverrides { get; set; } = new();
+    public LaunchSettings Launch { get; set; } = new();
+    public List<string> Setup { get; set; } = new();
+    public List<RuntimeUse> Runtimes { get; set; } = new();
+    /// <summary>Registry key → (value name → text or number), written when the bottle is created.</summary>
+    public Dictionary<string, Dictionary<string, RegistryValue>> Registry { get; set; } = new();
+    public List<DownloadStep> Downloads { get; set; } = new();
+    public List<InstallFileStep> Installs { get; set; } = new();
+    public string? Engine { get; set; }
+    public string? EngineFingerprint { get; set; }
+    /// <summary>What the engine itself asks every bottle to start with (e.g. where its libraries are).</summary>
+    public Dictionary<string, string> EngineEnvironment { get; set; } = new();
+    public List<FeatureUse> Features { get; set; } = new();
+    /// <summary>Check tests that prove this bottle's features work (run with: gamey bottle verify).</summary>
+    public List<string> Tests { get; set; } = new();
+    public List<PatchRef> Patches { get; set; } = new();
+    /// <summary>Mac libraries this bottle's features carry as source; {native:name} in settings is the built file.</summary>
+    public List<NativeRef> Native { get; set; } = new();
+    /// <summary>Debug tags in effect ("feature:tag"), from this bottle's own list or a single run.</summary>
+    public List<string> DebugTags { get; set; } = new();
+
+    private static readonly System.Text.RegularExpressions.Regex RegistryPath = new(@"^registry\[(?<key>.+)\]\.(?<name>[^.]+)$");
+
+    public static BottleSettings From(ResolveResult r)
+    {
+        var s = new BottleSettings
+        {
+            Wine = new WineSettings
+            {
+                Version = r.Get("wine.version"),
+                Sync = r.Get("wine.sync") ?? "none",
+                Architecture = r.Get("wine.architecture") ?? "64-bit",
+                WindowsVersion = r.Get("wine.windows_version"),
+                Program = r.Get("wine.program"),
+            },
+            Launch = new LaunchSettings { Program = r.Get("launch.program") },
+            Downloads = r.Downloads.Select(d => new DownloadStep { Url = d.Url, Sha256 = d.Sha256, As = d.As }).ToList(),
+            Installs = r.Installs.Select(i => new InstallFileStep { File = i.File, Arguments = i.Arguments.ToList() }).ToList(),
+            Engine = r.Engine,
+            EngineFingerprint = r.EngineFingerprint,
+            EngineEnvironment = r.EngineDefinition?.Environment.OrderBy(e => e.Key, StringComparer.Ordinal).ToDictionary(e => e.Key, e => e.Value) ?? new(),
+            Features = r.Features.Select(f => new FeatureUse { Name = f.Name, Options = f.Options.ToList() }).ToList(),
+            Tests = r.Tests.ToList(),
+            Patches = r.Patches.Select(p => new PatchRef { Name = p.Name, Sha256 = p.Def.Source?.Sha256 ?? "" }).ToList(),
+            Runtimes = r.Runtimes.Select(x => new RuntimeUse { Name = x.Name, Version = x.Version, Options = x.Options.ToList() }).ToList(),
+            Native = r.Natives.Select(n => new NativeRef { Name = n.Name, Feature = n.Feature, Arch = n.Arch, Sha256 = n.Sha256 }).ToList(),
+            DebugTags = r.DebugTags.ToList(),
+        };
+        foreach (var e in r.Effective.OrderBy(e => e.Path, StringComparer.Ordinal))
+        {
+            if (e.Path.StartsWith("environment.")) s.Environment[e.Path["environment.".Length..]] = e.Last.Text;
+            else if (e.Path.StartsWith("dll_overrides.")) s.DllOverrides[e.Path["dll_overrides.".Length..]] = e.Last.Text;
+            else if (e.Path == "setup") s.Setup = e.Values.Select(v => v.Text).ToList();
+            else if (e.Path == "launch.arguments")
+            {
+                s.Launch.ArgumentList = e.Values.Select(v => v.Text).ToList();
+                s.Launch.Arguments = string.Join(' ', s.Launch.ArgumentList);
+            }
+            else if (RegistryPath.Match(e.Path) is { Success: true } m)
+            {
+                var key = m.Groups["key"].Value;
+                if (!s.Registry.TryGetValue(key, out var values)) s.Registry[key] = values = new Dictionary<string, RegistryValue>();
+                values[m.Groups["name"].Value] = e.Last.Kind == RegistryValue.Dword && RegistryValue.TryParseNumber(e.Last.Text, out var num)
+                    ? RegistryValue.FromDword(num) : RegistryValue.FromText(e.Last.Text);
+            }
+        }
+        return s;
+    }
+}
+
+/// <summary>Turns the friendly words used in recipes into Wine's compact override syntax.</summary>
+public static class DllOverrides
+{
+    public static string Code(string word) => word.Trim().ToLowerInvariant() switch
+    {
+        "native" => "n",
+        "builtin" => "b",
+        "native then builtin" => "n,b",
+        "builtin then native" => "b,n",
+        "disabled" => "",
+        var other => throw new ArgumentException($"'{other}' is not a known DLL setting.")
+    };
+
+    /// <summary>E.g. <c>d3d12=n,b;dxgi=n,b</c>, sorted by component name so the result is stable.</summary>
+    public static string ToWineString(IReadOnlyDictionary<string, string> map) =>
+        string.Join(";", map.OrderBy(k => k.Key, StringComparer.Ordinal).Select(k => $"{k.Key}={Code(k.Value)}"));
+}
