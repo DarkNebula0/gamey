@@ -13,7 +13,7 @@ namespace Gamey.Core.Recipes;
 /// </summary>
 public sealed class RecipeResolver
 {
-    private static readonly string[] MetaKeys = ["name", "description", "author", "kind", "uses", "engine", "patches", "options", "needs_engine", "conflicts", "icon", "icon_sha256", "installs", "tests", "native", "debug"];
+    private static readonly string[] MetaKeys = ["name", "description", "author", "kind", "uses", "engine", "patches", "options", "needs_engine", "conflicts", "icon", "icon_sha256", "installs", "tests", "native", "wine_dlls", "debug"];
     private readonly string _root;
 
     public RecipeResolver(string recipesRoot) => _root = recipesRoot;
@@ -137,6 +137,7 @@ public sealed class RecipeResolver
                     CollectFeatureRequests(root, featureName, path, node, ctx);
                     CollectTests(root, path, node, ctx);
                     CollectNatives(root, featureName, path, node, ctx);
+                    CollectWineDlls(root, featureName, path, node, ctx);
                     CheckDebugTags(root, path, node, ctx);
                     break;
                 case KeyHints.Runtime:
@@ -536,6 +537,32 @@ public sealed class RecipeResolver
                 continue;
             }
             ctx.Res.Natives.Add(lib);
+        }
+    }
+
+    private static readonly System.Text.RegularExpressions.Regex WineDllName = new(@"^[A-Za-z0-9_.-]+\.(dll|exe|drv|sys)$");
+
+    /// <summary>`wine_dlls:` – a Wine DLL under another name for the bottles using this feature. Checked here, linked by the bottle service.</summary>
+    private static void CollectWineDlls(YamlMappingNode root, string feature, string path, IncludeNode node, Ctx ctx)
+    {
+        if (Child(root, "wine_dlls") is not { } n) return;
+        const string Example = "Write it as:\n    wine_dlls:\n      - name: nvngx.dll\n        from: \"{engine}/lib/wine/x86_64-windows/nvngx-on-metalfx.dll\"\n        unix: \"{engine}/lib/external/libd3dshared.dylib\"";
+        if (n is not YamlSequenceNode seq) { Report(ctx, node, Severity.Error, "'wine_dlls' must be a list.", path, Line(n), Example); return; }
+        foreach (var item in seq.Children)
+        {
+            if (item is not YamlMappingNode m) { Report(ctx, node, Severity.Error, "Each entry under 'wine_dlls' needs a name and a from.", path, Line(item), Example); continue; }
+            CheckKeys(m, "wine-dll", path, node, ctx);
+            var dll = new WineDll { Name = Scalar(m, "name") ?? "", From = Scalar(m, "from") ?? "", Unix = Scalar(m, "unix"), Feature = feature };
+            var line = Line(item);
+            if (!WineDllName.IsMatch(dll.Name)) { Report(ctx, node, Severity.Error, $"'{dll.Name}' is not a usable DLL name.", path, line, "Give the file name Windows programs ask for, e.g.  name: nvngx.dll"); continue; }
+            if (string.IsNullOrWhiteSpace(dll.From)) { Report(ctx, node, Severity.Error, $"Wine DLL '{dll.Name}' has no 'from'.", path, line, Example); continue; }
+            if (ctx.Res.WineDlls.FirstOrDefault(x => string.Equals(x.Name, dll.Name, StringComparison.OrdinalIgnoreCase)) is { } other)
+            {
+                if (other.From != dll.From || other.Unix != dll.Unix)
+                    Report(ctx, node, Severity.Error, $"Two features provide '{dll.Name}' differently ('{other.Feature}' and '{feature}').", path, line, "Use only one of them.");
+                continue;
+            }
+            ctx.Res.WineDlls.Add(dll);
         }
     }
 

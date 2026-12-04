@@ -340,6 +340,8 @@ public sealed partial class BottleService
             list.Add($"launch: {now.Launch.Program} {now.Launch.Arguments}".TrimEnd());
         foreach (var n in now.Native.Where(n => !old.Native.Any(o => o.Name == n.Name && o.Sha256 == n.Sha256))) list.Add($"native library: {n.Name} ({n.Sha256[..12]})");
         foreach (var n in old.Native.Where(o => !now.Native.Any(x => x.Name == o.Name))) list.Add($"native library removed: {n.Name}");
+        foreach (var d in now.WineDlls.Where(d => !old.WineDlls.Any(o => o.Name == d.Name && o.From == d.From && o.Unix == d.Unix))) list.Add($"wine dll: {d.Name} ← {d.From}");
+        foreach (var d in old.WineDlls.Where(o => !now.WineDlls.Any(x => x.Name == o.Name))) list.Add($"wine dll removed: {d.Name}");
         if (Yaml(old.Registry) != Yaml(now.Registry)) list.Add("registry values changed");
         if (Yaml(old.Runtimes) != Yaml(now.Runtimes)) list.Add("runtimes changed");
         foreach (var t in now.DebugTags.Except(old.DebugTags)) list.Add($"debug tag on: {t}");

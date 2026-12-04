@@ -67,6 +67,19 @@ public sealed class NativeLibrary
 }
 
 /// <summary>
+/// A Wine DLL a feature makes available under another name, for the bottles using that feature only (`wine_dlls:`).
+/// Gamey links <see cref="From"/> into {mods}/wine-dlls/x86_64-windows/<see cref="Name"/> (and <see cref="Unix"/> as its
+/// x86_64-unix .so) before each start; the feature points WINEDLLPATH there. Example: Apple's nvngx-on-metalfx.dll as nvngx.dll.
+/// </summary>
+public sealed class WineDll
+{
+    public string Name { get; set; } = "";
+    public string From { get; set; } = "";
+    public string? Unix { get; set; }
+    public string Feature { get; set; } = "";
+}
+
+/// <summary>
 /// A debug tag a feature offers (`debug:`): logging (kind log) or a switch for comparing (kind flag), off unless asked
 /// for – per bottle (gamey bottle debug on) or for one run (gamey start --debug).
 /// </summary>
@@ -95,6 +108,8 @@ public sealed class ResolveResult
     public List<string> Tests { get; } = new();
     /// <summary>Mac libraries features carry as source (`native:`), built when the bottle is made or refreshed.</summary>
     public List<NativeLibrary> Natives { get; } = new();
+    /// <summary>Wine DLLs features make available under another name (`wine_dlls:`), linked into the bottle before each start.</summary>
+    public List<WineDll> WineDlls { get; } = new();
     /// <summary>Debug tags that were switched on, as "feature:tag".</summary>
     public List<string> DebugTags { get; } = new();
 

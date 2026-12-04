@@ -69,6 +69,7 @@ public sealed partial class BottleService
         var settings = plan.Settings;
         if (options.PrefixOverride is null)
             await Engines.RuntimeOverlay.ApplyAsync(Home, _recipesRoot, bottle.Layout, settings.Runtimes, ct).ConfigureAwait(false);   // no-op when already in place
+        WineDllLinks.Apply(bottle.Layout, plan.Wine, settings, Home);
 
         var args = new List<string> { program };
         args.AddRange(arguments);
@@ -100,6 +101,7 @@ public sealed partial class BottleService
             throw new BottleException($"'{bottle.Config.Name}' has no program to start. Name one:  gamey start {bottle.Slug} <program.exe>");
         arguments ??= program == settings.Launch.Program ? settings.Launch.ArgumentList : [];
         await Engines.RuntimeOverlay.ApplyAsync(Home, _recipesRoot, bottle.Layout, settings.Runtimes, ct).ConfigureAwait(false);
+        WineDllLinks.Apply(bottle.Layout, plan.Wine, settings, Home);
 
         Directory.CreateDirectory(bottle.Layout.Logs);
         var logFile = Path.Combine(bottle.Layout.Logs, (options.LogName ?? $"start-{DateTime.Now:yyyyMMdd-HHmmss}") + ".log");

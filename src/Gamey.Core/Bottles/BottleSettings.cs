@@ -58,6 +58,8 @@ public sealed class BottleSettings
     public List<PatchRef> Patches { get; set; } = new();
     /// <summary>Mac libraries this bottle's features carry as source; {native:name} in settings is the built file.</summary>
     public List<NativeRef> Native { get; set; } = new();
+    /// <summary>Wine DLLs under another name for this bottle (`wine_dlls:`); linked into {mods}/wine-dlls before each start.</summary>
+    public List<WineDll> WineDlls { get; set; } = new();
     /// <summary>Debug tags in effect ("feature:tag"), from this bottle's own list or a single run.</summary>
     public List<string> DebugTags { get; set; } = new();
 
@@ -86,6 +88,7 @@ public sealed class BottleSettings
             Patches = r.Patches.Select(p => new PatchRef { Name = p.Name, Sha256 = p.Def.Source?.Sha256 ?? "" }).ToList(),
             Runtimes = r.Runtimes.Select(x => new RuntimeUse { Name = x.Name, Version = x.Version, Options = x.Options.ToList() }).ToList(),
             Native = r.Natives.Select(n => new NativeRef { Name = n.Name, Feature = n.Feature, Arch = n.Arch, Sha256 = n.Sha256 }).ToList(),
+            WineDlls = r.WineDlls.Select(d => new WineDll { Name = d.Name, From = d.From, Unix = d.Unix, Feature = d.Feature }).ToList(),
             DebugTags = r.DebugTags.ToList(),
         };
         foreach (var e in r.Effective.OrderBy(e => e.Path, StringComparer.Ordinal))

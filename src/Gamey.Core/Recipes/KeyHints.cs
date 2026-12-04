@@ -27,8 +27,9 @@ public static class KeyHints
     private static Dictionary<string, string[]> Places => new()
     {
         ["@recipe"] = ["name", "description", "author", "kind", "engine", "uses", "wine", "environment", "dll_overrides", "registry", "setup", "launch", "scripts"],
-        ["@feature"] = ["name", "description", "author", "kind", "uses", "needs_engine", "conflicts", "patches", "tests", "native", "debug", "options", "wine", "environment", "dll_overrides", "registry", "setup", "launch", "scripts"],
+        ["@feature"] = ["name", "description", "author", "kind", "uses", "needs_engine", "conflicts", "patches", "tests", "native", "wine_dlls", "debug", "options", "wine", "environment", "dll_overrides", "registry", "setup", "launch", "scripts"],
         ["native"] = ["name", "language", "output", "arch", "source"],
+        ["wine-dll"] = ["name", "from", "unix"],
         ["debug-tag"] = ["description", "kind", "environment", "dll_overrides", "launch"],
         ["@patch"] = ["name", "description", "author", "kind", "target", "base", "license", "source", "after", "provides"],
         ["@engine"] = ["name", "description", "author", "kind", "base", "architecture", "needs", "dependencies", "build", "environment", "provides"],
@@ -104,6 +105,7 @@ public static class KeyHints
         ["patches"] = "Changes to Wine's source code this feature needs. Gamey applies them when it builds the engine.",
         ["debug"] = "Debug tags this feature offers: logging (kind: log) or switches for comparing (kind: flag). Off unless switched on for a bottle (gamey bottle debug on) or one run (gamey start --debug <tag>), in any bottle.",
         ["native"] = "Small Mac libraries this feature brings as C source (name, arch, source: |). Gamey builds them when the bottle is made or refreshed; use the result in settings as {native:<name>}.",
+        ["wine_dlls"] = "Wine DLLs this feature makes available under another name, in its bottles only (name, from, unix). Gamey links them into {mods}/wine-dlls before each start; point WINEDLLPATH at \"{engine}/lib/wine:{mods}/wine-dlls\".",
         ["needs_engine"] = "Abilities the Wine must have for this feature to work.",
         ["conflicts"] = "Features that can't be used together with this one.",
         ["registry.*"] = "A Windows registry value set when the bottle is created.",

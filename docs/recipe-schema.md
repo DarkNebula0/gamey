@@ -117,6 +117,18 @@ debug:
 - Where they are: `diagnostics` (Wine channels), `metal` (D3DMetal/Metal logging and switches such as `mtl4-off`),
   `d3dmetal-pso-fix` (the pipeline shim's logs and capability switches), `battlenet-client` (`devtools`).
 
+### Wine DLLs under another name (`wine_dlls:`)
+Some files a runtime brings have to be found by Windows programs under another name – Apple's `nvngx-on-metalfx.dll` must be `nvngx.dll` for games' DLSS to reach MetalFX. A feature can do that for its bottles only, without touching the shared engine:
+```yaml
+wine_dlls:
+  - name: nvngx.dll                                                   # the name programs ask for
+    from: "{engine}/lib/wine/x86_64-windows/nvngx-on-metalfx.dll"     # the file that has it
+    unix: "{engine}/lib/external/libd3dshared.dylib"                  # its Mac part (becomes nvngx.so), if it has one
+environment:
+  WINEDLLPATH: "{engine}/lib/wine:{mods}/wine-dlls"                   # the engine first, then the bottle's links
+```
+Before each start Gamey links them into `{mods}/wine-dlls/x86_64-windows` and `x86_64-unix` and removes links no feature asks for any more. Example: `features/metalfx-dlss.yml`.
+
 ### Features for one bottle only, and refreshing a bottle
 - `gamey bottle feature add <bottle> <feature> [--option x]` switches a feature on for **that bottle only**. It is saved in the bottle's `bottle.yml` (`extra_features`), applied after the recipe (so it wins), and kept across refresh and recreate. Other bottles made from the same recipe don't get it. `gamey bottle feature remove <bottle> <feature>` switches it off again.
 - `gamey bottle refresh <bottle>` takes the recipe as it is now (plus the bottle's own features) into the bottle and builds its `native:` libraries. It **keeps the Wine prefix** (installed games), logs and pinned programs, and lists what changed. `recreate` instead wipes the prefix. If a change only applies when Wine is set up (registry, Windows version, runtimes, engine), refresh says to run `gamey bottle init`.
