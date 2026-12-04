@@ -358,6 +358,13 @@ public sealed partial class BottleService
         return new BottleLayout(Path.Combine(BottlesDir, slug));
     }
 
+    /// <summary>The recipe as this bottle uses it: with its own features and debug tags (e.g. to build its engine).</summary>
+    public ResolveResult ResolveFor(string slug)
+    {
+        var bottle = Get(slug);
+        return ResolveRecipe(bottle.Config.Recipe, bottle.Config.ExtraFeatures, bottle.Config.DebugTags).Item1;
+    }
+
     private (ResolveResult, BottleSettings) ResolveRecipe(string recipeId, IReadOnlyList<FeatureUse>? extraFeatures = null, IReadOnlyList<string>? debugTags = null)
     {
         if (!RecipeIdPattern().IsMatch(recipeId))

@@ -1,0 +1,96 @@
+# Patch for Wine's source code, written for Gamey (the diff is right here under source, pinned by hash).
+name: Driver store answer for NVIDIA DLSS (D3DKMT query registry)
+description: Answers KMTQAITYPE_QUERYREGISTRY (the driver-store path NVIDIA's NGX and Streamline ask for before offering DLSS) with the folder in WINE_D3DKMT_DRIVERSTORE. Without that variable Wine behaves as before. Other registry questions are logged.
+author: Gamey
+kind: patch
+target: wine
+base: crossover-26.3
+license: LGPL-2.1-or-later
+source:
+  sha256: 3ac0739b9fc727a13b33344aa0c5fc85ad44dab58ca9857f4d45a4718da2cce6
+  strip: 1
+  diff: |
+    --- a/dlls/win32u/d3dkmt.c	2026-12-04 23:59:11
+    +++ b/dlls/win32u/d3dkmt.c	2026-12-04 23:59:19
+    @@ -677,6 +677,71 @@
+         NtGdiDdDDISetVidPnSourceOwner( &set_owner_desc );
+     
+         d3dkmt_object_free( device );
+    +    return STATUS_SUCCESS;
+    +}
+    +
+    +/* Gamey: KMTQAITYPE_QUERYREGISTRY. NVIDIA's NGX and Streamline ask the driver where its files are (the driver
+    + * store) before they offer DLSS. Wine has no such driver, so this answers only when WINE_D3DKMT_DRIVERSTORE names a
+    + * folder (e.g. C:\windows\system32, where a DLSS translation like Apple's nvngx-on-metalfx is). Without the variable
+    + * nothing changes. Layout as D3DDDI_QUERYREGISTRY_INFO in the Windows SDK (d3dukmdt.h). */
+    +struct gamey_queryregistry_info
+    +{
+    +    UINT   QueryType;            /* 0 service key, 1 adapter key, 2 driver store path, 3 driver image path */
+    +    UINT   QueryFlags;           /* bit 0: TranslatePath */
+    +    WCHAR  ValueName[MAX_PATH];
+    +    ULONG  ValueType;
+    +    ULONG  PhysicalAdapterIndex;
+    +    ULONG  OutputValueSize;
+    +    UINT   Status;               /* 0 success, 1 buffer overflow, 2 fail */
+    +    union
+    +    {
+    +        DWORD  OutputDword;
+    +        UINT64 OutputQword;
+    +        WCHAR  OutputString[1];
+    +        BYTE   OutputBinary[1];
+    +    };
+    +};
+    +
+    +static NTSTATUS gamey_query_registry( D3DKMT_QUERYADAPTERINFO *desc )
+    +{
+    +    struct gamey_queryregistry_info *info = desc->pPrivateDriverData;
+    +    const char *store = getenv( "WINE_D3DKMT_DRIVERSTORE" );
+    +    const SIZE_T head = offsetof( struct gamey_queryregistry_info, OutputString );
+    +    char name[MAX_PATH];
+    +    ULONG i, len, size;
+    +
+    +    if (!store || !*store)
+    +    {
+    +        FIXME( "type %d not handled.\n", desc->Type );
+    +        return STATUS_NOT_IMPLEMENTED;
+    +    }
+    +    if (desc->PrivateDriverDataSize < head) return STATUS_INVALID_PARAMETER;
+    +
+    +    for (i = 0; i < MAX_PATH - 1 && info->ValueName[i]; i++) name[i] = info->ValueName[i] < 128 ? info->ValueName[i] : '?';
+    +    name[i] = 0;
+    +
+    +    if (info->QueryType != 2 && info->QueryType != 3)
+    +    {
+    +        FIXME( "registry query type %u flags %#x value %s (type %u): not answered.\n",
+    +               info->QueryType, info->QueryFlags, debugstr_a(name), (UINT)info->ValueType );
+    +        info->OutputValueSize = 0;
+    +        info->Status = 2;
+    +        return STATUS_SUCCESS;
+    +    }
+    +
+    +    len = strlen( store );
+    +    size = (len + 1) * sizeof(WCHAR);
+    +    info->OutputValueSize = size;
+    +    if (desc->PrivateDriverDataSize < head + size)
+    +    {
+    +        info->Status = 1;
+    +        return STATUS_SUCCESS;
+    +    }
+    +    for (i = 0; i < len; i++) info->OutputString[i] = (unsigned char)store[i];
+    +    info->OutputString[len] = 0;
+    +    info->Status = 0;
+    +    FIXME( "registry query type %u flags %#x value %s: answered %s.\n", info->QueryType, info->QueryFlags,
+    +           debugstr_a(name), debugstr_a(store) );
+         return STATUS_SUCCESS;
+     }
+     
+    @@ -732,6 +797,7 @@
+         }
+         default:
+         {
+    +        if (desc->Type == KMTQAITYPE_QUERYREGISTRY) return gamey_query_registry( desc );   /* Gamey */
+             FIXME( "type %d not handled.\n", desc->Type );
+             return STATUS_NOT_IMPLEMENTED;
+         }
+provides:
+  - d3dkmt-queryregistry

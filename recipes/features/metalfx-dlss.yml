@@ -19,14 +19,27 @@ kind: feature
 needs_engine:
   - d3dmetal
 
+# NVIDIA's Streamline (used by e.g. Overwatch 2) asks the graphics driver where its files are (D3DKMT
+# KMTQAITYPE_QUERYREGISTRY) and drops DLSS when Wine can't answer. This patch answers with WINE_D3DKMT_DRIVERSTORE.
+patches:
+  - patch: wine-d3dkmt-queryregistry
+
 wine_dlls:
   - name: nvngx.dll
+    from: "{engine}/lib/wine/x86_64-windows/nvngx-on-metalfx.dll"
+    unix: "{engine}/lib/external/libd3dshared.dylib"
+  - name: _nvngx.dll        # the name newer NVIDIA components look for in the driver store
     from: "{engine}/lib/wine/x86_64-windows/nvngx-on-metalfx.dll"
     unix: "{engine}/lib/external/libd3dshared.dylib"
 
 environment:
   WINEDLLPATH: "{engine}/lib/wine:{mods}/wine-dlls"
   D3DM_ENABLE_METALFX: "1"
+  WINE_D3DKMT_DRIVERSTORE: 'C:\windows\system32'
+
+registry:
+  HKLM\SOFTWARE\NVIDIA Corporation\Global\NGXCore:
+    FullPath: 'C:\windows\system32'
 
 options:
   nvidia:

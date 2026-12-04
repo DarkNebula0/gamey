@@ -14,6 +14,10 @@ public static class Hashing
         using var s = File.OpenRead(path);
         return Convert.ToHexString(SHA256.HashData(s)).ToLowerInvariant();
     }
+
+    /// <summary>sha256 of a text as UTF-8 (how an inline patch, diff: |, is pinned).</summary>
+    public static string Sha256Text(string text) =>
+        Convert.ToHexString(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(text))).ToLowerInvariant();
 }
 
 public static class Downloader

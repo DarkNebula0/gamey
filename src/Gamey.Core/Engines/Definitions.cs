@@ -1,3 +1,4 @@
+using Gamey.Core.Util;
 using System.Text.RegularExpressions;
 using YamlDotNet.Serialization;
 using YamlDotNet.Serialization.NamingConventions;
@@ -21,6 +22,8 @@ public sealed class PatchSource
 {
     public string? Url { get; set; }
     public string? File { get; set; }
+    /// <summary>The patch itself as text in the recipe (diff: |), so a patch Gamey wrote needs no file next to it.</summary>
+    public string? Diff { get; set; }
     public string? Sha256 { get; set; }
     public int Strip { get; set; } = 1;
 }
@@ -56,8 +59,10 @@ public sealed class PatchDefinition
         var p = new List<DefinitionProblem>();
         if (string.IsNullOrWhiteSpace(Base))
             p.Add(new(true, "This patch doesn't say which Wine it is for.", "Add a line like:  base: crossover-26.3"));
-        if (Source is null || (string.IsNullOrWhiteSpace(Source.Url) == string.IsNullOrWhiteSpace(Source.File)))
-            p.Add(new(true, "A patch needs exactly one place to get it from: 'url' or 'file'.", "Under 'source:' add  url: https://…  or  file: my-fix.patch"));
+        if (Source is null || new[] { Source.Url, Source.File, Source.Diff }.Count(s => !string.IsNullOrWhiteSpace(s)) != 1)
+            p.Add(new(true, "A patch needs exactly one place to get it from: 'url', 'file' or 'diff'.", "Under 'source:' add  url: https://…  or  diff: |  followed by the patch text"));
+        else if (Source.Diff is { } d && Source.Sha256 is { } s && DefYaml.Sha.IsMatch(s) && Hashing.Sha256Text(d) != s)
+            p.Add(new(true, $"The patch text has changed since it was pinned (sha256 now {Hashing.Sha256Text(d)}).", "If you changed it on purpose, put the new sha256 under 'source:'."));
         if (Source is not null && (Source.Sha256 is null || !DefYaml.Sha.IsMatch(Source.Sha256)))
             p.Add(new(true, "The patch needs its sha256 (64 lowercase hex characters) so nobody can swap its contents.",
                 "Get it with:  shasum -a 256 the-file.patch"));

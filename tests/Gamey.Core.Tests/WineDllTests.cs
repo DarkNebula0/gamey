@@ -95,6 +95,22 @@ public class WineDllTests : IDisposable
     }
 
     [Fact]
+    public async Task An_inline_patch_is_pinned_by_its_text_and_written_for_the_build()
+    {
+        var recipes = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../../recipes"));
+        var def = Gamey.Core.Engines.PatchDefinition.Load(Path.Combine(recipes, "patches", "wine-d3dkmt-queryregistry.yml"));
+
+        Assert.Empty(def.Validate().Where(p => p.IsError));
+        Assert.StartsWith("--- a/dlls/win32u/d3dkmt.c", def.Source!.Diff);
+        Assert.Contains("\n \n", def.Source.Diff);   // blank context lines keep their single space
+        var file = await new Gamey.Core.Engines.PatchTools(_root).FetchPatchAsync(def);
+        Assert.Equal(def.Source.Sha256, Gamey.Core.Util.Hashing.Sha256File(file));
+
+        def.Source.Diff += "x";
+        Assert.Contains(def.Validate(), p => p.IsError && p.Message.Contains("changed since it was pinned"));
+    }
+
+    [Fact]
     public void A_missing_source_file_is_a_clear_error()
     {
         var layout = new BottleLayout(Path.Combine(_root, "bottle"));
@@ -112,7 +128,9 @@ public class WineDllTests : IDisposable
         var r = new RecipeResolver(recipes).Resolve("name: t\nengine: cx-wine-26.3\nuses:\n  - feature: metalfx-dlss\n    options: [nvidia]\n", Path.Combine(recipes, "t.yml"));
 
         Assert.DoesNotContain(r.Diagnostics, d => d.Severity == Severity.Error);
-        Assert.Equal("nvngx.dll", Assert.Single(r.WineDlls).Name);
+        Assert.Equal(["nvngx.dll", "_nvngx.dll"], r.WineDlls.Select(d => d.Name));
+        Assert.Equal(@"C:\windows\system32", r.Get("environment.WINE_D3DKMT_DRIVERSTORE"));
+        Assert.Contains(r.Patches, p => p.Name == "wine-d3dkmt-queryregistry");
         Assert.Equal("0x10DE", r.Get("environment.D3DM_VENDOR_ID"));
         Assert.Equal("1", r.Get("environment.D3DM_ENABLE_METALFX"));
         Assert.Contains("wine_dlls", text);

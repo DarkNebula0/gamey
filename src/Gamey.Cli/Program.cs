@@ -33,7 +33,7 @@ const string Usage = """
       gamey engine doctor <engine>                    check the tools the build needs
       gamey engine prepare <engine>                   install the missing build tools (bison, mingw…) into Gamey's own toolchains folder
       gamey engine fetch <engine>                     download the source (prints its sha256 to pin)
-      gamey engine build --recipe <recipe> [--jobs N] [--clean] [--force] [--from <step>]
+      gamey engine build --recipe <recipe> | --bottle <bottle> [--jobs N] [--clean] [--force] [--from <step>]
                                                       build the recipe's engine; stops and resumes where it left off
       gamey engine status --recipe <recipe>           built? how far did the last build get?
       gamey engine clean <engine>                     delete that engine's work and library folders (not the finished engine)
@@ -528,12 +528,24 @@ static async Task<int> Engine_(string verb, string name, string recipesRoot, Fun
 
 static async Task<int> EngineBuild_(string verb, string recipesRoot, Func<string> home, Func<string, string> opt, Func<string, string?> optOrNull, string[] args)
 {
-    var recipe = opt("--recipe");
-    var file = Path.Combine(recipesRoot, recipe + ".yml");
-    if (!File.Exists(file)) throw new BottleException($"There is no recipe called '{recipe}'.");
-    var r = new RecipeResolver(recipesRoot).Resolve(File.ReadAllText(file), file);
-    if (r.HasErrors)
-        throw new BottleException($"Recipe '{recipe}' has problems – run  gamey recipe inspect {recipe}");
+    // --bottle: the engine exactly as that bottle needs it (its recipe plus the features it switched on for itself)
+    string recipe;
+    ResolveResult r;
+    if (optOrNull("--bottle") is { } slug)
+    {
+        r = new BottleService(home(), recipesRoot, new ProcessWineRunner()).ResolveFor(slug);
+        recipe = slug;
+        if (r.HasErrors) throw new BottleException($"Bottle '{slug}' has recipe problems – run  gamey bottle refresh {slug}");
+    }
+    else
+    {
+        recipe = opt("--recipe");
+        var file = Path.Combine(recipesRoot, recipe + ".yml");
+        if (!File.Exists(file)) throw new BottleException($"There is no recipe called '{recipe}'.");
+        r = new RecipeResolver(recipesRoot).Resolve(File.ReadAllText(file), file);
+        if (r.HasErrors)
+            throw new BottleException($"Recipe '{recipe}' has problems – run  gamey recipe inspect {recipe}");
+    }
     if (r.EngineDefinition is null) throw new BottleException($"Recipe '{recipe}' doesn't use an engine.");
 
     var builder = new EngineBuilder(home());
@@ -543,7 +555,7 @@ static async Task<int> EngineBuild_(string verb, string recipesRoot, Func<string
         Console.WriteLine($"Engine {r.EngineId}: {(st.Built ? "built" : "not built")}");
         Console.WriteLine($"  folder: {st.EngineDir}");
         if (!st.Built && st.HasWorkDir) Console.WriteLine($"  a build has started: {st.CompletedUnits} step(s) done; last log: {st.LastLog}");
-        if (!st.Built) Console.WriteLine($"  build it with:  gamey engine build --recipe {recipe}");
+        if (!st.Built) Console.WriteLine($"  build it with:  gamey engine build {(optOrNull("--bottle") is null ? "--recipe" : "--bottle")} {recipe}");
         return st.Built ? 0 : 1;
     }
 

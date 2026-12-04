@@ -49,6 +49,14 @@ public sealed class PatchTools
             return file;
         }
         var dest = System.IO.Path.Combine(DownloadsDir, "patches", $"{patch.Id}-{src.Sha256![..12]}.patch");
+        if (src.Diff is { } diff)
+        {
+            if (Hashing.Sha256Text(diff) != src.Sha256)
+                throw new BottleException($"The patch text of '{patch.Id}' has changed since it was pinned.\n  expected sha256: {src.Sha256}\n  got:             {Hashing.Sha256Text(diff)}");
+            Directory.CreateDirectory(System.IO.Path.GetDirectoryName(dest)!);
+            await File.WriteAllTextAsync(dest, diff, ct);
+            return dest;
+        }
         await Downloader.DownloadAsync(src.Url!, dest, src.Sha256, null, ct);
         return dest;
     }

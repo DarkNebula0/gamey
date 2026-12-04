@@ -42,7 +42,7 @@ public static class KeyHints
         ["test-metric"] = ["name", "label", "better", "unit"],
         ["dependency"] = ["name", "role", "url", "sha256", "subtree", "from_base", "steps"],
         ["patch-ref"] = ["patch"],
-        ["patch-source"] = ["url", "file", "sha256", "strip"],
+        ["patch-source"] = ["url", "file", "diff", "sha256", "strip"],
         ["engine-base"] = ["id", "url", "sha256", "subtree"],
         ["build-step"] = ["name", "run", "script", "arguments", "environment", "arch", "cwd"],
         ["feature-option"] = ["description", "environment", "dll_overrides", "registry", "launch"],
