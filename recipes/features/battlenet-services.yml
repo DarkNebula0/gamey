@@ -1,0 +1,26 @@
+# ─────────────────────────────────────────────────────────────
+#  Battle.net services
+#  Battle.net's update agent checks its helper service on every start. Stock Wine throws away a service's
+#  security descriptor and returns an empty one, and rewrites forward-slash program paths, so the agent finds
+#  the helper "broken" and reinstalls itself (~14 MB): a small update instead of the Play button.
+#  Recall's wine-service-security patch keeps both as Windows does. Needs its own engine build.
+#
+#  And after Overwatch closes, the agent checks the game folder's permissions. Wine reports an NTFS volume with
+#  persistent ACLs but rebuilds every ACL from Unix file modes, so the check fails ("Build marked non-playable for
+#  prometheus: Permissions check failure (2123)") and the next start shows Update (a repair) instead of Play.
+#  CrossOver's hack 5870 (CX_HACK_FILESYSTEM_TYPE, kernelbase GetVolumeInformationW) reports the volume as UNIXFS
+#  without FILE_PERSISTENT_ACLS, so Battle.net skips that check. Recall sets it too (REC-6).
+#
+#  Add it to one bottle:   gamey bottle feature add <bottle> battlenet-services
+#  Then build its engine:  gamey engine build --bottle <bottle>
+# ─────────────────────────────────────────────────────────────
+name: Battle.net services
+description: Keeps Battle.net's helper service intact (security descriptor, program path) and has it skip its folder permission check, so the client shows Play instead of an update or repair on every start.
+author: Gamey
+kind: feature
+
+patches:
+  - patch: wine-service-security
+
+environment:
+  CX_HACK_FILESYSTEM_TYPE: "1"

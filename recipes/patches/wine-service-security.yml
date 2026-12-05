@@ -1,0 +1,15 @@
+# Patch for Wine's source code, taken from the Recall project and pinned by hash.
+# dlls/sechost/service.c and programs/services/rpc.c only.
+name: Service security descriptors
+description: Services keep the security descriptor a program gives them (SetServiceObjectSecurity, stored as the service key's Security value) and QueryServiceObjectSecurity returns it; program paths given with forward slashes are kept with backslashes. Battle.net's update agent otherwise finds its helper service broken and reinstalls itself on every other start.
+author: AsherJN (Recall project)
+kind: patch
+target: wine
+base: crossover-26.3
+license: LGPL-2.1-or-later
+source:
+  url: https://raw.githubusercontent.com/AsherJN/recall/878223c44cb9edbb3da8c0fb76ff93a3f321353d/patches/wine-service-security.patch
+  sha256: 964f3162bc2272861e29f020fe88fded9f508587b9836ae1feebb638366a6d25
+  strip: 1
+provides:
+  - service-security

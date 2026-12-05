@@ -1,0 +1,74 @@
+# ─────────────────────────────────────────────────────────────
+#  Precise mouse (Recall's second Mac driver patch)
+#  Builds on raw-mouse (mouselook). Adds Recall's wine-winemac-activation patch, so the bottle
+#  gets its own engine build; other bottles keep theirs.
+#
+#  What it sets by default (the way Recall starts Overwatch):
+#    WINEMAC_INPUT_VARIANT=precise         real event times, delivery as soon as the interval passed,
+#                                          pointer fallback, clicks from raw input in order with the motion
+#    WINEMAC_MOUSELOOK_RAW_INTERVAL_US=0   every mouse report is passed on (driver default: at most 1,000/s)
+#
+#  Add it to one bottle:   gamey bottle feature add <bottle> precise-mouse [--option faster-keys] [--option high-precision]
+#  Then build its engine:  gamey engine build --bottle <bottle>
+# ─────────────────────────────────────────────────────────────
+name: Precise mouse
+description: Recall's precise mouse timing on top of raw mouse input – every report, real timestamps, clicks in order with motion; options for HID reading and the AppKit event loop.
+author: Gamey
+kind: feature
+
+uses:
+  - feature: raw-mouse
+
+patches:
+  - patch: wine-winemac-activation
+
+environment:
+  WINEMAC_INPUT_VARIANT: precise
+  WINEMAC_MOUSELOOK_RAW_INTERVAL_US: "0"
+
+options:
+  faster-keys:
+    description: Switches off AppKit's display-synced event loop (WINEMAC_APPKIT_UPDATE_CYCLE=0), so keys, clicks and menu mouse movement arrive when they happen, not once per display refresh.
+    environment:
+      WINEMAC_APPKIT_UPDATE_CYCLE: "0"
+  high-precision:
+    description: Reads the mouse's own HID reports (WINEMAC_RAW_SOURCE=hid) instead of Apple's Game Controller framework. Needs Input Monitoring for the app that starts Gamey (System Settings › Privacy & Security); without it the driver falls back to GCMouse.
+    environment:
+      WINEMAC_RAW_SOURCE: hid
+
+debug:
+  variant-classic:
+    description: Recall's "Classic" mouse (old timing and clicks, with fallback), for comparing.
+    kind: flag
+    environment:
+      WINEMAC_INPUT_VARIANT: classic
+  variant-legacy:
+    description: The mouselook timing before this patch (event time 0, deliveries wait for the timer), for comparing.
+    kind: flag
+    environment:
+      WINEMAC_INPUT_VARIANT: legacy
+  raw-off:
+    description: No raw input (GCMouse/HID); mouselook uses pointer events only (WINEMAC_MOUSELOOK_RAW=0).
+    kind: flag
+    environment:
+      WINEMAC_MOUSELOOK_RAW: "0"
+  hid:
+    description: For one run, reads the mouse's HID reports (WINEMAC_RAW_SOURCE=hid); needs Input Monitoring.
+    kind: flag
+    environment:
+      WINEMAC_RAW_SOURCE: hid
+  appkit-cycle-off:
+    description: For one run, switches off AppKit's display-synced event loop (WINEMAC_APPKIT_UPDATE_CYCLE=0).
+    kind: flag
+    environment:
+      WINEMAC_APPKIT_UPDATE_CYCLE: "0"
+  appkit-cycle-on:
+    description: For one run, keeps AppKit's display-synced event loop on even with the faster-keys option (WINEMAC_APPKIT_UPDATE_CYCLE=1), to compare key handling.
+    kind: flag
+    environment:
+      WINEMAC_APPKIT_UPDATE_CYCLE: "1"
+  rate-1000:
+    description: Caps raw deliveries at 1,000 a second again (the driver default), for comparing with every report.
+    kind: flag
+    environment:
+      WINEMAC_MOUSELOOK_RAW_INTERVAL_US: "1000"

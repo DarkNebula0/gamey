@@ -15,5 +15,18 @@ patches:
 environment:
   WINEMAC_MOUSELOOK: Overwatch.exe
 
-# Not included yet: the "high-precision" option (reading the mouse's own reports instead of Apple's Game Controller
-# framework). It needs one more Wine patch (wine-winemac-activation), which this recipe doesn't use yet.
+options:
+  every-report:
+    description: Passes on every report the mouse sends (WINEMAC_MOUSELOOK_RAW_INTERVAL_US=0), as Recall does. Without it the driver passes on at most 1,000 a second.
+    environment:
+      WINEMAC_MOUSELOOK_RAW_INTERVAL_US: "0"
+
+debug:
+  input-stats:
+    description: "Mouse statistics from Wine's Mac driver: one JSON line a second per process in logs/input-<pid>.jsonl (mouselook on?, raw reports vs. deliveries, re-centres, fallback)."
+    kind: log
+    environment:
+      WINEMAC_INPUT_STATS: "{bottle}/logs/input"
+
+# Precise timing, clicks from raw input, reading the mouse's own HID reports and switching off AppKit's
+# display-synced event loop need one more Wine patch: see the feature precise-mouse.

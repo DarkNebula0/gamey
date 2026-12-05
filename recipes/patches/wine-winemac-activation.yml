@@ -1,0 +1,23 @@
+# Patch for Wine's source code, taken from the Recall project and pinned by hash.
+# Only dlls/winemac.drv. Mouse/keyboard parts (all switched by environment variables, see features/precise-mouse.yml):
+#   WINEMAC_INPUT_VARIANT   precise = real event times, a report goes out as soon as the interval passed,
+#                           pointer fallback while GCMouse is silent, clicks from raw input in order with motion
+#   WINEMAC_RAW_SOURCE=hid  read the mouse's own HID reports (IOHIDManager); needs Input Monitoring
+#   WINEMAC_APPKIT_UPDATE_CYCLE=0  switch off AppKit's display-synced event loop (macOS 26 SDK)
+# Also: activation/fullscreen fixes (display list re-read only after real changes, no frame lost on clicks,
+# Cmd-Tab back into a fullscreen game without the long pause).
+name: Precise mouse and window activation
+description: Precise raw-input timing and clicks, optional HID mouse reading, optional AppKit event loop off, and activation/fullscreen fixes in Wine's Mac driver.
+author: AsherJN (Recall project)
+kind: patch
+target: wine
+base: crossover-26.3
+license: LGPL-2.1-or-later
+source:
+  url: https://raw.githubusercontent.com/AsherJN/recall/878223c44cb9edbb3da8c0fb76ff93a3f321353d/patches/wine-winemac-activation.patch
+  sha256: 6689832868fcab1194c11b0ac8cf89e335c396fe06ba5f386f99147e279621e4
+  strip: 1
+after:
+  - wine-mouselook
+provides:
+  - precise-mouse

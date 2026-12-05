@@ -8,3 +8,10 @@ patches:
 
 environment:
   WINE_GAME_MODE: Overwatch.exe
+
+debug:
+  game-mode-off:
+    description: "Starts the game without macOS Game Mode (WINE_GAME_MODE empty). Recall measured that Game Mode can hold keyboard and mouse for up to ~0.8 s (held keys keep going, aim freezes, then catches up)."
+    kind: flag
+    environment:
+      WINE_GAME_MODE: ""

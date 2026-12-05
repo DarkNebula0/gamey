@@ -57,6 +57,15 @@ public sealed partial class BottleService
         foreach (var key in options.RemoveEnvironment) env.Remove(key);
         foreach (var (k, v) in options.ExtraEnvironment) env[k] = Placeholders.Expand(v, bottle.Layout, wine, Home, settings.Runtimes, settings.Native);
         if (options.PrefixOverride is not null) env["WINEPREFIX"] = options.PrefixOverride;
+        // Game Mode: the loader starts these programs from an app bundle in the engine, and silently without Game
+        // Mode when the bundle is missing. Made once per engine (also the copy with runtimes merged in).
+        if (built is not null && env.TryGetValue("WINE_GAME_MODE", out var gameMode) && GameModeApp.Programs(gameMode) is { Count: > 0 } games)
+        {
+            var engineDir = Path.GetDirectoryName(Path.GetDirectoryName(wine))!;   // …/engine/bin/wine → …/engine
+            if (File.Exists(Path.Combine(engineDir, GameModeApp.Loader)))
+                try { await GameModeApp.EnsureAsync(engineDir, games, ct).ConfigureAwait(false); }
+                catch (EngineBuildException ex) { throw new BottleException($"macOS Game Mode is on for {string.Join(", ", games)}, but the game app couldn't be made. {ex.Message}"); }
+        }
         return new LaunchPlan(bottle, wine, built, env, settings);
     }
 
