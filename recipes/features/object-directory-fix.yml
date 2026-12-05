@@ -1,3 +1,8 @@
+# ─────────────────────────────────────────────────────────────
+#  Object directory fix
+#  Wine reads a BOOLEAN argument of NtQueryDirectoryObject correctly (Recall's fix).
+#  Use:  - feature: object-directory-fix
+# ─────────────────────────────────────────────────────────────
 name: Object directory fix
 description: Makes Wine read the restart flag of the object directory query correctly (a fix Recall ships).
 author: Gamey

@@ -1,4 +1,9 @@
-# Example entry – the version, link and checksum still need to be checked before real use.
+# ─────────────────────────────────────────────────────────────
+#  DXVK (example entry)
+#  DirectX 9–11 → Vulkan (MoltenVK). The version, link and checksum still need
+#  checking before real use.
+#  Use:  - runtime: dxvk
+# ─────────────────────────────────────────────────────────────
 name: DXVK
 description: Open-source translator from DirectX 9/10/11 to Vulkan. Good for older games.
 author: Gamey

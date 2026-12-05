@@ -12,6 +12,16 @@ kind: recipe
 # that the features below need.
 engine: cx-wine-26.3
 
+# The game's own program. Features that treat the game specially (Game Mode,
+# mouselook) use it as {game_program}, so they work for any game.
+game_program: Overwatch.exe
+
+# Which Wine settings to use.
+wine:
+  sync: msync            # fastest way to keep game threads in step on macOS
+  architecture: 64-bit
+  windows_version: Windows 10   # which Windows the game believes it runs on
+
 # Features are ready-made behaviours. Each one can add settings, files and
 # even changes to Wine itself. "options" switch on optional parts.
 uses:
@@ -23,10 +33,3 @@ uses:
   - feature: game-mode
   - feature: smooth-registry-save
   - feature: object-directory-fix
-
-# Which Wine settings to use.
-wine:
-  version: cx-wine-26.3
-  sync: msync            # fastest way to keep game threads in step on macOS
-  architecture: 64-bit
-  windows_version: Windows 10   # which Windows the game believes it runs on

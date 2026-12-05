@@ -299,12 +299,31 @@ public sealed partial class BottleService
     }
 
     /// <summary>The settings a run gets with extra debug tags (for that run only, nothing is saved); natives are built if needed.</summary>
-    internal async Task<BottleSettings> SettingsWithDebugTagsAsync(Bottle bottle, IReadOnlyList<string> runTags, CancellationToken ct)
+    /// <summary>
+    /// The bottle's settings with this run's debug tags and tried options (--try feature:option / -feature:option).
+    /// bottle.yml is not changed. Anything that would need another engine build is refused.
+    /// </summary>
+    internal async Task<BottleSettings> SettingsForRunAsync(Bottle bottle, IReadOnlyList<string> runTags, IReadOnlyList<string> tryOptions, CancellationToken ct)
     {
         var tags = bottle.Config.DebugTags.Concat(runTags).ToList();
-        var (resolved, settings) = ResolveRecipe(bottle.Config.Recipe, bottle.Config.ExtraFeatures, tags);
+        var extras = bottle.Config.ExtraFeatures.Select(f => new FeatureUse { Name = f.Name, Options = f.Options.ToList() }).ToList();
+        var without = new List<string>();
+        foreach (var raw in tryOptions)
+        {
+            var off = raw.StartsWith('-');
+            var parts = raw.TrimStart('-').Split(':', 2);
+            if (parts.Length != 2 || parts[0].Length == 0 || parts[1].Length == 0)
+                throw new BottleException($"'{raw}' isn't an option to try. Write it as feature:option (switch on) or -feature:option (switch off), e.g. precise-mouse:faster-keys.");
+            var (feature, option) = (parts[0], parts[1]);
+            if (off) without.Add($"{feature}:{option}");   // the resolver leaves it out wherever it is switched on
+            else if (extras.FirstOrDefault(e => e.Name == feature) is { } e) { if (!e.Options.Contains(option)) e.Options.Add(option); }
+            else extras.Add(new FeatureUse { Name = feature, Options = [option] });
+        }
+        var (resolved, settings) = ResolveRecipe(bottle.Config.Recipe, extras, tags, without);
         if (settings.EngineFingerprint != bottle.Config.Settings.EngineFingerprint)
-            throw new BottleException("These debug tags need a differently built engine (they bring Wine patches). Switch them on with  gamey bottle debug on  and build the engine.");
+            throw new BottleException(tryOptions.Count > 0
+                ? "This run's choices need a differently built engine (they bring Wine patches). Switch the feature on for the bottle (gamey bottle feature add) and build the engine."
+                : "These debug tags need a differently built engine (they bring Wine patches). Switch them on with  gamey bottle debug on  and build the engine.");
         await BuildNativesAsync(resolved, ct);
         return settings;
     }
@@ -365,14 +384,15 @@ public sealed partial class BottleService
         return ResolveRecipe(bottle.Config.Recipe, bottle.Config.ExtraFeatures, bottle.Config.DebugTags).Item1;
     }
 
-    private (ResolveResult, BottleSettings) ResolveRecipe(string recipeId, IReadOnlyList<FeatureUse>? extraFeatures = null, IReadOnlyList<string>? debugTags = null)
+    private (ResolveResult, BottleSettings) ResolveRecipe(string recipeId, IReadOnlyList<FeatureUse>? extraFeatures = null, IReadOnlyList<string>? debugTags = null,
+        IReadOnlyCollection<string>? withoutOptions = null)
     {
         if (!RecipeIdPattern().IsMatch(recipeId))
             throw new BottleException($"'{recipeId}' is not a valid recipe name.");
         var file = Path.Combine(_recipesRoot, recipeId + ".yml");
         if (!File.Exists(file)) throw new BottleException($"There is no recipe called '{recipeId}'.");
 
-        var resolved = new RecipeResolver(_recipesRoot).Resolve(File.ReadAllText(file), file, extraFeatures ?? [], debugTags ?? []);
+        var resolved = new RecipeResolver(_recipesRoot).Resolve(File.ReadAllText(file), file, extraFeatures ?? [], debugTags ?? [], withoutOptions ?? []);
         if (resolved.HasErrors)
         {
             var problems = resolved.Diagnostics.Where(d => d.Severity == Severity.Error)

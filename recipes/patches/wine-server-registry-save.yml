@@ -1,4 +1,9 @@
-# Patch for Wine's source code, taken from the Recall project and pinned by hash.
+# ─────────────────────────────────────────────────────────────
+#  Patch wine-server-registry-save
+#  The Wine server saves the registry from a forked copy (no 30 s pause).
+#  Touches: server (mach.c, object.h, registry.c)
+#  From Recall (AsherJN), pinned by URL and sha256.
+# ─────────────────────────────────────────────────────────────
 name: Registry save without a pause
 description: Wine's server saves its registry from a forked copy, so the game no longer stops for a tenth of a second every 30 seconds.
 author: AsherJN (Recall project)

@@ -81,12 +81,12 @@ public class FeatureResolverTests : IDisposable
     [Fact]
     public void A_feature_used_twice_is_included_once_but_collects_options()
     {
-        Write("features/f.yml", "name: f\nkind: feature\nscripts:\n  after_setup:\n    - run: echo hi\noptions:\n  a:\n    environment: {A: \"1\"}\n  b:\n    environment: {B: \"1\"}\n");
+        Write("features/f.yml", "name: f\nkind: feature\nlaunch:\n  arguments: [--hi]\noptions:\n  a:\n    environment: {A: \"1\"}\n  b:\n    environment: {B: \"1\"}\n");
         Write("features/g.yml", "name: g\nkind: feature\nuses:\n  - feature: f\n    options: [b]\n");
         Write("game.yml", "name: x\nuses:\n  - feature: f\n    options: [a]\n  - feature: g\n");
         var r = Run("game.yml");
         Assert.Empty(r.Diagnostics);
-        Assert.Single(r.Effective.Single(e => e.Path == "scripts.after_setup").Values);       // not appended twice
+        Assert.Single(r.Effective.Single(e => e.Path == "launch.arguments").Values);       // not appended twice
         Assert.Equal("1", r.Get("environment.A"));
         Assert.Equal("1", r.Get("environment.B"));
         Assert.Equal(new[] { "a", "b" }, r.Features.Single(f => f.Name == "f").Options.Order());
@@ -125,16 +125,16 @@ public class FeatureResolverTests : IDisposable
             launch:
               arguments: [--one, --two]
             setup:
-              - install: steam
+              - install_from_file: a.exe
             registry:
               HKCU\Software\X:
                 Name: Value
             """);
-        Write("game.yml", "name: g\nuses:\n  - feature: f\nlaunch:\n  program: C:\\a.exe\n  arguments: --three\nsetup:\n  - install: more\n");
+        Write("game.yml", "name: g\nuses:\n  - feature: f\nlaunch:\n  program: C:\\a.exe\n  arguments: --three\nsetup:\n  - install_from_file: b.exe\n");
         var r = Run("game.yml");
         Assert.Empty(r.Diagnostics);
         Assert.Equal(new[] { "--one", "--two", "--three" }, r.Effective.Single(e => e.Path == "launch.arguments").Values.Select(v => v.Text));
-        Assert.Equal(new[] { "install steam", "install more" }, r.Effective.Single(e => e.Path == "setup").Values.Select(v => v.Text));
+        Assert.Equal(new[] { "install_from_file a.exe", "install_from_file b.exe" }, r.Effective.Single(e => e.Path == "setup").Values.Select(v => v.Text));
         Assert.Equal("Value", r.Get(@"registry[HKCU\Software\X].Name"));
     }
 

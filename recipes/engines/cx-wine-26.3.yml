@@ -120,7 +120,7 @@ dependencies:
           - --without-brotli
           - --without-bzip2
         environment:
-          CC: clang -arch x86_64
+          CC: "clang -arch x86_64"
       - name: compile
         arch: x86_64
         run: make
@@ -149,7 +149,7 @@ dependencies:
           - --disable-static
           - --with-pic
         environment:
-          CC: clang -arch x86_64
+          CC: "clang -arch x86_64"
           ABI: "64"
       - name: compile
         arch: x86_64
@@ -181,9 +181,9 @@ dependencies:
           - --with-include-path={deps}/include
           - --with-lib-path={deps}/lib
         environment:
-          CC: clang -arch x86_64
-          CPPFLAGS: -I{deps}/include
-          LDFLAGS: -L{deps}/lib
+          CC: "clang -arch x86_64"
+          CPPFLAGS: "-I{deps}/include"
+          LDFLAGS: "-L{deps}/lib"
       - name: compile
         arch: x86_64
         run: make
@@ -212,7 +212,7 @@ dependencies:
           - --disable-static
           - --disable-doc
         environment:
-          CC: clang -arch x86_64
+          CC: "clang -arch x86_64"
       - name: compile
         arch: x86_64
         run: make
@@ -252,9 +252,9 @@ dependencies:
           - --without-idn
           - --with-included-unistring
         environment:
-          CC: clang -arch x86_64
-          CPPFLAGS: -I{deps}/include
-          LDFLAGS: -L{deps}/lib
+          CC: "clang -arch x86_64"
+          CPPFLAGS: "-I{deps}/include"
+          LDFLAGS: "-L{deps}/lib"
           PKG_CONFIG_PATH: "{deps}/lib/pkgconfig"
           PKG_CONFIG_LIBDIR: "{deps}/lib/pkgconfig"
       - name: compile
@@ -281,15 +281,15 @@ build:
       - --disable-tests
       - --prefix=/usr/local
     environment:
-      CC: clang -arch x86_64
-      CXX: clang++ -arch x86_64
+      CC: "clang -arch x86_64"
+      CXX: "clang++ -arch x86_64"
       PKG_CONFIG_PATH: "{deps}/lib/pkgconfig"
       PKG_CONFIG_LIBDIR: "{deps}/lib/pkgconfig"
-      FREETYPE_CFLAGS: -I{deps}/include/freetype2
-      FREETYPE_LIBS: -L{deps}/lib -lfreetype
-      GNUTLS_CFLAGS: -I{deps}/include
-      GNUTLS_LIBS: -L{deps}/lib -lgnutls
-      LDFLAGS: -L{deps}/lib
+      FREETYPE_CFLAGS: "-I{deps}/include/freetype2"
+      FREETYPE_LIBS: "-L{deps}/lib -lfreetype"
+      GNUTLS_CFLAGS: "-I{deps}/include"
+      GNUTLS_LIBS: "-L{deps}/lib -lgnutls"
+      LDFLAGS: "-L{deps}/lib"
 
   # Wine loads some libraries by file name at run time. On macOS, configure can't always work that name out:
   #   GnuTLS – found, but its name isn't recorded;  Vulkan – not installed here (not needed for D3DMetal; the name

@@ -13,17 +13,11 @@ patches:
 
 # Which programs get raw mouse input.
 environment:
-  WINEMAC_MOUSELOOK: Overwatch.exe
-
-options:
-  every-report:
-    description: Passes on every report the mouse sends (WINEMAC_MOUSELOOK_RAW_INTERVAL_US=0), as Recall does. Without it the driver passes on at most 1,000 a second.
-    environment:
-      WINEMAC_MOUSELOOK_RAW_INTERVAL_US: "0"
+  WINEMAC_MOUSELOOK: "{game_program}"
 
 debug:
   input-stats:
-    description: "Mouse statistics from Wine's Mac driver: one JSON line a second per process in logs/input-<pid>.jsonl (mouselook on?, raw reports vs. deliveries, re-centres, fallback)."
+    description: Logs mouse and key statistics from Wine's Mac driver, one JSON line a second per process in logs/input-<pid>.jsonl (raw reports vs. deliveries, key delays, main-thread lag, fallback).
     kind: log
     environment:
       WINEMAC_INPUT_STATS: "{bottle}/logs/input"

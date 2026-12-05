@@ -116,6 +116,8 @@ public sealed class ResolveResult
     /// <summary>Source patches for the engine, in the order they must be applied.</summary>
     public List<Gamey.Core.Engines.ResolvedPatch> Patches { get; } = new();
     public string? Engine { get; set; }
+    /// <summary>The recipe's game_program (e.g. Overwatch.exe), which features use as {game_program}.</summary>
+    public string? GameProgram { get; set; }
     public Gamey.Core.Engines.EngineDefinition? EngineDefinition { get; set; }
     /// <summary>Full fingerprint of the engine these features need (null without an engine).</summary>
     public string? EngineFingerprint { get; set; }

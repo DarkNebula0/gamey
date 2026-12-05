@@ -44,7 +44,7 @@ public class BottleInitializationTests : BottleTestBase
         Assert.Matches("^[a-f0-9]{64}$", s.EngineFingerprint);
         Assert.Equal(new[] { "metal", "rosetta-compat", "raw-mouse", "game-mode", "smooth-registry-save", "object-directory-fix" }, s.Features.Select(f => f.Name));
         Assert.Equal(new[] { "wine-v1-canvas", "wine-mouselook", "wine-ntdll-syscall-log", "wine-server-registry-save", "wine-portable-directory-boolean" }, s.Patches.Select(p => p.Name));
-        Assert.Equal(new[] { "install steam" }, s.Setup);
+        Assert.Empty(s.Setup);   // Steam is installed by hand for now (setup install: steps aren't supported yet)
         var rt = Assert.Single(s.Runtimes);
         Assert.Equal(("d3dmetal", "4.0-beta3"), (rt.Name, rt.Version));
         Assert.Equal(new[] { "slim" }, rt.Options);

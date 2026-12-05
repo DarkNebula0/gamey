@@ -1,4 +1,9 @@
-# Patch for Wine's source code, written for Gamey (the diff is right here under source, pinned by hash).
+# ─────────────────────────────────────────────────────────────
+#  Patch wine-d3dkmt-queryregistry
+#  Answers the driver-store question NVIDIA NGX/Streamline ask before offering DLSS.
+#  Touches: dlls/win32u/d3dkmt.c
+#  Written for Gamey; the diff is inline below, pinned by hash.
+# ─────────────────────────────────────────────────────────────
 name: Driver store answer for NVIDIA DLSS (D3DKMT query registry)
 description: Answers KMTQAITYPE_QUERYREGISTRY (the driver-store path NVIDIA's NGX and Streamline ask for before offering DLSS) with the folder in WINE_D3DKMT_DRIVERSTORE. Without that variable Wine behaves as before. Other registry questions are logged.
 author: Gamey

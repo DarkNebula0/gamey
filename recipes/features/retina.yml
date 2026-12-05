@@ -1,3 +1,9 @@
+# ─────────────────────────────────────────────────────────────
+#  Retina display
+#  Turns Wine's Retina mode on in the bottle's registry. Leave it out on a Mac
+#  without a Retina main display.
+#  Use:  - feature: retina
+# ─────────────────────────────────────────────────────────────
 name: Retina display
 description: Draws at full Retina sharpness. Turn it off on a Mac without a Retina main display.
 author: Gamey

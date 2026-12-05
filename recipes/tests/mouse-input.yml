@@ -30,7 +30,7 @@ arms:
   - name: mouselook
     description: Recall's mouselook patch, reading pointer movement (the part a synthetic mouse can reach).
     environment:
-      WINEMAC_MOUSELOOK: mouse-probe.exe
+      WINEMAC_MOUSELOOK: "mouse-probe.exe"
       WINEMAC_MOUSELOOK_RAW: "0"
 
   # Needs a real mouse: the patch reads the hardware through Apple's Game Controller framework, which ignores
@@ -39,7 +39,7 @@ arms:
     description: Recall's mouselook patch reading the mouse hardware directly.
     hardware: true
     environment:
-      WINEMAC_MOUSELOOK: mouse-probe.exe
+      WINEMAC_MOUSELOOK: "mouse-probe.exe"
 
 metrics:
   - name: delivery_error_pct

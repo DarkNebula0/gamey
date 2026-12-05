@@ -1,3 +1,9 @@
+# ─────────────────────────────────────────────────────────────
+#  Smooth registry saving
+#  Wine's server saves the registry from a forked copy, so games no longer pause
+#  every 30 seconds. Needs the registry-save patch (engine build).
+#  Use:  - feature: smooth-registry-save
+# ─────────────────────────────────────────────────────────────
 name: Smooth registry saving
 description: Stops the small pause every 30 seconds while Wine saves its settings.
 author: Gamey

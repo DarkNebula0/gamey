@@ -1,0 +1,92 @@
+using System.Text.RegularExpressions;
+using Xunit;
+
+namespace Gamey.Core.Tests;
+
+/// <summary>
+/// One style for every file under recipes/ (docs/recipe-style.md), so a new game's recipes can copy any of them:
+/// a banner header, keys in a fixed order, environment values as quoted strings, and debug tags that say what they do.
+/// </summary>
+public class RecipeStyleTests
+{
+    private static readonly Regex Rule = new(@"^# ─{20,}$");
+    private static readonly Regex TopKey = new(@"^([a-z_0-9]+):");
+
+    /// <summary>The order of top-level keys. Engines and tests are left out: their order follows the build and the test.</summary>
+    public static readonly IReadOnlyDictionary<string, string[]> KeyOrder = new Dictionary<string, string[]>
+    {
+        ["recipe"] = ["name", "description", "author", "kind", "icon", "icon_sha256", "engine", "game_program", "wine", "uses", "environment", "registry", "dll_overrides", "setup", "launch"],
+        ["feature"] = ["name", "description", "author", "kind", "icon", "icon_sha256", "uses", "needs_engine", "conflicts", "patches", "native", "wine_dlls", "wine", "environment", "registry", "dll_overrides", "setup", "launch", "tests", "options", "debug"],
+        ["patch"] = ["name", "description", "author", "kind", "target", "base", "license", "source", "after", "provides"],
+        ["game"] = ["name", "description", "author", "kind", "icon", "icon_sha256", "installs"],
+    };
+
+    public static IEnumerable<object[]> Files() =>
+        Directory.EnumerateFiles(TestPaths.RecipesRoot(), "*.yml", SearchOption.AllDirectories).Order()
+            .Select(f => new object[] { Path.GetRelativePath(TestPaths.RecipesRoot(), f) });
+
+    private static string[] Lines(string rel) => File.ReadAllText(Path.Combine(TestPaths.RecipesRoot(), rel)).Split('\n');
+
+    private static string KindOf(string[] lines) =>
+        lines.FirstOrDefault(l => l.StartsWith("kind:"))?["kind:".Length..].Trim() ?? "recipe";
+
+    [Theory]
+    [MemberData(nameof(Files))]
+    public void Starts_with_a_short_banner_header(string rel)
+    {
+        var lines = Lines(rel);
+        Assert.True(Rule.IsMatch(lines[0]), $"{rel}: the first line must be the banner rule  # ───…");
+        var close = Array.FindIndex(lines, 1, l => Rule.IsMatch(l));
+        Assert.True(close >= 3, $"{rel}: the banner needs a title line and a line saying what it is for");
+        Assert.True(close <= 11, $"{rel}: the banner has {close + 1} lines; keep it at 12 at most and put background in docs/");
+    }
+
+    [Theory]
+    [MemberData(nameof(Files))]
+    public void Top_level_keys_come_in_the_usual_order(string rel)
+    {
+        var lines = Lines(rel);
+        if (!KeyOrder.TryGetValue(KindOf(lines), out var order)) return;
+        var keys = lines.Select(l => TopKey.Match(l)).Where(m => m.Success).Select(m => m.Groups[1].Value).ToList();
+        var expected = order.Where(keys.Contains).ToList();
+        Assert.Equal(expected, keys.Where(order.Contains).ToList());
+    }
+
+    [Theory]
+    [MemberData(nameof(Files))]
+    public void Environment_values_are_quoted_strings(string rel)
+    {
+        var lines = Lines(rel);
+        int? envIndent = null;
+        for (var i = 0; i < lines.Length; i++)
+        {
+            var l = lines[i];
+            var indent = l.Length - l.TrimStart().Length;
+            if (Regex.Match(l, @"^( *)environment:\s*$") is { Success: true } env) { envIndent = env.Groups[1].Length; continue; }
+            if (envIndent is not null && l.Trim().Length > 0 && indent <= envIndent) envIndent = null;
+            if (envIndent is null) continue;
+            var m = Regex.Match(l, @"^( +)[A-Za-z_][A-Za-z0-9_]*: (.+)$");
+            if (!m.Success || m.Groups[1].Length != envIndent + 2) continue;
+            Assert.True(m.Groups[2].Value[0] is '"' or '\'', $"{rel}:{i + 1}: write environment values as quoted strings, e.g. \"1\":  {l.Trim()}");
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(Files))]
+    public void Debug_tags_say_whether_they_log_or_change_one_run(string rel)
+    {
+        var lines = Lines(rel);
+        if (KindOf(lines) != "feature") return;
+        var inDebug = false;
+        for (var i = 0; i < lines.Length; i++)
+        {
+            if (Regex.IsMatch(lines[i], @"^\S")) inDebug = lines[i].StartsWith("debug:");
+            var m = Regex.Match(lines[i], "^    description: \"?(.*)");
+            if (!inDebug || !m.Success) continue;
+            var kind = lines.Skip(i).Take(4).FirstOrDefault(l => l.Trim().StartsWith("kind:"))?.Split(':')[1].Trim() ?? "log";
+            string[] starts = kind == "flag" ? ["For one run"] : ["Logs", "Records", "Saves"];
+            Assert.True(starts.Any(m.Groups[1].Value.StartsWith),
+                $"{rel}:{i + 1}: a {kind} tag's description starts with {string.Join(" / ", starts.Select(s => $"\"{s}\""))}");
+        }
+    }
+}

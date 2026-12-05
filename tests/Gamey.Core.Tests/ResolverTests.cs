@@ -32,16 +32,16 @@ public class ResolverTests : IDisposable
         """;
 
     [Fact]
-    public void Child_overrides_scalars_and_scripts_append()
+    public void Child_overrides_scalars_and_launch_arguments_append()
     {
-        Write("base.yml", "name: b\nenvironment:\n  A: \"1\"\n  B: \"1\"\nscripts:\n  before_launch:\n    - run: echo base\n");
-        var child = Write("child.yml", "name: c\nuses:\n  - recipe: base\nenvironment:\n  B: \"2\"\nscripts:\n  before_launch:\n    - run: echo child\n");
+        Write("base.yml", "name: b\nenvironment:\n  A: \"1\"\n  B: \"1\"\nlaunch:\n  arguments: [--base]\n");
+        var child = Write("child.yml", "name: c\nuses:\n  - recipe: base\nenvironment:\n  B: \"2\"\nlaunch:\n  arguments: [--child]\n");
         var r = Run(child);
         Assert.False(r.HasErrors);
         Assert.Empty(r.Diagnostics);
         Assert.Equal("2", r.Effective.Single(e => e.Path == "environment.B").Last.Text);
         Assert.Equal("base.yml", Path.GetFileName(r.Effective.Single(e => e.Path == "environment.A").Last.File));
-        Assert.Equal(new[] { "run echo base", "run echo child" }, r.Effective.Single(e => e.Path == "scripts.before_launch").Values.Select(v => v.Text));
+        Assert.Equal(new[] { "--base", "--child" }, r.Effective.Single(e => e.Path == "launch.arguments").Values.Select(v => v.Text));
     }
 
     [Fact]
@@ -97,34 +97,15 @@ public class ResolverTests : IDisposable
         Assert.Contains("dword", d.Hint);
     }
 
-    [Fact]
-    public void Script_text_inside_the_recipe_is_accepted()
-    {
-        var p = Write("s.yml", "name: s\nscripts:\n  after_setup:\n    - name: Tweaks\n      run: |\n        wine reg add X /f\n        echo done\n");
-        var r = Run(p);
-        Assert.False(r.HasErrors);
-        Assert.Empty(r.Diagnostics);
-    }
-
     [Theory]
-    [InlineData("scripts/apply.sh")]
-    [InlineData("tweaks.sh")]
-    [InlineData("/usr/local/bin/x")]
-    public void Script_pointing_at_a_file_is_an_error_with_a_fix(string target)
+    [InlineData("scripts:\n  after_setup:\n    - run: echo hi\n", "'scripts' isn't supported yet")]
+    [InlineData("setup:\n  - install: steam\n", "'install:' setup steps aren't supported yet")]
+    [InlineData("setup:\n  - run: echo hi\n", "'run:' setup steps aren't supported yet")]
+    public void What_gamey_doesnt_run_yet_is_an_error_not_silently_ignored(string yaml, string message)
     {
-        var p = Write("s.yml", $"name: s\nscripts:\n  after_setup:\n    - run: {target}\n");
-        var r = Run(p);
-        Assert.True(r.HasErrors);
-        var d = r.Diagnostics.Single(x => x.Severity == Severity.Error);
-        Assert.Contains("loose file", d.Message);
-        Assert.Contains("run: |", d.Hint);
-    }
-
-    [Fact]
-    public void Script_without_commands_is_an_error()
-    {
-        var p = Write("s.yml", "name: s\nscripts:\n  after_setup:\n    - name: Empty\n");
-        Assert.True(Run(p).HasErrors);
+        var r = Run(Write("s.yml", "name: s\n" + yaml));
+        var d = Assert.Single(r.Diagnostics, x => x.Severity == Severity.Error);
+        Assert.Contains(message, d.Message);
     }
 
     [Theory]
@@ -202,13 +183,13 @@ public class ResolverTests : IDisposable
     }
 
     [Fact]
-    public void Missing_name_loose_script_and_bad_dll_value_are_reported()
+    public void Missing_name_scripts_and_bad_dll_value_are_reported()
     {
         var a = Write("a.yml", "dll_overrides:\n  d3d12: yes\nscripts:\n  after_exit:\n    - run: nope.sh\n");
         var msgs = Run(a).Diagnostics.Select(d => d.Message).ToList();
         Assert.Contains(msgs, m => m.Contains("no name"));
         Assert.Contains(msgs, m => m.Contains("'yes' isn't a known way"));
-        Assert.Contains(msgs, m => m.Contains("'nope.sh' points at a loose file"));
+        Assert.Contains(msgs, m => m.Contains("'scripts' isn't supported yet"));
     }
 
     [Fact]

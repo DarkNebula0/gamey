@@ -71,7 +71,7 @@ public sealed class BottleSettings
         {
             Wine = new WineSettings
             {
-                Version = r.Get("wine.version"),
+                Version = r.Get("wine.version") ?? r.Engine,   // with an engine, its name is the Wine version
                 Sync = r.Get("wine.sync") ?? "none",
                 Architecture = r.Get("wine.architecture") ?? "64-bit",
                 WindowsVersion = r.Get("wine.windows_version"),

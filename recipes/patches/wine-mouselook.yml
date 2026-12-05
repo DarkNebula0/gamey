@@ -1,5 +1,10 @@
-# Patch for Wine's source code, taken from the Recall project and pinned by hash.
-name: Raw mouse input
+# ─────────────────────────────────────────────────────────────
+#  Patch wine-mouselook
+#  Raw mouse motion for aiming: frozen Mac pointer, GCMouse counts, no warps.
+#  Touches: dlls/winemac.drv (cocoa_app, cocoa_v1, macdrv_main, mouse)
+#  From Recall (AsherJN), pinned by URL and sha256.
+# ─────────────────────────────────────────────────────────────
+name: "Mac driver: raw mouse motion"
 description: While a game hides and confines its cursor, the Mac pointer is frozen and mouse movement reaches Wine as raw counts at the mouse's full report rate.
 author: AsherJN (Recall project)
 kind: patch

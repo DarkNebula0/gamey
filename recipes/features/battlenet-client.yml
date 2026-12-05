@@ -1,3 +1,9 @@
+# ─────────────────────────────────────────────────────────────
+#  Battle.net client settings
+#  Battle.net draws its window with the CPU in Wine (SwiftShader); these launch flags
+#  make that work. Launcher feature: use it in a Battle.net game recipe.
+#  Use:  - feature: battlenet-client
+# ─────────────────────────────────────────────────────────────
 name: Battle.net client settings
 description: Starts Battle.net with the graphics settings that work in Wine (it draws on the CPU).
 author: Gamey
@@ -13,7 +19,7 @@ launch:
 
 debug:
   devtools:
-    description: Opens Chromium's DevTools port on this Mac only (127.0.0.1:9222), so the login page can be inspected and photographed from a terminal.
+    description: Records Battle.net's pages through Chromium's DevTools port on this Mac only (127.0.0.1:9222), so the login page can be inspected and photographed from a terminal.
     kind: log
     launch:
       arguments:

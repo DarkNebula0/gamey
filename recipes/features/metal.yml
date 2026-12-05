@@ -14,10 +14,6 @@ uses:
     options:
       - slim
 
-# The proof that this feature works in a bottle: gamey bottle verify <bottle>   (or: gamey test run metal --bottle <bottle>)
-tests:
-  - metal
-
 # The Wine must be able to hand graphics to D3DMetal.
 needs_engine:
   - d3dmetal
@@ -25,11 +21,15 @@ needs_engine:
 # {engine} is the folder of the Wine this bottle runs with. For a bottle that uses D3DMetal that is a copy of the built
 # engine with Apple's files merged in (see runtimes/d3dmetal.yml), so the files are found at {engine}/lib/…
 environment:
-  CX_GRAPHICS_BACKEND: d3dmetal
-  CX_ACTIVE_GRAPHICS_BACKEND: d3dmetal
+  CX_GRAPHICS_BACKEND: "d3dmetal"
+  CX_ACTIVE_GRAPHICS_BACKEND: "d3dmetal"
   CX_APPLEGPTK_LIBD3DSHARED_PATH: "{engine}/lib/external/libd3dshared.dylib"
   D3DMETAL_FRAMEWORK_PATH: "{engine}/lib/external/D3DMetal.framework/D3DMetal"
   DYLD_FALLBACK_LIBRARY_PATH: "{engine}/lib/external:{engine}/lib:/usr/lib"
+
+# The proof that this feature works in a bottle: gamey bottle verify <bottle>   (or: gamey test run metal --bottle <bottle>)
+tests:
+  - metal
 
 options:
   hud:
@@ -41,33 +41,33 @@ options:
 # Debug tags: off unless asked for (gamey start <bottle> --debug <tag>, or gamey bottle debug on <bottle> <tag>).
 debug:
   d3dmetal-stderr:
-    description: Copies D3DMetal's unified-log messages into the start log (OS_ACTIVITY_DT_MODE), readable without the log command.
+    description: Logs D3DMetal's unified-log messages into the start log too (OS_ACTIVITY_DT_MODE), readable without the log command.
     kind: log
     environment:
       OS_ACTIVITY_DT_MODE: "1"
   metal-validation:
-    description: Turns on Metal's API and shader validation; slow, but reports misuse of Metal by the translation layer.
+    description: Logs misuse of Metal by the translation layer (Metal API and shader validation); slow.
     kind: log
     environment:
       MTL_DEBUG_LAYER: "1"
       MTL_SHADER_VALIDATION: "1"
   mtl4-off:
-    description: Uses D3DMetal's older Metal backend instead of Metal 4 (D3DM_MTL4=0).
+    description: For one run, uses D3DMetal's older Metal backend instead of Metal 4 (D3DM_MTL4=0).
     kind: flag
     environment:
       D3DM_MTL4: "0"
   nan-to-zero:
-    description: Texture reads return 0 instead of NaN (D3DM_SAMPLE_NAN_TO_ZERO).
+    description: For one run, texture reads return 0 instead of NaN (D3DM_SAMPLE_NAN_TO_ZERO).
     kind: flag
     environment:
       D3DM_SAMPLE_NAN_TO_ZERO: "1"
   inf-to-nan:
-    description: Turns positive infinity into NaN like some Windows drivers (D3DM_FLUSH_POS_INF_TO_NAN).
+    description: For one run, turns positive infinity into NaN like some Windows drivers (D3DM_FLUSH_POS_INF_TO_NAN).
     kind: flag
     environment:
       D3DM_FLUSH_POS_INF_TO_NAN: "1"
   vendor-intel:
-    description: Presents the GPU to the game as an Intel GPU instead of AMD (D3DM_VENDOR_ID), so it skips AMD-specific paths.
+    description: For one run, presents the GPU to the game as an Intel GPU instead of AMD (D3DM_VENDOR_ID), so it skips AMD-specific paths.
     kind: flag
     environment:
       D3DM_VENDOR_ID: "0x8086"

@@ -18,6 +18,8 @@ public sealed record RunOptions
     public IReadOnlyList<string> RemoveEnvironment { get; init; } = [];
     /// <summary>Debug tags for this run only ("feature:tag" or a unique "tag"); bottle.yml is not changed.</summary>
     public IReadOnlyList<string> DebugTags { get; init; } = [];
+    /// <summary>Feature options to try for this run only: "feature:option" switches one on, "-feature:option" off.</summary>
+    public IReadOnlyList<string> TryOptions { get; init; } = [];
 }
 
 /// <summary>Everything needed to start something in a bottle: which Wine, and with what environment.</summary>
@@ -38,8 +40,8 @@ public sealed partial class BottleService
         var bottle = Get(slug);
         if (bottle.Status != BottleStatus.Ready)
             throw new BottleException($"'{bottle.Config.Name}' isn't ready (status: {bottle.Status}). Initialize it first.");
-        var settings = options.DebugTags.Count > 0
-            ? await SettingsWithDebugTagsAsync(bottle, options.DebugTags, ct).ConfigureAwait(false)
+        var settings = options.DebugTags.Count > 0 || options.TryOptions.Count > 0
+            ? await SettingsForRunAsync(bottle, options.DebugTags, options.TryOptions, ct).ConfigureAwait(false)
             : bottle.Config.Settings;
 
         var usesEngine = settings.Engine is not null && settings.EngineFingerprint is not null;

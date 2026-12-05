@@ -1,15 +1,10 @@
 # ─────────────────────────────────────────────────────────────
 #  MetalFX for DLSS (Apple's nvngx-on-metalfx, part of the Game Porting Toolkit)
-#  Games that support NVIDIA DLSS call nvngx.dll. Apple's D3DMetal brings a translation of those calls to
-#  MetalFX, Apple's temporal upscaler that runs natively on the Mac's GPU, but ships it as
-#  nvngx-on-metalfx.dll. Apple's Read Me says to rename it to nvngx.dll (and its .so to nvngx.so) and
-#  to set D3DM_ENABLE_METALFX=1 (macOS 26 and later).
-#
-#  This feature does the rename for its bottles only: the shared engine copy stays untouched.
-#  Gamey links the files into {mods}/wine-dlls before each start and WINEDLLPATH points Wine there
-#  (the engine's own folder comes first, so everything else is found as before).
-#
-#  Add it to one bottle:   gamey bottle feature add <bottle> metalfx-dlss [--option nvidia]
+#  Games that support NVIDIA DLSS call nvngx.dll. D3DMetal ships a translation of those calls to
+#  MetalFX as nvngx-on-metalfx.dll; Apple's Read Me says to rename it to nvngx.dll (.so likewise)
+#  and set D3DM_ENABLE_METALFX=1 (macOS 26+). This feature does the rename for its bottles only:
+#  Gamey links the files into {mods}/wine-dlls before each start, WINEDLLPATH points Wine there.
+#  Use (one bottle):  gamey bottle feature add <bottle> metalfx-dlss [--option nvidia]
 # ─────────────────────────────────────────────────────────────
 name: MetalFX for DLSS
 description: Games' NVIDIA DLSS upscaling runs on Apple's MetalFX (Apple's nvngx-on-metalfx as nvngx.dll), for this bottle only.
@@ -48,13 +43,8 @@ options:
       D3DM_VENDOR_ID: "0x10DE"
 
 debug:
-  vendor-nvidia:
-    description: For one run, presents the GPU as NVIDIA (D3DM_VENDOR_ID=0x10DE), to see whether the game then offers DLSS.
-    kind: flag
-    environment:
-      D3DM_VENDOR_ID: "0x10DE"
   metalfx-off:
-    description: "Turns MetalFX off again (D3DM_ENABLE_METALFX=0) so DLSS calls are not available, for comparing."
+    description: For one run, turns MetalFX off again (D3DM_ENABLE_METALFX=0), so DLSS calls are not available.
     kind: flag
     environment:
       D3DM_ENABLE_METALFX: "0"

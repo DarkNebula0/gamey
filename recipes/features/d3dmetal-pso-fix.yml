@@ -1,54 +1,10 @@
 # ─────────────────────────────────────────────────────────────
 #  D3DMetal pipeline shim
-#  Apple's D3DMetal (GPTK 4.0b3) refuses some DirectX 12 pipelines that
-#  Windows accepts ("Unable to force-enable dual-source blending") and
-#  then draws nothing with them. In Overwatch 2 these are light/fog passes
-#  whose blend reads a second pixel-shader output (SRC1) that the shader
-#  doesn't write. This feature puts a small Mac library in front of
-#  D3DMetal that looks at every pipeline the game creates.
-#
-#  Without an option it only watches and writes a short summary to
-#  <bottle>/logs/d3dm-pso-<pid>.log. More only with debug tags (below):
-#    gamey start <bottle> --debug pipelines,caps,compute     (one run)
-#    gamey bottle debug on <bottle> pipelines                (keep it on)
-#  Read it with:  gamey gpu-log --bottle <bottle>
-#
-#  Option "fix": D3DMetal gets a repaired COPY of exactly those pipelines,
-#  with the missing output treated as 1 (nothing gets attenuated: SRC1 →
-#  ONE, INV_SRC1 → ZERO). The game's own memory is never written.
-#
-#  Option "no-aliasing": every placed resource gets its own memory instead
-#  of sharing a D3D12 heap with others. D3DMetal 4.0b3 doesn't keep the use
-#  of overlapping (aliased) resources apart; in Overwatch 2 that made the
-#  3D scene black with AMD FSR 2.2. Costs memory (OW2: about 3 GB).
-#
-#  Option "timestamps": D3DMetal 4.0b3 reports a GPU timer of 60 Hz and
-#  never fills timestamp queries, so games measure GPU time from garbage
-#  (in Overwatch 2 that breaks Dynamic Render Scale with FSR 2.2). With
-#  this option the shim answers with a real clock (1 GHz, calibration in
-#  Wine's QueryPerformanceCounter units) and fills the queries with times
-#  whose spacing is the measured GPU time of earlier submissions.
-#
-#  Debug tags (log): pipelines, caps (what D3DMetal reports in
-#  CheckFeatureSupport), compute (every compute shader: wave size, 16-bit,
-#  FSR names), dump-shaders (compute shaders as files), queries (GPU timer:
-#  frequency, query heaps, measured GPU times, what the game reads),
-#  viewports (render sizes over time), gpu-capture (record a .gputrace
-#  for Xcode on demand: gamey gpu-capture <bottle> [--in seconds]).
-#  Debug tags (flag, for comparing): fix-zero, caps-no-fp16, caps-wave32,
-#  caps-sm65 (report less to the game, e.g. so FSR 2 picks other shaders),
-#  timestamps-unsupported (the game is told there is no GPU timer).
-#
-#  Not in any recipe on purpose: switch it on for one bottle only with
-#    gamey bottle feature add <bottle> d3dmetal-pso-fix [--option fix]
-#  and off again with
-#    gamey bottle feature remove <bottle> d3dmetal-pso-fix
-#
-#  How it hooks: DYLD_INSERT_LIBRARIES loads the library into the bottle's
-#  Wine processes. When D3DMetal loads, it swaps D3DMetal's pipeline entry
-#  points (the COM vtables the game calls in "Direct" mode, and the
-#  unix-call dispatch tables), found by name; an unknown D3DMetal version
-#  is left alone and the log says so. Apple's files are not changed.
+#  A small Mac library in front of Apple's D3DMetal (GPTK 4.0b3) that repairs what it gets
+#  wrong for some DirectX 12 games: refused dual-source pipelines (option fix), aliased
+#  heap resources (no-aliasing) and missing GPU timestamps (timestamps). Without an option
+#  it only watches: <bottle>/logs/d3dm-pso-<pid>.log. Background: docs/d3dmetal-pso-fix.md
+#  Use (one bottle):  gamey bottle feature add <bottle> d3dmetal-pso-fix --option fix
 # ─────────────────────────────────────────────────────────────
 name: D3DMetal pipeline shim
 description: Repairs what D3DMetal gets wrong for some DirectX 12 games (refused dual-source pipelines, missing GPU timestamps); logging via debug tags.
@@ -1462,15 +1418,15 @@ native:
 
 environment:
   DYLD_INSERT_LIBRARIES: "{native:d3dm-pso-shim}"
-  GAMEY_PSO_MODE: log
+  GAMEY_PSO_MODE: "log"
   GAMEY_PSO_LOG: "{bottle}/logs/d3dm-pso"
 
 options:
   fix:
     description: Repairs the refused pipelines; the missing second shader output is treated as 1, so nothing gets darker.
     environment:
-      GAMEY_PSO_MODE: fix
-      GAMEY_PSO_SRC1: one
+      GAMEY_PSO_MODE: "fix"
+      GAMEY_PSO_SRC1: "one"
   no-aliasing:
     description: Gives every placed resource its own memory instead of a shared D3D12 heap. Fixes the black 3D scene with AMD FSR 2.2 in Overwatch 2 (D3DMetal mixes up overlapping resources). Costs memory (OW2 ~3 GB).
     environment:
@@ -1492,19 +1448,14 @@ debug:
     environment:
       GAMEY_PSO_LOG_VIEWPORTS: "1"
   gpu-capture:
-    description: Lets you record a GPU frame capture (.gputrace for Xcode) on demand – gamey gpu-capture <bottle> [--in seconds]. Uses D3DMetal's older Metal backend, because Metal 4 work doesn't show up in captures.
+    description: Records a GPU frame capture (.gputrace for Xcode) on demand with  gamey gpu-capture <bottle> [--in seconds]. Uses D3DMetal's older Metal backend, because Metal 4 work doesn't show up in captures.
     kind: log
     environment:
       MTL_CAPTURE_ENABLED: "1"
       GAMEY_PSO_CAPTURE: "1"
       D3DM_MTL4: "0"
-  no-aliasing:
-    description: Gives every placed resource its own memory (CreatePlacedResource → CreateCommittedResource), so no two textures share a heap – tests whether overlapping (aliased) resources cause broken frames. Costs memory.
-    kind: flag
-    environment:
-      GAMEY_PSO_NO_ALIASING: "1"
   timestamps-unsupported:
-    description: Tells the game there is no GPU timer (GetTimestampFrequency fails) – to compare with the timestamps option.
+    description: For one run, tells the game there is no GPU timer (GetTimestampFrequency fails), to compare with the timestamps option.
     kind: flag
     environment:
       GAMEY_PSO_TIMESTAMPS_UNSUPPORTED: "1"
@@ -1529,23 +1480,23 @@ debug:
     environment:
       GAMEY_PSO_DUMP: "1"
   fix-zero:
-    description: Repairs like the fix option but treats the missing output as 0 – only for comparing, it can darken the picture.
+    description: For one run, repairs like the fix option but treats the missing output as 0; for comparing only, it can darken the picture.
     kind: flag
     environment:
-      GAMEY_PSO_MODE: fix
-      GAMEY_PSO_SRC1: zero
+      GAMEY_PSO_MODE: "fix"
+      GAMEY_PSO_SRC1: "zero"
   caps-no-fp16:
-    description: Tells the game there is no 16-bit shader math, so e.g. AMD FSR 2 uses its FP32 shaders.
+    description: For one run, tells the game there is no 16-bit shader math, so e.g. AMD FSR 2 uses its FP32 shaders.
     kind: flag
     environment:
       GAMEY_CAPS_NO_FP16: "1"
   caps-wave32:
-    description: Tells the game the GPU runs 32 lanes only, so no wave64 shader variants are chosen.
+    description: For one run, tells the game the GPU runs 32 lanes only, so no wave64 shader variants are chosen.
     kind: flag
     environment:
       GAMEY_CAPS_WAVE32: "1"
   caps-sm65:
-    description: Reports shader model 6.5 at most (no forced wave size).
+    description: For one run, reports shader model 6.5 at most (no forced wave size).
     kind: flag
     environment:
       GAMEY_CAPS_SM65: "1"

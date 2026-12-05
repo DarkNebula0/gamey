@@ -4,9 +4,9 @@
 #  (optionally) a picture. Gamey never ships a game's files or pictures.
 # ─────────────────────────────────────────────────────────────
 name: Overwatch 2
-kind: game
-author: Gamey
 description: Blizzard's team shooter. Choose where you own it.
+author: Gamey
+kind: game
 
 # A picture is optional. Three ways to give one – use whichever you like:
 #   icon: icons/overwatch.png                  a file next to this one (inside the recipes folder)

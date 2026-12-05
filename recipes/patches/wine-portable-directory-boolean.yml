@@ -1,4 +1,9 @@
-# Patch for Wine's source code, taken from the Recall project and pinned by hash.
+# ─────────────────────────────────────────────────────────────
+#  Patch wine-portable-directory-boolean
+#  NtQueryDirectoryObject reads its BOOLEAN restart flag as one byte.
+#  Touches: dlls/ntdll/unix/sync.c
+#  From Recall (AsherJN), pinned by URL and sha256.
+# ─────────────────────────────────────────────────────────────
 name: Object directory restart flag
 description: Wine reads a BOOLEAN argument of NtQueryDirectoryObject as a whole register, but Windows leaves its upper bytes undefined. Recall ships this fix.
 author: AsherJN (Recall project)

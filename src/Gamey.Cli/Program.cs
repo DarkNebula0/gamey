@@ -17,8 +17,9 @@ const string Usage = """
       gamey home set <folder>                         choose it (e.g. /Volumes/MyDrive/Gamey); checks the drive first
       gamey test list                                 the measurements Gamey can run (recipes/tests)
       gamey test run <test> --bottle <name> [--runs N]   run it in a bottle and show how the arms compare (or, for a check test like "metal", the checklist with evidence)
-      gamey run [--env NAME=value] [--debug tag,…] <bottle> <program.exe> [args]   run a Windows program in a ready bottle
-      gamey start <bottle> [program.exe] [--args "…"] [--debug tag,…]   start a program in the background (default: the recipe's own); --debug: debug tags for this run only
+      gamey run [--env NAME=value] [--debug tag,…] [--try feature:option,…] <bottle> <program.exe> [args]   run a Windows program in a ready bottle
+      gamey start <bottle> [program.exe] [--args "…"] [--debug tag,…] [--try feature:option,…]   start a program in the background (default: the recipe's own)
+                                                  --debug: debug tags for this run only;  --try: a feature option for this run only (-feature:option switches one off)
       gamey programs <bottle>                                     what can be started in a bottle (recipe entry, pinned, installed)
       gamey pin <bottle> <number|name> [--name "…"]               keep a program as a start entry;  gamey unpin <bottle> <name>
       gamey stop <bottle>                                         close everything running in a bottle
@@ -88,7 +89,7 @@ static async Task<int> Run(string[] args)
         case "games": return Games_(recipes, Home);
         case "install": return await Install_(Pos(1, "game name"), OptOrNull("--via"), recipes, Home);
         case "run": return await RunProgram_(args, recipes, Home);
-        case "start": return await Start_(Pos(1, "bottle name"), args.Length > 2 && !args[2].StartsWith("--") ? args[2] : null, OptOrNull("--args"), OptOrNull("--wine-debug"), args.Select((a, i) => a == "--env" && i + 1 < args.Length ? args[i + 1] : null).OfType<string>().ToList(), DebugTags(OptOrNull("--debug")), recipes, Home);
+        case "start": return await Start_(Pos(1, "bottle name"), args.Length > 2 && !args[2].StartsWith("--") ? args[2] : null, OptOrNull("--args"), OptOrNull("--wine-debug"), args.Select((a, i) => a == "--env" && i + 1 < args.Length ? args[i + 1] : null).OfType<string>().ToList(), DebugTags(OptOrNull("--debug")), DebugTags(OptOrNull("--try")), recipes, Home);
         case "debug" when args.Length > 1 && args[1] == "list": return DebugList_(args.Length > 2 && !args[2].StartsWith("--") ? args[2] : null, recipes, Home);
         case "programs": return Programs_(Pos(1, "bottle name"), recipes, Home);
         case "pin": return Pin_(Pos(1, "bottle name"), Pos(2, "program number or name"), OptOrNull("--name"), recipes, Home);
@@ -219,9 +220,11 @@ static async Task<int> RunProgram_(string[] args, string recipesRoot, Func<strin
     var rest = new List<string>(args.Skip(1));
     var extra = new Dictionary<string, string>();
     var tags = new List<string>();
-    while (rest.Count > 1 && rest[0] is "--env" or "--debug")
+    var tries = new List<string>();
+    while (rest.Count > 1 && rest[0] is "--env" or "--debug" or "--try")
     {
         if (rest[0] == "--debug") tags.AddRange(DebugTags(rest[1]));
+        else if (rest[0] == "--try") tries.AddRange(DebugTags(rest[1]));
         else
         {
             var kv = rest[1].Split('=', 2);
@@ -230,9 +233,9 @@ static async Task<int> RunProgram_(string[] args, string recipesRoot, Func<strin
         }
         rest.RemoveRange(0, 2);
     }
-    if (rest.Count < 2) throw new BottleException("Usage: gamey run [--env NAME=value] [--debug tag,…] <bottle> <program.exe> [arguments…]");
+    if (rest.Count < 2) throw new BottleException("Usage: gamey run [--env NAME=value] [--debug tag,…] [--try feature:option,…] <bottle> <program.exe> [arguments…]");
     var service = new BottleService(home(), recipesRoot, new ProcessWineRunner());
-    var result = await service.RunAsync(rest[0], rest[1], rest.Skip(2).ToList(), new RunOptions { ExtraEnvironment = extra, DebugTags = tags }, ConsoleCancel.Token);
+    var result = await service.RunAsync(rest[0], rest[1], rest.Skip(2).ToList(), new RunOptions { ExtraEnvironment = extra, DebugTags = tags, TryOptions = tries }, ConsoleCancel.Token);
     Console.Write(result.Output);
     Console.Error.WriteLine($"(exit code {result.ExitCode}, log: {result.LogFile})");
     return result.ExitCode;
@@ -325,7 +328,7 @@ static async Task<int> GpuLog_(string last, bool raw, string? bottle, string rec
 
 static List<string> DebugTags(string? csv) => csv?.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList() ?? [];
 
-static async Task<int> Start_(string bottle, string? program, string? arguments, string? wineDebug, List<string> envPairs, List<string> debugTags, string recipesRoot, Func<string> home)
+static async Task<int> Start_(string bottle, string? program, string? arguments, string? wineDebug, List<string> envPairs, List<string> debugTags, List<string> tryOptions, string recipesRoot, Func<string> home)
 {
     // gamey start <bottle> [program.exe] [--args "…"]   – no program: the recipe's own entry (launch:)
     var service = new BottleService(home(), recipesRoot, new ProcessWineRunner());
@@ -345,9 +348,10 @@ static async Task<int> Start_(string bottle, string? program, string? arguments,
         if (kv.Length != 2) throw new BottleException("--env needs NAME=value.");
         extra[kv[0]] = kv[1];
     }
-    var opts = extra.Count == 0 && debugTags.Count == 0 ? null : new RunOptions { ExtraEnvironment = extra, DebugTags = debugTags };
+    var opts = extra.Count == 0 && debugTags.Count == 0 && tryOptions.Count == 0 ? null : new RunOptions { ExtraEnvironment = extra, DebugTags = debugTags, TryOptions = tryOptions };
     var r = await service.StartAsync(bottle, program, list, opts, ConsoleCancel.Token);
     if (debugTags.Count > 0) Console.WriteLine($"  debug tags for this run: {string.Join(", ", debugTags)}");
+    if (tryOptions.Count > 0) Console.WriteLine($"  options tried for this run: {string.Join(", ", tryOptions)}");
     Console.WriteLine($"▶ Started {r.Program} {string.Join(' ', r.Arguments)}".TrimEnd());
     Console.WriteLine($"  process {r.Pid}, log: {r.LogFile}");
     Console.WriteLine($"  close it again with:  gamey stop {bottle}");

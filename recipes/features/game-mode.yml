@@ -1,3 +1,10 @@
+# ─────────────────────────────────────────────────────────────
+#  macOS Game Mode
+#  Starts the recipe's game_program from an app bundle Gamey makes in the engine
+#  (lib/wine/game-mode/<Game>.app), so macOS turns Game Mode on. The same patch
+#  removes 150–400 ms freezes under Rosetta. Needs  game_program:  in the recipe.
+#  Use:  - feature: game-mode
+# ─────────────────────────────────────────────────────────────
 name: macOS Game Mode
 description: Starts the game from an app bundle so macOS turns Game Mode on, and removes long freezes under Rosetta.
 author: Gamey
@@ -7,11 +14,11 @@ patches:
   - patch: wine-ntdll-syscall-log
 
 environment:
-  WINE_GAME_MODE: Overwatch.exe
+  WINE_GAME_MODE: "{game_program}"
 
 debug:
   game-mode-off:
-    description: "Starts the game without macOS Game Mode (WINE_GAME_MODE empty). Recall measured that Game Mode can hold keyboard and mouse for up to ~0.8 s (held keys keep going, aim freezes, then catches up)."
+    description: For one run, starts the game without macOS Game Mode (WINE_GAME_MODE empty), to compare input. Recall measured that Game Mode can hold keyboard and mouse for up to ~0.8 s.
     kind: flag
     environment:
       WINE_GAME_MODE: ""

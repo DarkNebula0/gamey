@@ -158,6 +158,48 @@ public class BottleFeatureTests : BottleTestBase
         Assert.False((await svc.PlanAsync("mine")).Env.ContainsKey("TAGGED_VERBOSE"));    // the next normal run is clean
     }
 
+    private const string Tryable = """
+        name: Tryable
+        kind: feature
+        options:
+          fast:
+            description: Goes fast (TRY_FAST=1).
+            environment:
+              TRY_FAST: "1"
+        """;
+
+    [Fact]
+    public async Task An_option_tried_for_one_run_changes_nothing_in_the_bottle()
+    {
+        File.WriteAllText(Path.Combine(Recipes, "features", "tryable.yml"), Tryable);
+        var svc = Service();
+        var b = await svc.CreateAsync("mine", "overwatch-steam");
+        var before = (Hash(b.Layout.ConfigFile), Hash(b.Layout.LockFile));
+
+        var on = await svc.PlanAsync("mine", new RunOptions { TryOptions = ["tryable:fast"] });
+        var off = await svc.PlanAsync("mine", new RunOptions { TryOptions = ["-metal:hud"] });   // an option the recipe itself switches on
+
+        Assert.Equal("1", on.Env["TRY_FAST"]);
+        Assert.Equal("1", on.Env["MTL_HUD_ENABLED"]);
+        Assert.False(off.Env.ContainsKey("MTL_HUD_ENABLED"));
+        Assert.Equal(before, (Hash(b.Layout.ConfigFile), Hash(b.Layout.LockFile)));
+        var normal = await svc.PlanAsync("mine");
+        Assert.False(normal.Env.ContainsKey("TRY_FAST"));
+        Assert.Equal("1", normal.Env["MTL_HUD_ENABLED"]);
+    }
+
+    [Theory]
+    [InlineData("-metal:no-such-option", "isn't switched on")]
+    [InlineData("metal:no-such-option", "not an option")]
+    [InlineData("metal", "feature:option")]
+    public async Task Options_that_cant_be_tried_are_refused(string tryOption, string message)
+    {
+        var svc = Service();
+        await svc.CreateAsync("mine", "overwatch-steam");
+        var ex = await Assert.ThrowsAsync<BottleException>(() => svc.PlanAsync("mine", new RunOptions { TryOptions = [tryOption] }));
+        Assert.Contains(message, ex.Message);
+    }
+
     [Fact]
     public async Task Unknown_debug_tags_are_refused_without_saving()
     {

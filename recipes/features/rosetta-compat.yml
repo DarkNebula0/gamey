@@ -1,3 +1,9 @@
+# ─────────────────────────────────────────────────────────────
+#  Rosetta compatibility
+#  Lets the Intel-built Wine use AVX under Rosetta and keeps Windows' copy-on-write
+#  memory behaviour that games expect. Settings only, no engine build.
+#  Use:  - feature: rosetta-compat
+# ─────────────────────────────────────────────────────────────
 name: Rosetta compatibility
 description: Lets Intel-built Wine use AVX under Rosetta and keeps Windows memory behaviour for games.
 author: Gamey

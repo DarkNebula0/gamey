@@ -34,6 +34,17 @@ public class BattlenetServicesTests
     }
 
     [Fact]
+    public void The_order_in_which_a_bottle_switched_features_on_doesnt_change_the_engine()
+    {
+        var a = Battlenet(new FeatureUse { Name = "precise-mouse" }, new FeatureUse { Name = "battlenet-services" }, new FeatureUse { Name = "metalfx-dlss" });
+        var b = Battlenet(new FeatureUse { Name = "metalfx-dlss" }, new FeatureUse { Name = "battlenet-services" }, new FeatureUse { Name = "precise-mouse" });
+
+        Assert.False(a.HasErrors);
+        Assert.Equal(a.Patches.Select(p => p.Name), b.Patches.Select(p => p.Name));
+        Assert.Equal(a.EngineFingerprint, b.EngineFingerprint);
+    }
+
+    [Fact]
     public void It_combines_with_precise_mouse()
     {
         var r = Battlenet(new FeatureUse { Name = "precise-mouse" }, new FeatureUse { Name = "battlenet-services" });

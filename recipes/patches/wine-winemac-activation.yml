@@ -1,5 +1,10 @@
-# Patch for Wine's source code, taken from the Recall project and pinned by hash.
-# Only dlls/winemac.drv. Mouse/keyboard parts (all switched by environment variables, see features/precise-mouse.yml):
+# ─────────────────────────────────────────────────────────────
+#  Patch wine-winemac-activation
+#  Precise mouse timing, HID reading, AppKit loop switch and activation fixes.
+#  Touches: dlls/winemac.drv (16 files)
+#  From Recall (AsherJN), pinned by URL and sha256.
+# ─────────────────────────────────────────────────────────────
+# Mouse/keyboard parts (all switched by environment variables, see features/precise-mouse.yml):
 #   WINEMAC_INPUT_VARIANT   precise = real event times, a report goes out as soon as the interval passed,
 #                           pointer fallback while GCMouse is silent, clicks from raw input in order with motion
 #   WINEMAC_RAW_SOURCE=hid  read the mouse's own HID reports (IOHIDManager); needs Input Monitoring

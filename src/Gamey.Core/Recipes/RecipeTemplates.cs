@@ -12,18 +12,29 @@ public static class RecipeTemplates
     }
 
     public static string NewRecipe(string title) => $"""
-        # Describe your setup in plain words. Lines starting with # are notes for people.
+        # ─────────────────────────────────────────────────────────────
+        #  {title}
+        #  What this setup is for, in a line or two. Lines starting with # are notes for people.
+        #  Use:  gamey bottle create <name> --recipe <this file's name>
+        # ─────────────────────────────────────────────────────────────
         name: {title}
         description: What this setup is for.
+        author: You
         kind: recipe
 
-        # Build on other recipes or runtimes (delete what you don't need).
+        # The Wine to build and run with, and the game's own program (features such as
+        # game-mode and raw-mouse use it). Delete both if you use a plain Wine.
+        # engine: cx-wine-26.3
+        # game_program: MyGame.exe
+
+        # Ready-made behaviours to build on (delete what you don't need).
         # uses:
-        #   - recipe: overwatch-base
-        #   - runtime: d3dmetal
-        #     version: "3.0"
+        #   - feature: metal
         #     options:
-        #       - slim
+        #       - hud
+        #   - feature: rosetta-compat
+        #   - feature: raw-mouse
+        #   - feature: game-mode
 
         # Settings handed to the game when it starts.
         # environment:

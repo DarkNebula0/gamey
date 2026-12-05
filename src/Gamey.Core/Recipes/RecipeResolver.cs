@@ -13,7 +13,7 @@ namespace Gamey.Core.Recipes;
 /// </summary>
 public sealed class RecipeResolver
 {
-    private static readonly string[] MetaKeys = ["name", "description", "author", "kind", "uses", "engine", "patches", "options", "needs_engine", "conflicts", "icon", "icon_sha256", "installs", "tests", "native", "wine_dlls", "debug"];
+    private static readonly string[] MetaKeys = ["name", "description", "author", "kind", "uses", "engine", "game_program", "patches", "options", "needs_engine", "conflicts", "icon", "icon_sha256", "installs", "tests", "native", "wine_dlls", "debug"];
     private readonly string _root;
 
     public RecipeResolver(string recipesRoot) => _root = recipesRoot;
@@ -32,6 +32,8 @@ public sealed class RecipeResolver
         public required string File { get; init; }
         public required int Line { get; init; }
         public required IncludeNode Node { get; init; }
+        /// <summary>The feature that asked for it, when that feature was switched on for one bottle (extra_features).</summary>
+        public string? BottleFeature { get; init; }
     }
 
     private sealed class Ctx
@@ -44,6 +46,12 @@ public sealed class RecipeResolver
         public HashSet<string> VisitedRecipes { get; } = new();
         public string RootKind { get; set; } = KeyHints.Recipe;
         public (string Name, string File, int Line)? EngineChoice { get; set; }
+        public SourcedValue? GameProgram { get; set; }
+        /// <summary>"feature:option" switched off for one run (gamey start --try -feature:option), and the ones that were found.</summary>
+        public HashSet<string> WithoutOptions { get; init; } = new();
+        public HashSet<string> WithoutOptionsSeen { get; } = new();
+        /// <summary>Set while a bottle's own feature (extra_features) is being visited.</summary>
+        public string? BottleFeature { get; set; }
         public List<(string Cap, string Feature, string File, int Line)> NeededCaps { get; } = new();
         public List<(string A, string B, string File, int Line)> Conflicts { get; } = new();
     }
@@ -61,22 +69,65 @@ public sealed class RecipeResolver
     /// As above, plus debug tags ("feature:tag" or a unique "tag"). They are applied last, so they win. A tag whose
     /// feature the recipe doesn't use brings that feature in (with its native libraries), so a tag works in any bottle.
     /// </summary>
-    public ResolveResult Resolve(string rootText, string rootPath, IReadOnlyList<FeatureUse> extraFeatures, IReadOnlyList<string> debugTags)
+    public ResolveResult Resolve(string rootText, string rootPath, IReadOnlyList<FeatureUse> extraFeatures, IReadOnlyList<string> debugTags) =>
+        Resolve(rootText, rootPath, extraFeatures, debugTags, []);
+
+    /// <summary>
+    /// As above, minus options ("feature:option") wherever the recipe or the bottle switches them on: for trying a run
+    /// without one (gamey start --try -feature:option). Naming an option that isn't on is an error.
+    /// </summary>
+    public ResolveResult Resolve(string rootText, string rootPath, IReadOnlyList<FeatureUse> extraFeatures, IReadOnlyList<string> debugTags,
+        IReadOnlyCollection<string> withoutOptions)
     {
-        var ctx = new Ctx { Res = new ResolveResult() };
+        var ctx = new Ctx { Res = new ResolveResult(), WithoutOptions = withoutOptions.ToHashSet() };
         ctx.Res.Tree = Visit(rootText, rootPath, new List<string>(), ctx, null, null);
         foreach (var extra in extraFeatures)
         {
             var item = new YamlMappingNode { { "feature", extra.Name } };
             if (extra.Options.Count > 0) item.Add("options", new YamlSequenceNode(extra.Options.Select(o => new YamlScalarNode(o))));
+            ctx.BottleFeature = extra.Name;
             var child = VisitUse(item, BottleFeaturesLabel, [Path.GetFullPath(rootPath)], ctx);
+            ctx.BottleFeature = null;
             child.Note = "this bottle only";
             ctx.Res.Tree.Children.Add(child);
         }
         if (debugTags.Count > 0) ApplyDebugTags(debugTags, rootPath, ctx);
+        foreach (var missing in ctx.WithoutOptions.Except(ctx.WithoutOptionsSeen).Order())
+            Report(ctx, ctx.Res.Tree, Severity.Error, $"The option '{missing}' isn't switched on in this bottle, so it can't be left out.", null, 1,
+                "See which features and options are on:  gamey bottle show <bottle>");
         Finish(ctx, ctx.Res.Tree);
+        ExpandGameProgram(ctx);
         foreach (var k in ctx.Order) ctx.Res.Effective.Add(ctx.Merged[k]);
         return ctx.Res;
+    }
+
+    public const string GameProgramWord = "{game_program}";
+
+    /// <summary>
+    /// `{game_program}`: the recipe's `game_program` (e.g. Overwatch.exe), so generic features (Game Mode, mouselook…)
+    /// name the game without knowing it. Filled in here, so the bottle's settings and the engine stay plain values.
+    /// </summary>
+    private static void ExpandGameProgram(Ctx ctx)
+    {
+        if (ctx.GameProgram is { } game)
+        {
+            ctx.Res.GameProgram = game.Text;
+            Set(ctx, new EffectiveEntry("game_program", [game], false));
+        }
+        foreach (var key in ctx.Order.ToList())
+        {
+            var e = ctx.Merged[key];
+            if (!e.Values.Any(v => v.Text.Contains(GameProgramWord))) continue;
+            if (ctx.GameProgram is null)
+            {
+                if (ctx.RootKind != KeyHints.Recipe) continue;   // a feature on its own: the recipe that uses it fills it in
+                var v = e.Values.First(v => v.Text.Contains(GameProgramWord));
+                Report(ctx, ctx.Res.Tree, Severity.Error, $"'{key}' uses {GameProgramWord}, but the recipe doesn't say which program is the game.", v.File, v.Line,
+                    "Add a line to the game's recipe like:  game_program: Overwatch.exe");
+                continue;
+            }
+            ctx.Merged[key] = e with { Values = e.Values.Select(v => v with { Text = v.Text.Replace(GameProgramWord, ctx.GameProgram.Text) }).ToList() };
+        }
     }
 
     // ---------------------------------------------------------------- files
@@ -132,6 +183,12 @@ public sealed class RecipeResolver
             {
                 case KeyHints.Recipe:
                     if (Scalar(root, "engine") is { } engine) ctx.EngineChoice = (engine, path, LineOf(root, "engine"));
+                    if (Scalar(root, "game_program") is { } game)
+                    {
+                        if (game.Contains('/') || game.Contains('\\') || !game.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+                            Report(ctx, node, Severity.Error, $"'game_program' is the file name of the game's program, like Overwatch.exe, not '{game}'.", path, LineOf(root, "game_program"));
+                        else ctx.GameProgram = new SourcedValue(game, path, LineOf(root, "game_program"));
+                    }
                     break;
                 case KeyHints.Feature:
                     CollectFeatureRequests(root, featureName, path, node, ctx);
@@ -239,6 +296,11 @@ public sealed class RecipeResolver
     {
         var node = new IncludeNode { Label = name };
         var options = ParseOptions(m, name, node, fromPath, ctx);
+        foreach (var o in options.Where(o => ctx.WithoutOptions.Contains($"{name}:{o}")).ToList())
+        {
+            ctx.WithoutOptionsSeen.Add($"{name}:{o}");
+            options.Remove(o);
+        }
         var target = Path.GetFullPath(Path.Combine(FeaturesDir, name + ".yml"));
         if (chain.Contains(target))
         {
@@ -583,7 +645,7 @@ public sealed class RecipeResolver
                     CheckKeys(pm, "patch-ref", path, node, ctx);
                     var child = new IncludeNode { Label = "patch: " + name, File = Path.Combine(PatchesDir, name + ".yml") };
                     node.Children.Add(child);
-                    ctx.PatchRequests.Add(new PatchReq { Name = name, RequestedBy = $"feature '{feature}'", File = path, Line = Line(item), Node = child });
+                    ctx.PatchRequests.Add(new PatchReq { Name = name, RequestedBy = $"feature '{feature}'", File = path, Line = Line(item), Node = child, BottleFeature = ctx.BottleFeature });
                 }
         }
         foreach (var (key, list) in new[] { ("needs_engine", true), ("conflicts", false) })
@@ -610,7 +672,11 @@ public sealed class RecipeResolver
 
         if (ctx.PatchRequests.Count > 0)
         {
-            var (ordered, problems) = PatchSeries.Order(ctx.PatchRequests.Select(r => new PatchRequest(r.Name, r.RequestedBy)), PatchesDir);
+            // The recipe's patches keep its order; a bottle's own features are taken by name, so the order in which
+            // they were switched on doesn't change the engine (same patches ⇒ same build).
+            var requests = ctx.PatchRequests.Where(r => r.BottleFeature is null)
+                .Concat(ctx.PatchRequests.Where(r => r.BottleFeature is not null).OrderBy(r => r.BottleFeature, StringComparer.Ordinal));
+            var (ordered, problems) = PatchSeries.Order(requests.Select(r => new PatchRequest(r.Name, r.RequestedBy)), PatchesDir);
             foreach (var pr in problems)
             {
                 var req = ctx.PatchRequests.FirstOrDefault(r => r.Name == pr.PatchName) ?? ctx.PatchRequests[0];
@@ -734,6 +800,10 @@ public sealed class RecipeResolver
             {
                 if (s is not YamlMappingNode sm) { Report(ctx, node, Severity.Error, "Each setup step needs a name, like 'install: steam'.", path, Line(s)); continue; }
                 CheckKeys(sm, "step", path, node, ctx);
+                foreach (var unsupported in new[] { "install", "run" })
+                    if (Child(sm, unsupported) is { } u)
+                        Report(ctx, node, Severity.Error, $"'{unsupported}:' setup steps aren't supported yet: Gamey doesn't run them.", path, Line(u),
+                            "Use a download step (url, sha256, as) and then  - install_from_file: <as>  with its arguments.");
                 if (Scalar(sm, "install_from_file") is { } instFile)
                 {
                     var argNode = Child(sm, "arguments");
@@ -767,21 +837,11 @@ public sealed class RecipeResolver
                         "Write it as:\n    - download:\n        url: https://…\n        sha256: …\n        as: Setup.exe");
             }
 
-        if (Child(root, "scripts") is YamlMappingNode scripts)
-            foreach (var (_, list) in scripts.Children)
-                if (list is YamlSequenceNode ls)
-                    foreach (var item in ls.Children)
-                    {
-                        if (item is not YamlMappingNode im) { Report(ctx, node, Severity.Error, "Write scripts as a block of commands:  - run: |", path, Line(item), ScriptFix); continue; }
-                        CheckKeys(im, "script", path, node, ctx);
-                        var run = Scalar(im, "run");
-                        if (string.IsNullOrWhiteSpace(run)) Report(ctx, node, Severity.Error, "A script needs 'run:' with the commands to run.", path, Line(item), ScriptFix);
-                        else if (LooksLikeFilePath(run))
-                            Report(ctx, node, Severity.Error, $"'{run.Trim()}' points at a loose file. Recipes are self-contained: put the commands in the recipe.", path, Line(item), ScriptFix);
-                    }
+        if (Child(root, "scripts") is { } scriptsNode)
+            Report(ctx, node, Severity.Error, "'scripts' isn't supported yet: Gamey doesn't run them.", path, Line(scriptsNode),
+                "Remove it. Registry values go under 'registry:', files to fetch under 'setup: - download:'.");
     }
 
-    private const string ScriptFix = "Write the commands right here:\n    run: |\n      wine reg add \"HKCU\\Software\\Wine\\Mac Driver\" /v RetinaMode /d Y /f\nTo use something from the internet, add a download step (url + sha256) instead.";
 
     /// <summary>One word with a slash or a file extension and no spaces/newlines: a path, not commands.</summary>
     public static bool LooksLikeFilePath(string text)
