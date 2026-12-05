@@ -51,7 +51,10 @@ A small Mac library in front of D3DMetal (`recipes/features/d3dmetal-pso-fix.yml
 (D3DMetal gets a repaired copy of pipelines whose blend reads a second shader output the shader doesn't write; the
 missing output is treated as 1). Switch it on for one bottle:
 `gamey bottle feature add <bottle> d3dmetal-pso-fix --option fix`. By itself it only writes `shim active` and a
-`summary` to `<bottle>/logs/d3dm-pso-<pid>.log`. Everything else is a **debug tag** (`gamey debug list <bottle>`):
+`summary` to `<bottle>/logs/d3dm-pso-<pid>.log`. Its other options: `no-aliasing` (every placed resource gets its own
+memory; fixed the black scene with FSR 2.2, costs ~3 GB) and `timestamps` (a real GPU timer, e.g. for Dynamic Render
+Scale). Try one for a single run with `gamey start <bottle> --try d3dmetal-pso-fix:no-aliasing`. Background:
+[d3dmetal-pso-fix.md](d3dmetal-pso-fix.md). Everything else is a **debug tag** (`gamey debug list <bottle>`):
 
 | Tag | Kind | Does |
 |---|---|---|
@@ -60,7 +63,7 @@ missing output is treated as 1). Switch it on for one bottle:
 | `compute` | log | every compute shader: time, shader model, numthreads, wave size, feature flags, FSR names |
 | `dump-shaders` | log | compute shaders as files in `<bottle>/logs/d3dm-pso-shaders/` |
 | `fix-zero` | flag | repair with the missing output as 0 (only for comparing) |
-| `no-aliasing` | flag | every placed resource gets its own memory (no aliasing in heaps) – tests whether overlapping resources break frames |
+| `timestamps-unsupported` | flag | the game is told there is no GPU timer, to compare with the `timestamps` option |
 | `gpu-capture` | log | record a `.gputrace` for Xcode on demand: `gamey gpu-capture <bottle> [--in 20] [--name black]` (uses the older Metal backend) |
 | `queries` / `viewports` | log | GPU timer (frequency, measured GPU times) / render sizes over time |
 | `caps-no-fp16` / `caps-wave32` / `caps-sm65` | flag | report less to the game (no 16-bit / 32 lanes / SM 6.5) |

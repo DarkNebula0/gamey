@@ -1,0 +1,102 @@
+# Recipe style
+
+Every file under `recipes/` looks the same, so any of them can be copied as the start of a new one. The rules are
+checked by `tests/Gamey.Core.Tests/RecipeStyleTests.cs` (`dotnet test`); the Diagnostics in Recipe Studio and
+`gamey recipe inspect` check that the content is right.
+
+## 1. Header: a short banner
+
+```yaml
+# ─────────────────────────────────────────────────────────────
+#  Raw mouse input
+#  Reads the mouse directly for aiming, at the mouse's full report rate.
+#  Needs the mouselook patch, so Gamey builds a special engine.
+#  Use:  - feature: raw-mouse
+# ─────────────────────────────────────────────────────────────
+```
+
+- First line is the rule, then the **title**, then **what it is for and why** (1–3 lines), then **how to use it**.
+- At most 12 lines including both rules. Background, measurements and history go into `docs/`
+  (example: `docs/d3dmetal-pso-fix.md`), not into the header.
+- Patches say what they change, which files they touch, and where they come from:
+
+```yaml
+# ─────────────────────────────────────────────────────────────
+#  Patch wine-service-security
+#  Services keep their security descriptor; forward-slash program paths are kept.
+#  Touches: dlls/sechost/service.c, programs/services/rpc.c
+#  From Recall (AsherJN), pinned by URL and sha256.
+# ─────────────────────────────────────────────────────────────
+```
+
+Comments further down (above a block) are welcome when they explain *why* something is set.
+
+## 2. Keys in a fixed order
+
+`name`, `description`, `author`, `kind` always come first, then by kind:
+
+| Kind | Order after the first four |
+|---|---|
+| recipe | `icon`, `engine`, `game_program`, `wine`, `uses`, `environment`, `registry`, `dll_overrides`, `setup`, `launch` |
+| feature | `icon`, `uses`, `needs_engine`, `conflicts`, `patches`, `native`, `wine_dlls`, `wine`, `environment`, `registry`, `dll_overrides`, `setup`, `launch`, `tests`, `options`, `debug` |
+| patch | `target`, `base`, `license`, `source`, `after`, `provides` |
+| game | `icon`, `installs` |
+
+Engines and tests follow the order of their build and their test (sources and programs come last).
+
+## 3. Words
+
+- `name`: what it is, in a few words. A patch's name describes the change ("Mac driver: raw mouse motion"), not the
+  feature that uses it.
+- `description`: **one sentence** about what it does for the player. Details belong in the header.
+- `author`: `Gamey` for our own files; the original author for taken-over work (`AsherJN (Recall project)`).
+- Option descriptions say what changes and name the variable in parentheses:
+  `Switches off AppKit's display-synced event loop (WINEMAC_APPKIT_UPDATE_CYCLE=0), so …`
+- Debug tag descriptions start with **"Logs …"** (or "Records …", "Saves …") for `kind: log`, and with
+  **"For one run, …"** for `kind: flag`.
+- Names of features, options, debug tags and patches are `kebab-case`.
+
+## 4. Values
+
+- Environment values are **always quoted strings**: `"1"`, `"precise"`, `"{bottle}/logs/input"`.
+  Double quotes, except Windows paths, which use single quotes so backslashes stay as they are:
+  `WINE_D3DKMT_DRIVERSTORE: 'C:\windows\system32'`.
+- A description that contains `: ` needs double quotes (YAML would read it as a key otherwise).
+- Lists are written as blocks, one item per line (`- hud`), not `[hud]`.
+- Game-specific values never go into generic features: the recipe says `game_program: Overwatch.exe` once and features
+  write `"{game_program}"`.
+
+## 5. Options, debug tags, `--try`
+
+- **Option**: a behaviour worth keeping. The only place a behaviour is defined.
+- **Debug tag**: logging, or a comparison that is *not* an option (a switch-off like `game-mode-off`, an old variant
+  like `variant-legacy`). A tag never repeats an option.
+- **`--try feature:option`** tries an option for one run; `--try -feature:option` leaves one out.
+
+## A complete feature
+
+```yaml
+# ─────────────────────────────────────────────────────────────
+#  macOS Game Mode
+#  Starts the recipe's game_program from an app bundle Gamey makes in the engine,
+#  so macOS turns Game Mode on. Needs  game_program:  in the recipe.
+#  Use:  - feature: game-mode
+# ─────────────────────────────────────────────────────────────
+name: macOS Game Mode
+description: Starts the game from an app bundle so macOS turns Game Mode on, and removes long freezes under Rosetta.
+author: Gamey
+kind: feature
+
+patches:
+  - patch: wine-ntdll-syscall-log
+
+environment:
+  WINE_GAME_MODE: "{game_program}"
+
+debug:
+  game-mode-off:
+    description: For one run, starts the game without macOS Game Mode (WINE_GAME_MODE empty), to compare input.
+    kind: flag
+    environment:
+      WINE_GAME_MODE: ""
+```
