@@ -1,0 +1,19 @@
+# ─────────────────────────────────────────────────────────────
+#  Patch wine-ntoskrnl-reference-primary-token
+#  Implements PsReferencePrimaryToken.
+#  Touches: dlls/ntoskrnl.exe
+#  From Endfield_FineWine (stoicswe), pinned by URL and sha256.
+# ─────────────────────────────────────────────────────────────
+name: "Kernel: PsReferencePrimaryToken"
+description: Drivers can look at a process's security token.
+author: dw-proton (Etaash Mathamsetty), via Endfield_FineWine
+kind: patch
+target: wine
+base: crossover-26.3
+license: LGPL-2.1-or-later
+source:
+  url: https://raw.githubusercontent.com/stoicswe/Endfield_FineWine/8861a1850875a983ff77e9b64d0a90bfbcc66f22/patches/x64/stage2-dwproton/em-backports/0012-ntoskrnl-Implement-PsReferencePrimaryToken.patch
+  sha256: 4597f0c779aff35aaeb1e546f646aa9549df52faac6c1d75c0143ec12b66c8f0
+  strip: 1
+after:
+  - wine-ntoskrnl-locate-process-image-name

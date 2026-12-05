@@ -1,0 +1,19 @@
+# ─────────────────────────────────────────────────────────────
+#  Patch wine-ntoskrnl-upstream-align
+#  Aligns the ACE-relevant implementations with current upstream.
+#  Touches: dlls/ntoskrnl.exe
+#  From Endfield_FineWine (stoicswe), pinned by URL and sha256.
+# ─────────────────────────────────────────────────────────────
+name: "Kernel: implementations aligned with upstream Wine"
+description: The kernel functions above behave like current upstream Wine.
+author: Endfield_FineWine (stoicswe)
+kind: patch
+target: wine
+base: crossover-26.3
+license: LGPL-2.1-or-later
+source:
+  url: https://raw.githubusercontent.com/stoicswe/Endfield_FineWine/8861a1850875a983ff77e9b64d0a90bfbcc66f22/patches/x64/stage2-dwproton/ace-core/0013-ntoskrnl-Align-implementations-with-current-upstream.patch
+  sha256: 95aa8204267cc60f078c555cff457f0501c7842178078145731b14bd122c4453
+  strip: 1
+after:
+  - wine-ntoskrnl-inbv-stubs

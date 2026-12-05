@@ -1,0 +1,19 @@
+# ─────────────────────────────────────────────────────────────
+#  Patch wine-lsass-stub
+#  Adds programs/lsass and starts it from wineboot.
+#  Touches: , programs/lsass, programs/wineboot
+#  From Endfield_FineWine (stoicswe), pinned by URL and sha256.
+# ─────────────────────────────────────────────────────────────
+name: lsass.exe stub started by wineboot
+description: An lsass.exe process exists, as on Windows, which ACE-CORE looks for before it starts.
+author: Mary (crossover-wine-endfield), via Endfield_FineWine
+kind: patch
+target: wine
+base: crossover-26.3
+license: LGPL-2.1-or-later
+source:
+  url: https://raw.githubusercontent.com/stoicswe/Endfield_FineWine/8861a1850875a983ff77e9b64d0a90bfbcc66f22/patches/x64/stage2-dwproton/ace-core/0007-lsass-add-a-stub-started-by-wineboot.patch
+  sha256: 4aa3862e9c5ef441ce2ddbf69d991668e69f7301ac700b9d39ece133a3c009f2
+  strip: 1
+after:
+  - wine-ntoskrnl-process-exit-status

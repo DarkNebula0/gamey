@@ -40,6 +40,7 @@ dotnet test                       # includes checks that every recipe resolves a
 
 ```sh
 gamey install overwatch --via Battle.net               # make a bottle for a game
+gamey install endfield --via GRYPHLINK                # Arknights: Endfield through Gryphline's launcher
 gamey engine build --bottle <bottle>                   # build the Wine the bottle needs
 gamey start <bottle> [--debug tag,…] [--try feature:option,…]
 gamey bottle feature add <bottle> <feature> [--option x]   # this bottle only

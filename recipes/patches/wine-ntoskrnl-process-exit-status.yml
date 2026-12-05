@@ -1,0 +1,19 @@
+# ─────────────────────────────────────────────────────────────
+#  Patch wine-ntoskrnl-process-exit-status
+#  Implements PsGetProcessExitStatus.
+#  Touches: dlls/ntoskrnl.exe/ntoskrnl.c, dlls/ntoskrnl.exe/ntoskrnl.exe.spec
+#  From Endfield_FineWine (stoicswe), pinned by URL and sha256.
+# ─────────────────────────────────────────────────────────────
+name: "Kernel: PsGetProcessExitStatus"
+description: Drivers can ask whether a process is still running, which a background ACE thread does.
+author: Mary (crossover-wine-endfield), via Endfield_FineWine
+kind: patch
+target: wine
+base: crossover-26.3
+license: LGPL-2.1-or-later
+source:
+  url: https://raw.githubusercontent.com/stoicswe/Endfield_FineWine/8861a1850875a983ff77e9b64d0a90bfbcc66f22/patches/x64/stage2-dwproton/ace-core/0006-ntoskrnl-implement-PsGetProcessExitStatus.patch
+  sha256: cc34220b753164f04358dabf35b585520f9be0c6be2b085b01dcbb63260449ab
+  strip: 1
+after:
+  - wine-ntoskrnl-service-key-name

@@ -1,0 +1,19 @@
+# ─────────────────────────────────────────────────────────────
+#  Patch wine-ntoskrnl-io-thread-to-process
+#  Implements IoThreadToProcess.
+#  Touches: dlls/ntoskrnl.exe/ntoskrnl.c, dlls/ntoskrnl.exe/ntoskrnl.exe.spec
+#  From Endfield_FineWine (stoicswe), pinned by URL and sha256.
+# ─────────────────────────────────────────────────────────────
+name: "Kernel: IoThreadToProcess"
+description: Drivers can map a thread to its process, which ACE-CORE's handle callback does.
+author: Endfield_FineWine (stoicswe)
+kind: patch
+target: wine
+base: crossover-26.3
+license: LGPL-2.1-or-later
+source:
+  url: https://raw.githubusercontent.com/stoicswe/Endfield_FineWine/8861a1850875a983ff77e9b64d0a90bfbcc66f22/patches/x64/stage2-dwproton/ace-core/0016-ntoskrnl-Implement-IoThreadToProcess.patch
+  sha256: e127f55d0faff46ae2153a9601e060013d8d1b1c6756c647b8f8304f32446c1d
+  strip: 1
+after:
+  - wine-ntoskrnl-ob-register-callbacks

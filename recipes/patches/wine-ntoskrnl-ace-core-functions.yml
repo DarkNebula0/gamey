@@ -1,0 +1,19 @@
+# ─────────────────────────────────────────────────────────────
+#  Patch wine-ntoskrnl-ace-core-functions
+#  Remaining kobject/process functions (ntddk.h, ntifs.h).
+#  Touches: dlls/ntoskrnl.exe, include/ddk
+#  From Endfield_FineWine (stoicswe), pinned by URL and sha256.
+# ─────────────────────────────────────────────────────────────
+name: "Kernel: remaining object and process functions"
+description: Drivers find the remaining object and process functions ACE-CORE calls.
+author: Endfield_FineWine (stoicswe)
+kind: patch
+target: wine
+base: crossover-26.3
+license: LGPL-2.1-or-later
+source:
+  url: https://raw.githubusercontent.com/stoicswe/Endfield_FineWine/8861a1850875a983ff77e9b64d0a90bfbcc66f22/patches/x64/stage2-dwproton/ace-core/0011-ntoskrnl-Add-missing-ACE-CORE-functions.patch
+  sha256: da39061404df1d1c529fb208455bc53361186e50e5cf59baf4811a291bde30fb
+  strip: 1
+after:
+  - wine-ntoskrnl-mdl-section-views

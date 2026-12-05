@@ -1,0 +1,19 @@
+# ─────────────────────────────────────────────────────────────
+#  Patch wine-ntoskrnl-ace-core-imports
+#  PsGetCurrentThreadTeb, KeIpiGenericCall, KeTryToAcquireGuardedMutex, group affinity and processor-index calls, ObDereferenceObjectDeferDelete.
+#  Touches: dlls/ntoskrnl.exe
+#  From Endfield_FineWine (stoicswe), pinned by URL and sha256.
+# ─────────────────────────────────────────────────────────────
+name: "Kernel: imports of the ACE-CORE driver"
+description: The newer ACE-CORE anti-cheat driver finds every kernel function it imports.
+author: Endfield_FineWine (stoicswe)
+kind: patch
+target: wine
+base: crossover-26.3
+license: LGPL-2.1-or-later
+source:
+  url: https://raw.githubusercontent.com/stoicswe/Endfield_FineWine/8861a1850875a983ff77e9b64d0a90bfbcc66f22/patches/x64/stage2-dwproton/ace-core/0001-ntoskrnl-Implement-ACE-CORE-new-imports.patch
+  sha256: d127e3ec5078c6bb9921bdff1c36ea149de30e313195ec0599fa9b9ca72501d9
+  strip: 1
+after:
+  - wine-ntoskrnl-physical-memory-ranges

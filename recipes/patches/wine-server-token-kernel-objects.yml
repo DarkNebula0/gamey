@@ -1,0 +1,19 @@
+# ─────────────────────────────────────────────────────────────
+#  Patch wine-server-token-kernel-objects
+#  Allows token kernel objects.
+#  Touches: server/token.c
+#  From Endfield_FineWine (stoicswe), pinned by URL and sha256.
+# ─────────────────────────────────────────────────────────────
+name: "wineserver: kernel objects for tokens"
+description: Drivers can hold a security token as a kernel object.
+author: dw-proton (Nello De Gregoris), via Endfield_FineWine
+kind: patch
+target: wine
+base: crossover-26.3
+license: LGPL-2.1-or-later
+source:
+  url: https://raw.githubusercontent.com/stoicswe/Endfield_FineWine/8861a1850875a983ff77e9b64d0a90bfbcc66f22/patches/x64/stage2-dwproton/ace-core/0008-server-Allow-creating-token-kernel-objects.patch
+  sha256: 467f7433fd2ea2b84129e0b89413108e36b6f1d742fcf350034eebbb39a261a8
+  strip: 1
+after:
+  - wine-lsass-stub

@@ -1,0 +1,19 @@
+# ─────────────────────────────────────────────────────────────
+#  Patch wine-ntoskrnl-driverinit-kernel-address
+#  Calls DriverInit with bits 48-63 of the return address set (fixes KeBugCheckEx 0x65636157).
+#  Touches: dlls/ntoskrnl.exe/instr.c, dlls/ntoskrnl.exe/ntoskrnl.c
+#  From Endfield_FineWine (stoicswe), pinned by URL and sha256.
+# ─────────────────────────────────────────────────────────────
+name: "Kernel: DriverInit called from a kernel address"
+description: ACE-CORE sees itself started by the kernel and does not stop the game with a bug check at start.
+author: dw-proton (mkrsym1), via Endfield_FineWine
+kind: patch
+target: wine
+base: crossover-26.3
+license: LGPL-2.1-or-later
+source:
+  url: https://raw.githubusercontent.com/stoicswe/Endfield_FineWine/8861a1850875a983ff77e9b64d0a90bfbcc66f22/patches/x64/stage2-dwproton/ace-core/0003-ntoskrnl.exe-Call-DriverInit-with-bits-48-64-of-return-address-set.patch
+  sha256: 06824c93641757cc05322f9c845cdccf8de8fefd8de90eb31e4b3890e936e3eb
+  strip: 1
+after:
+  - wine-ntoskrnl-security-cookie

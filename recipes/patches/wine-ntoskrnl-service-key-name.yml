@@ -1,0 +1,19 @@
+# ─────────────────────────────────────────────────────────────
+#  Patch wine-ntoskrnl-service-key-name
+#  DriverExtension->ServiceKeyName holds only the service name.
+#  Touches: dlls/ntoskrnl.exe/ntoskrnl.c, dlls/ntoskrnl.exe/ntoskrnl_private.h
+#  From Endfield_FineWine (stoicswe), pinned by URL and sha256.
+# ─────────────────────────────────────────────────────────────
+name: "Kernel: bare service name for drivers"
+description: Drivers get only their service name, as on Windows, and find their own settings.
+author: dw-proton (shxrrydw), via Endfield_FineWine
+kind: patch
+target: wine
+base: crossover-26.3
+license: LGPL-2.1-or-later
+source:
+  url: https://raw.githubusercontent.com/stoicswe/Endfield_FineWine/8861a1850875a983ff77e9b64d0a90bfbcc66f22/patches/x64/stage2-dwproton/ace-core/0005-ntoskrnl.exe-Pass-only-the-service-name-in-DriverExtension-ServiceKeyName.patch
+  sha256: 353f2f1482606b4ad4216c8a65240dbbfb41ac56658d1104ae95c9aad89bc56f
+  strip: 1
+after:
+  - wine-ntoskrnl-mm-copy-memory

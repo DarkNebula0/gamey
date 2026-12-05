@@ -1,0 +1,19 @@
+# ─────────────────────────────────────────────────────────────
+#  Patch wine-server-directory-kernel-objects
+#  Allows directory kernel objects.
+#  Touches: server/change.c
+#  From Endfield_FineWine (stoicswe), pinned by URL and sha256.
+# ─────────────────────────────────────────────────────────────
+name: "wineserver: kernel objects for directories"
+description: Drivers can hold a directory as a kernel object.
+author: dw-proton (Nello De Gregoris), via Endfield_FineWine
+kind: patch
+target: wine
+base: crossover-26.3
+license: LGPL-2.1-or-later
+source:
+  url: https://raw.githubusercontent.com/stoicswe/Endfield_FineWine/8861a1850875a983ff77e9b64d0a90bfbcc66f22/patches/x64/stage2-dwproton/ace-core/0009-server-Allow-creating-directory-kernel-objects.patch
+  sha256: 6978ff036fa6fba04bb6774b9f2ab2683e37b764e4a19515d709a5d9913773a4
+  strip: 1
+after:
+  - wine-server-token-kernel-objects

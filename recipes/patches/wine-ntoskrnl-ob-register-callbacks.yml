@@ -1,0 +1,19 @@
+# ─────────────────────────────────────────────────────────────
+#  Patch wine-ntoskrnl-ob-register-callbacks
+#  ObRegisterCallbacks/ObUnRegisterCallbacks, called from ObReferenceObjectByHandle.
+#  Touches: dlls/ntoskrnl.exe/ntoskrnl.c, include/ddk/wdm.h
+#  From Endfield_FineWine (stoicswe), pinned by URL and sha256.
+# ─────────────────────────────────────────────────────────────
+name: "Kernel: ObRegisterCallbacks"
+description: Drivers' handle callbacks really run instead of being accepted and ignored.
+author: Endfield_FineWine (stoicswe)
+kind: patch
+target: wine
+base: crossover-26.3
+license: LGPL-2.1-or-later
+source:
+  url: https://raw.githubusercontent.com/stoicswe/Endfield_FineWine/8861a1850875a983ff77e9b64d0a90bfbcc66f22/patches/x64/stage2-dwproton/ace-core/0015-ntoskrnl-Implement-ObRegisterCallbacks.patch
+  sha256: 55618e397c573d20126e76361e159385db31ef7eb7f0d04b63cbaee2afb48d7b
+  strip: 1
+after:
+  - wine-ntoskrnl-get-context-thread-thunk

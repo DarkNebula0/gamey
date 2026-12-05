@@ -1,0 +1,19 @@
+# ─────────────────────────────────────────────────────────────
+#  Patch wine-ntoskrnl-locate-process-image-name
+#  Implements SeLocateProcessImageName from the process object.
+#  Touches: dlls/ntoskrnl.exe/ntoskrnl.c, dlls/ntoskrnl.exe/ntoskrnl_private.h
+#  From Endfield_FineWine (stoicswe), pinned by URL and sha256.
+# ─────────────────────────────────────────────────────────────
+name: "Kernel: SeLocateProcessImageName"
+description: Drivers can read a process's full program path.
+author: dw-proton (Etaash Mathamsetty), via Endfield_FineWine
+kind: patch
+target: wine
+base: crossover-26.3
+license: LGPL-2.1-or-later
+source:
+  url: https://raw.githubusercontent.com/stoicswe/Endfield_FineWine/8861a1850875a983ff77e9b64d0a90bfbcc66f22/patches/x64/stage2-dwproton/em-backports/0011-ntoskrnl-Implement-SeLocateProcessImageName.patch
+  sha256: 6e89d125437a93b0438dda98f6ded77dc2c26e7c26288302da97b03066310753
+  strip: 1
+after:
+  - wine-ntoskrnl-process-image-file-name

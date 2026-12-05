@@ -1,0 +1,17 @@
+# ─────────────────────────────────────────────────────────────
+#  Patch wine-winemac-blur-behind-alpha
+#  Keeps per-pixel alpha for windows that asked for blur-behind; Metal view non-opaque.
+#  Touches: dlls/winemac.drv
+#  From Endfield_FineWine (stoicswe), pinned by URL and sha256.
+# ─────────────────────────────────────────────────────────────
+name: "Mac driver: see-through blur-behind windows"
+description: Launchers with rounded, see-through windows (GRYPHLINK) show no black margin.
+author: Endfield_FineWine (stoicswe)
+kind: patch
+target: wine
+base: crossover-26.3
+license: LGPL-2.1-or-later
+source:
+  url: https://raw.githubusercontent.com/stoicswe/Endfield_FineWine/8861a1850875a983ff77e9b64d0a90bfbcc66f22/patches/x64/stage1-macos/0009-winemac-composite-the-alpha-of-blur-behind-windows.patch
+  sha256: 58349cb0ad006bffd5e816c8f3db944d1dc09dccd9c238e0136d027a34018fa5
+  strip: 1

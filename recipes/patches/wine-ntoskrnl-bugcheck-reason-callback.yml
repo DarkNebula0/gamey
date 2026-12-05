@@ -1,0 +1,19 @@
+# ─────────────────────────────────────────────────────────────
+#  Patch wine-ntoskrnl-bugcheck-reason-callback
+#  Stub for KeRegisterBugCheckReasonCallback that reports success.
+#  Touches: dlls/ntoskrnl.exe/ntoskrnl.c, dlls/ntoskrnl.exe/ntoskrnl.exe.spec
+#  From Endfield_FineWine (stoicswe), pinned by URL and sha256.
+# ─────────────────────────────────────────────────────────────
+name: "Kernel: KeRegisterBugCheckReasonCallback stub"
+description: Drivers that register a crash-reason callback carry on instead of aborting.
+author: dw-proton (Etaash Mathamsetty), via Endfield_FineWine
+kind: patch
+target: wine
+base: crossover-26.3
+license: LGPL-2.1-or-later
+source:
+  url: https://raw.githubusercontent.com/stoicswe/Endfield_FineWine/8861a1850875a983ff77e9b64d0a90bfbcc66f22/patches/x64/stage2-dwproton/em-backports/0007-ntoskrnl-Add-stub-for-KeRegisterBugCheckReasonCallba.patch
+  sha256: ea7915a00d196f739733ce2a2c7c9b3dfed4ad41b825c501a8a08a6df631ea54
+  strip: 1
+after:
+  - wine-ntoskrnl-bugcheck-callback

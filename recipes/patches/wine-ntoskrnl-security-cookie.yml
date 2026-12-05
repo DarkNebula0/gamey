@@ -1,0 +1,19 @@
+# ─────────────────────────────────────────────────────────────
+#  Patch wine-ntoskrnl-security-cookie
+#  Updates the security cookie once relocations are applied (upstream Wine).
+#  Touches: dlls/ntoskrnl.exe/ntoskrnl.c
+#  From Endfield_FineWine (stoicswe), pinned by URL and sha256.
+# ─────────────────────────────────────────────────────────────
+name: "Kernel: driver security cookie after relocation"
+description: Drivers get their stack-protection cookie set after they are relocated, as on Windows.
+author: Alexandre Julliard (WineHQ), via Endfield_FineWine
+kind: patch
+target: wine
+base: crossover-26.3
+license: LGPL-2.1-or-later
+source:
+  url: https://raw.githubusercontent.com/stoicswe/Endfield_FineWine/8861a1850875a983ff77e9b64d0a90bfbcc66f22/patches/x64/stage2-dwproton/ace-core/0002-ntoskrnl-Update-the-security-cookie-once-relocation.patch
+  sha256: 51b05b74b2b552985f8b083f8bffe6407909cca78e642c966a0f620d3d967492
+  strip: 1
+after:
+  - wine-ntoskrnl-ace-core-imports

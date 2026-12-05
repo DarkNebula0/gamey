@@ -1,0 +1,17 @@
+# ─────────────────────────────────────────────────────────────
+#  Patch wine-msync-waitall-rollback
+#  WaitAll rollback leaves recursive mutexes alone, restores abandoned ones, wakes waiters.
+#  Touches: dlls/ntdll/unix/msync.c
+#  From Endfield_FineWine (stoicswe), pinned by URL and sha256.
+# ─────────────────────────────────────────────────────────────
+name: "msync: correct rollback of a lost wait-for-all"
+description: Games that wait for several objects at once (Unity's job threads) don't lose or wrongly own a mutex.
+author: Endfield_FineWine (stoicswe)
+kind: patch
+target: wine
+base: crossover-26.3
+license: LGPL-2.1-or-later
+source:
+  url: https://raw.githubusercontent.com/stoicswe/Endfield_FineWine/8861a1850875a983ff77e9b64d0a90bfbcc66f22/patches/x64/stage1-macos/0005-msync-fix-waitall-rollback.patch
+  sha256: 954453a491a6778d637e235b2697219fe98e86330b69351dea15254965dd1d34
+  strip: 1

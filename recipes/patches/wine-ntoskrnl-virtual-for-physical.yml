@@ -1,0 +1,19 @@
+# ─────────────────────────────────────────────────────────────
+#  Patch wine-ntoskrnl-virtual-for-physical
+#  Semi-stub for MmGetVirtualForPhysical (identity mapping).
+#  Touches: dlls/ntoskrnl.exe/ntoskrnl.c, dlls/ntoskrnl.exe/ntoskrnl.exe.spec
+#  From Endfield_FineWine (stoicswe), pinned by URL and sha256.
+# ─────────────────────────────────────────────────────────────
+name: "Kernel: MmGetVirtualForPhysical semi-stub"
+description: Drivers that translate physical to virtual addresses get an answer instead of an abort.
+author: dw-proton (Etaash Mathamsetty), via Endfield_FineWine
+kind: patch
+target: wine
+base: crossover-26.3
+license: LGPL-2.1-or-later
+source:
+  url: https://raw.githubusercontent.com/stoicswe/Endfield_FineWine/8861a1850875a983ff77e9b64d0a90bfbcc66f22/patches/x64/stage2-dwproton/em-backports/0009-ntoskrnl-Add-semi-stub-for-MmGetVirtualForPhysical.patch
+  sha256: 18b2952b4e2faa116476c526ab1a895ce94e68fef91662e4a514f28749e80731
+  strip: 1
+after:
+  - wine-ntoskrnl-bugcheck-reason-deregister

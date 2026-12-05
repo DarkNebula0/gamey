@@ -1,0 +1,19 @@
+# ─────────────────────────────────────────────────────────────
+#  Patch wine-ntoskrnl-process-create-time
+#  Implements PsGetProcessCreateTimeQuadPart.
+#  Touches: dlls/ntoskrnl.exe
+#  From Endfield_FineWine (stoicswe), pinned by URL and sha256.
+# ─────────────────────────────────────────────────────────────
+name: "Kernel: PsGetProcessCreateTimeQuadPart"
+description: Drivers can ask when a process was started.
+author: dw-proton (Etaash Mathamsetty), via Endfield_FineWine
+kind: patch
+target: wine
+base: crossover-26.3
+license: LGPL-2.1-or-later
+source:
+  url: https://raw.githubusercontent.com/stoicswe/Endfield_FineWine/8861a1850875a983ff77e9b64d0a90bfbcc66f22/patches/x64/stage2-dwproton/em-backports/0004-ntoskrnl-Implement-PsGetProcessCreateTimeQuadPart.patch
+  sha256: 0e9a3c2b215fffd8bd353b1989693cb9da61cd6939f3b93ffcd110070f09a55a
+  strip: 1
+after:
+  - wine-ntoskrnl-process-session-id
