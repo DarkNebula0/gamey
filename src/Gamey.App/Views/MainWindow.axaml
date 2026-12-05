@@ -111,7 +111,7 @@
           <StackPanel Orientation="Horizontal" Spacing="8">
             <Button Content="Save" Command="{Binding SaveCommand}" IsEnabled="{Binding Dirty}" />
             <Button Content="Reload" Command="{Binding ReloadCommand}" />
-            <TextBox Text="{Binding NewName}" Watermark="Name of a new recipe…" Width="220" />
+            <TextBox Text="{Binding NewName}" PlaceholderText="Name of a new recipe…" Width="220" />
             <Button Content="New recipe" Command="{Binding NewRecipeCommand}" />
             <TextBlock Text="{Binding RecipesRoot}" VerticalAlignment="Center" Opacity="0.6" />
           </StackPanel>
@@ -204,7 +204,7 @@
           <DockPanel DataContext="{Binding Bottles}" x:DataType="vm:BottlesViewModel">
             <Border DockPanel.Dock="Top" Padding="8" BorderBrush="Gray" BorderThickness="0,0,0,1">
               <StackPanel Orientation="Horizontal" Spacing="8">
-                <TextBox Text="{Binding NewName}" Watermark="Bottle name (optional)" Width="220" />
+                <TextBox Text="{Binding NewName}" PlaceholderText="Bottle name (optional)" Width="220" />
                 <ComboBox ItemsSource="{Binding Recipes}" SelectedItem="{Binding SelectedRecipe}" Width="280">
                   <ComboBox.ItemTemplate>
                     <DataTemplate x:DataType="vm:RecipeFile"><TextBlock Text="{Binding Title}" /></DataTemplate>

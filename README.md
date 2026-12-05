@@ -8,6 +8,27 @@ features on for itself, and logging or comparison switches can be used for a sin
 - `recipes/`: setups, features, patches, engines, runtimes, tests and games. They never contain other people's files,
   only links and checksums.
 
+## For players
+
+1. Download `Gamey-<version>.zip`, unzip it and move **Gamey.app** to Applications. The first time, open it with
+   right-click › Open (the app isn't notarized yet).
+2. **Update recipes** (Library, top left) gets the latest game setups. Search for your game.
+3. **Install**, then **Build engine**: Gamey checks what your Mac needs. For Apple's Command Line Tools and Rosetta it
+   shows a button that opens macOS's own installer; everything else it installs itself. The first build takes 20 to
+   40 minutes and can be stopped and continued.
+4. **Play**.
+
+## Make the app
+
+```sh
+scripts/package-mac.sh [version]   # → dist/Gamey.app (app + `gamey` command line + recipe snapshot), dist/Gamey-<version>.zip
+```
+
+Recipes come from, in this order: `GAMEY_RECIPES`; a checkout next to the program (this repository); Gamey's own
+git copy in `~/Library/Application Support/Gamey/recipes-repo` (made by "Update recipes", source set with
+`gamey recipe source <git url>` or in the Bottles tab); the snapshot inside Gamey.app. Your own folders are never
+changed; in Gamey's copy your edits survive updates, and you can turn them into a pull request from that folder.
+
 ## Build and test
 
 ```sh
