@@ -244,6 +244,11 @@ public sealed partial class BottleService
             || old.EngineFingerprint != settings.EngineFingerprint;
 
         bottle.Config.Settings = settings;
+        // A new engine that isn't built yet: the bottle can't start until it is, so say so (the app then offers "Build engine").
+        // Same lookup as a start: GAMEY_WINE or an explicit program still win over the built engine.
+        if (settings.Engine is not null && settings.EngineFingerprint is not null && bottle.Config.Status == BottleStatus.Ready
+            && _locator.Locate(settings.Wine.Program, settings.Wine.Version, new Engines.EngineStore(Home).WineFor(settings.Engine, settings.EngineFingerprint), requireEngine: true) is null)
+            bottle.Config.Status = BottleStatus.NeedsEngine;
         BottleYaml.Write(bottle.Layout.ConfigFile, bottle.Config, Header);
         var engineSame = old.EngineFingerprint == settings.EngineFingerprint && old.Wine.Version == settings.Wine.Version;
         var lockFile = BottleLock.Build(bottle.Config.Recipe, resolved, _recipesRoot, engineSame ? bottle.Lock?.WineProgram : null, bottle.Config.ExtraFeatures);

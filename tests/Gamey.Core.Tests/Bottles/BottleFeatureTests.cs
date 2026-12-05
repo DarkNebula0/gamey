@@ -212,6 +212,20 @@ public class BottleFeatureTests : BottleTestBase
     }
 
     [Fact]
+    public async Task Refresh_to_an_engine_that_isnt_built_waits_for_it_instead_of_staying_ready()
+    {
+        var svc = Service(wineAvailable: false);
+        var b = await svc.CreateAsync("mine", "overwatch-steam");
+        Assert.Equal(BottleStatus.NeedsEngine, b.Status);
+
+        b.Config.Status = BottleStatus.Ready;   // as if it was ready on an older engine
+        BottleYaml.Write(b.Layout.ConfigFile, b.Config, "");
+        var r = await svc.RefreshAsync("mine");
+
+        Assert.Equal(BottleStatus.NeedsEngine, r.Bottle.Status);
+    }
+
+    [Fact]
     public async Task Refresh_takes_recipe_changes_in_and_keeps_the_prefix()
     {
         var svc = Service();
