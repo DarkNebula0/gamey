@@ -29,6 +29,14 @@
     <TabItem Header="Library">
       <Grid DataContext="{Binding Library}" x:DataType="vm:LibraryViewModel" ColumnDefinitions="340,4,*">
         <DockPanel Grid.Column="0">
+          <StackPanel DockPanel.Dock="Top" Margin="8,8,8,4" Spacing="6">
+            <TextBox Text="{Binding Search}" PlaceholderText="Search games (name, Steam, Battle.net…)" />
+            <Grid ColumnDefinitions="Auto,*">
+              <Button Grid.Column="0" Content="Update recipes" Command="{Binding UpdateRecipesCommand}" IsEnabled="{Binding !IsUpdating}"
+                      ToolTip.Tip="Gets the latest game setups. Your own edits are kept." />
+              <TextBlock Grid.Column="1" Text="{Binding RecipeStatus}" FontSize="11" Opacity="0.6" TextWrapping="Wrap" Margin="8,0,0,0" VerticalAlignment="Center" />
+            </Grid>
+          </StackPanel>
           <TextBlock DockPanel.Dock="Top" Text="{Binding Empty}" TextWrapping="Wrap" Margin="12" Opacity="0.7" />
           <ListBox ItemsSource="{Binding Games}" SelectedItem="{Binding Selected}">
             <ListBox.ItemTemplate>
@@ -205,6 +213,9 @@
                 <Button Content="New bottle" Command="{Binding CreateCommand}" IsEnabled="{Binding !IsBusy}" ToolTip.Tip="Advanced: make a bottle straight from a setup recipe. Normal users: use the Library tab." />
                 <Button Content="Change storage…" Click="OnChangeStorage" />
                 <TextBlock Text="{Binding Home}" VerticalAlignment="Center" Opacity="0.6" />
+                <TextBox Text="{Binding RecipeSource}" PlaceholderText="Recipe source (git URL)" Width="260" ToolTip.Tip="Where “Update recipes” gets the recipes from: the Gamey repository or your own fork." />
+                <TextBox Text="{Binding RecipeBranch}" PlaceholderText="branch (main)" Width="110" />
+                <Button Content="Save source" Command="{Binding SaveRecipeSourceCommand}" />
               </StackPanel>
             </Border>
             <Grid ColumnDefinitions="300,4,*">

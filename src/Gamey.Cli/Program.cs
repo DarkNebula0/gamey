@@ -28,6 +28,8 @@ const string Usage = """
 
     Recipes
       gamey recipe inspect <recipe>                   the engine, features, patches and settings a recipe adds up to
+      gamey recipe update                             get the latest recipes into Gamey's own copy (your edits there are kept)
+      gamey recipe source [<git url>] [--branch b]    where updates come from, and which recipes are in use
       gamey recipe fetch <recipe>                     download the files its setup needs (e.g. the Battle.net installer), checked by sha256
 
     Engines (the Wine a recipe needs, built from source plus the patches of its features)
@@ -79,6 +81,8 @@ static async Task<int> Run(string[] args)
     {
         case "home": return Home_(args, store);
         case "recipe" when args.Length > 1 && args[1] == "inspect": return Inspect(Pos(2, "recipe name"), recipes, Home);
+        case "recipe" when args.Length > 1 && args[1] == "update": return await RecipeUpdate_();
+        case "recipe" when args.Length > 1 && args[1] == "source": return RecipeSource_(args.Length > 2 && !args[2].StartsWith("--") ? args[2] : null, OptOrNull("--branch"));
         case "recipe" when args.Length > 1 && args[1] == "fetch": return await Fetch_(Pos(2, "recipe name"), recipes, Home);
         case "engine" when args.Length > 1 && args[1] is "build" or "status": return await EngineBuild_(args[1], recipes, Home, Opt, OptOrNull, args);
         case "engine" when args.Length > 1: return await Engine_(args[1], Pos(2, "engine name"), recipes, Home);
@@ -820,13 +824,37 @@ static void Print(Bottle b)
     }
 }
 
-static string FindRecipes()
+static string FindRecipes() => Gamey.Core.Recipes.RecipeLocation.Find().Path;
+
+// ------------------------------------------------------------------ recipe updates
+
+static async Task<int> RecipeUpdate_()
 {
-    var env = Environment.GetEnvironmentVariable("GAMEY_RECIPES");
-    if (!string.IsNullOrEmpty(env)) return env;
-    for (var d = new DirectoryInfo(AppContext.BaseDirectory); d != null; d = d.Parent)
-        if (Directory.Exists(Path.Combine(d.FullName, "recipes"))) return Path.Combine(d.FullName, "recipes");
-    return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Gamey", "recipes");
+    var where = Gamey.Core.Recipes.RecipeLocation.Find();
+    if (!where.Updatable && where.Origin != Gamey.Core.Recipes.RecipeOrigin.Bundled)
+    {
+        Console.WriteLine($"The recipes in use are your own folder ({where.Path}, {where.Origin}); Gamey doesn't update it. Use git there.");
+        return 0;
+    }
+    var settings = new Gamey.Core.Storage.SettingsStore().Load();
+    var u = new Gamey.Core.Recipes.RecipeUpdater();
+    var r = await u.UpdateAsync(settings.RecipeSource, settings.RecipeBranch, Console.WriteLine, ConsoleCancel.Token);
+    Console.WriteLine(r.Summary);
+    var mine = await u.LocalChangesAsync(ConsoleCancel.Token);
+    if (mine.Count > 0) Console.WriteLine($"Your own edits (kept): {string.Join(", ", mine)}");
+    Console.WriteLine($"Recipes: {u.RecipesDir}");
+    return 0;
+}
+
+static int RecipeSource_(string? url, string? branch)
+{
+    var store = new Gamey.Core.Storage.SettingsStore();
+    var s = store.Load();
+    if (url is not null) { s.RecipeSource = url; if (branch is not null) s.RecipeBranch = branch; store.Save(s); }
+    Console.WriteLine($"Recipe source: {(string.IsNullOrEmpty(s.RecipeSource) ? (Gamey.Core.Recipes.RecipeUpdater.DefaultSource is { Length: > 0 } d ? d + " (default)" : "not set") : s.RecipeSource)}, branch {s.RecipeBranch ?? Gamey.Core.Recipes.RecipeUpdater.DefaultBranch}");
+    var where = Gamey.Core.Recipes.RecipeLocation.Find();
+    Console.WriteLine($"Recipes in use: {where.Path} ({where.Origin})");
+    return 0;
 }
 
 static class Meter { public static long Last = -1; }

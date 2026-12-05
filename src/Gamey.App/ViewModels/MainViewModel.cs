@@ -35,10 +35,10 @@ public sealed class TreeRow
 
 public partial class MainViewModel : ViewModelBase
 {
-    private readonly RecipeResolver _resolver;
+    private RecipeResolver _resolver;
     private bool _loading;
 
-    public string RecipesRoot { get; }
+    [ObservableProperty] public partial string RecipesRoot { get; set; } = "";
     public BottlesViewModel Bottles { get; }
     public LibraryViewModel Library { get; }
     public ObservableCollection<RecipeFile> Files { get; } = new();
@@ -59,20 +59,21 @@ public partial class MainViewModel : ViewModelBase
         _resolver = new RecipeResolver(recipesRoot);
         Bottles = new BottlesViewModel(recipesRoot);
         Library = new LibraryViewModel(recipesRoot, Bottles);
+        Library.RecipesMoved += SwitchRecipes;
         Reload();
     }
 
-    private static string FindRecipesRoot()
+    /// <summary>Everything reads recipes from another folder from now on (after Gamey made its own copy).</summary>
+    private void SwitchRecipes(string root)
     {
-        var env = Environment.GetEnvironmentVariable("GAMEY_RECIPES");
-        if (!string.IsNullOrEmpty(env)) return env;
-        for (var d = new DirectoryInfo(AppContext.BaseDirectory); d != null; d = d.Parent)
-        {
-            var candidate = System.IO.Path.Combine(d.FullName, "recipes");
-            if (Directory.Exists(candidate)) return candidate;
-        }
-        return System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Gamey", "recipes");
+        RecipesRoot = root;
+        _resolver = new RecipeResolver(root);
+        Bottles.SetRecipesRoot(root);
+        Library.SetRecipesRoot(root);
+        Reload();
     }
+
+    private static string FindRecipesRoot() => Gamey.Core.Recipes.RecipeLocation.Find().Path;
 
     [RelayCommand]
     public void Reload()

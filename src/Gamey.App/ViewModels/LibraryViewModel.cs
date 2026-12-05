@@ -36,7 +36,8 @@ public sealed class GameCard
 /// <summary>The front door for normal users: pick a game, press one button.</summary>
 public partial class LibraryViewModel : ViewModelBase
 {
-    private readonly string _recipesRoot;
+    private string _recipesRoot;
+    private readonly List<GameCard> _all = new();
     private readonly BottlesViewModel _bottles;
 
     public ObservableCollection<GameCard> Games { get; } = new();
@@ -51,6 +52,13 @@ public partial class LibraryViewModel : ViewModelBase
     [ObservableProperty] public partial string Message { get; set; } = "";
     [ObservableProperty] public partial bool IsBusy { get; set; }
     [ObservableProperty] public partial string Empty { get; set; } = "";
+    /// <summary>Filters the games by name, description and where you can get them.</summary>
+    [ObservableProperty] public partial string Search { get; set; } = "";
+    /// <summary>Where the recipes come from and how fresh they are, in a line.</summary>
+    [ObservableProperty] public partial string RecipeStatus { get; set; } = "";
+    [ObservableProperty] public partial bool IsUpdating { get; set; }
+    /// <summary>Gamey's own copy of the recipes was made: the app switches to it.</summary>
+    public event Action<string>? RecipesMoved;
     [ObservableProperty] public partial bool IsBuilding { get; set; }
     [ObservableProperty] public partial double BuildFraction { get; set; }
     [ObservableProperty] public partial string BuildStep { get; set; } = "";
@@ -84,20 +92,93 @@ public partial class LibraryViewModel : ViewModelBase
         var message = Message;   // choosing the (re-created) card below would clear it
         var bottles = _bottles.Service.List();
         var cache = new IconCache(_bottles.Service.Home);
-        Games.Clear();
+        _all.Clear();
         foreach (var g in GameDefinition.LoadAll(_recipesRoot))
         {
             var state = Library.StateOf(g, bottles);
             var icon = new IconViewModel(g.Title, KeyHints.Game);
             icon.Load(cache, g.Icon, g.IconSha256, g.FilePath);
-            Games.Add(new GameCard { Game = g, Icon = icon, State = state, StateBrush = Brush(state) });
+            _all.Add(new GameCard { Game = g, Icon = icon, State = state, StateBrush = Brush(state) });
         }
-        Empty = Games.Count == 0 ? $"No games found. Games are files in {System.IO.Path.Combine(_recipesRoot, "games")}." : "";
+        Filter();
+        ShowRecipeStatus();
         Selected = Games.FirstOrDefault(c => c.Game.Id == keep) ?? Games.FirstOrDefault();
         ShowInstalls();
         ShowPrerequisites();
         Message = message;
         _ = BindPrograms();
+    }
+
+    /// <summary>Shows the games that match the search (all of them when it is empty), installed ones first.</summary>
+    private void Filter()
+    {
+        var keep = Selected;
+        Games.Clear();
+        foreach (var c in _all.Where(c => GameSearch.Matches(c.Game, Search)).OrderBy(c => c.State == "Not installed").ThenBy(c => c.Title, StringComparer.CurrentCultureIgnoreCase))
+            Games.Add(c);
+        Empty = _all.Count == 0 ? $"No games found yet. Press “Update recipes” to get them (they are files in {System.IO.Path.Combine(_recipesRoot, "games")})."
+            : Games.Count == 0 ? $"No game matches “{Search}”." : "";
+        if (keep is not null && Games.Contains(keep)) Selected = keep;
+    }
+
+    partial void OnSearchChanged(string value)
+    {
+        Filter();
+        Selected ??= Games.FirstOrDefault();
+    }
+
+    private void ShowRecipeStatus()
+    {
+        var where = RecipeLocation.Find();
+        RecipeStatus = where.Origin switch
+        {
+            RecipeOrigin.Managed => "Recipes: Gamey's own copy" + (File.Exists(System.IO.Path.Combine(where.Path, "..", ".git", "FETCH_HEAD"))
+                ? $", checked {Ago(File.GetLastWriteTimeUtc(System.IO.Path.Combine(where.Path, "..", ".git", "FETCH_HEAD")))}" : ""),
+            RecipeOrigin.Bundled => "Recipes: the ones that came with Gamey",
+            RecipeOrigin.Checkout => $"Recipes: your checkout ({where.Path})",
+            RecipeOrigin.Environment => $"Recipes: your folder ({where.Path})",
+            _ => $"Recipes: {where.Path}",
+        };
+    }
+
+    private static string Ago(DateTime utc)
+    {
+        var d = DateTime.UtcNow - utc;
+        return d.TotalMinutes < 2 ? "just now" : d.TotalHours < 2 ? $"{(int)d.TotalMinutes} minutes ago" : d.TotalDays < 2 ? $"{(int)d.TotalHours} hours ago" : $"{(int)d.TotalDays} days ago";
+    }
+
+    /// <summary>The recipes moved (Gamey's own copy was made): read games from there from now on.</summary>
+    public void SetRecipesRoot(string root)
+    {
+        _recipesRoot = root;
+        Reload();
+    }
+
+    /// <summary>Gets the latest recipes into Gamey's own copy (the first time it makes that copy). Your edits there are kept.</summary>
+    [RelayCommand]
+    public async Task UpdateRecipes()
+    {
+        var where = RecipeLocation.Find();
+        if (!where.Updatable)
+        {
+            Message = $"The recipes in use are your own folder ({where.Path}); Gamey doesn't change it. Update it with git yourself.";
+            return;
+        }
+        IsUpdating = true;
+        try
+        {
+            var settings = new Gamey.Core.Storage.SettingsStore().Load();
+            var updater = new RecipeUpdater();
+            void Say(string m) => Avalonia.Threading.Dispatcher.UIThread.Post(() => Message = m);
+            var result = await Task.Run(() => updater.UpdateAsync(settings.RecipeSource, settings.RecipeBranch, Say));
+            var mine = await updater.LocalChangesAsync();
+            Message = result.Summary + (mine.Count > 0 ? $" Your own edits were kept: {string.Join(", ", mine.Select(System.IO.Path.GetFileName))}." : "");
+            if (RecipeLocation.Find().Path != _recipesRoot) RecipesMoved?.Invoke(RecipeLocation.Find().Path);
+            else Reload();
+        }
+        catch (BottleException ex) { Message = ex.Message; }
+        catch (Exception ex) { Message = $"Updating the recipes failed: {ex.Message}"; }
+        finally { IsUpdating = false; ShowRecipeStatus(); }
     }
 
     /// <summary>The programs panel follows the selected game's first ready bottle.</summary>

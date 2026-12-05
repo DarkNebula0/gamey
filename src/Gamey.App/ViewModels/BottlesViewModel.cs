@@ -16,7 +16,7 @@ public sealed record BottleRow(string Slug, string Name, string Recipe, string S
 
 public partial class BottlesViewModel : ViewModelBase
 {
-    private readonly string _recipesRoot;
+    private string _recipesRoot;
     private readonly SettingsStore _settings = new();
     private BottleService _service;
 
@@ -40,6 +40,9 @@ public partial class BottlesViewModel : ViewModelBase
     public bool HasSelection => SelectedBottle is not null && !IsBusy;
     public string DeleteLabel => ConfirmingDelete ? "Really delete?" : "Delete";
     [ObservableProperty] public partial string Home { get; set; } = "";
+    /// <summary>Where recipe updates come from (a git URL; empty: Gamey's default) and the branch.</summary>
+    [ObservableProperty] public partial string RecipeSource { get; set; } = "";
+    [ObservableProperty] public partial string RecipeBranch { get; set; } = "";
 
     public BottlesViewModel(string recipesRoot)
     {
@@ -48,9 +51,30 @@ public partial class BottlesViewModel : ViewModelBase
         _service = new BottleService(home, recipesRoot, new ProcessWineRunner());
         Programs = new ProgramsViewModel(() => _service);
         Home = home;
+        var saved = _settings.Load();
+        RecipeSource = saved.RecipeSource ?? "";
+        RecipeBranch = saved.RecipeBranch ?? "";
         Refresh();
         // Asking macOS about the drive can take a moment: never on the UI thread, so the window opens at once.
         _ = CheckStorageAsync(home);
+    }
+
+    /// <summary>The recipes moved (Gamey's own copy was made): bottles are read with the new folder from now on.</summary>
+    public void SetRecipesRoot(string root)
+    {
+        _recipesRoot = root;
+        _service = new BottleService(Home, root, new ProcessWineRunner());
+        Refresh();
+    }
+
+    [RelayCommand]
+    public void SaveRecipeSource()
+    {
+        var settings = _settings.Load();
+        settings.RecipeSource = string.IsNullOrWhiteSpace(RecipeSource) ? null : RecipeSource.Trim();
+        settings.RecipeBranch = string.IsNullOrWhiteSpace(RecipeBranch) ? null : RecipeBranch.Trim();
+        _settings.Save(settings);
+        Message = settings.RecipeSource is null ? "Recipe updates use Gamey's default source." : $"Recipe updates come from {settings.RecipeSource}. Press “Update recipes” in the Library.";
     }
 
     private async Task CheckStorageAsync(string home)
@@ -65,7 +89,9 @@ public partial class BottlesViewModel : ViewModelBase
         try
         {
             var home = await Task.Run(() => StorageLocation.EnsureUsable(path));
-            _settings.Save(new GameySettings { Home = home });
+            var settings = _settings.Load();
+            settings.Home = home;
+            _settings.Save(settings);
             _service = new BottleService(home, _recipesRoot, new ProcessWineRunner());
             Home = home;
             SelectedBottle = null;

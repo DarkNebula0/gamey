@@ -11,6 +11,10 @@ public sealed class GameySettings
 {
     /// <summary>Where bottles, engines, runtimes and downloads live.</summary>
     public string? Home { get; set; }
+    /// <summary>The git repository Gamey's own copy of the recipes is cloned from and updated with (empty: the built-in default).</summary>
+    public string? RecipeSource { get; set; }
+    /// <summary>The branch of that repository (empty: main).</summary>
+    public string? RecipeBranch { get; set; }
 }
 
 public sealed class SettingsStore
