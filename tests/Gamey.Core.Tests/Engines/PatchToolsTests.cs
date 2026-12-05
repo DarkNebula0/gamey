@@ -179,6 +179,42 @@ public class PatchToolsTests : IDisposable
     }
 
     [Fact]
+    public async Task Export_keeps_an_inline_patch_inline()
+    {
+        AddPatch("p1", ChangeA);
+        var yamlFile = Path.Combine(Patches, "p2.yml");
+        File.WriteAllText(yamlFile,
+            "name: p2\nkind: patch\nbase: base-1\nlicense: LGPL-2.1-or-later\nsource:\n" +
+            $"  sha256: {Hashing.Sha256Text(ChangeB)}\n  strip: 1\n  diff: |\n" +
+            string.Concat(ChangeB.TrimEnd('\n').Split('\n').Select(l => "    " + l + "\n")) +
+            "after:\n  - p1\n");
+        var p2 = PatchDefinition.Load(yamlFile);
+        Assert.Equal(ChangeB.TrimEnd('\n') + "\n", p2.Source!.Diff);   // the fixture itself round-trips
+
+        var tools = new PatchTools(Home);
+        var ws = Path.Combine(_dir, "ws");
+        await tools.CreateWorkspaceAsync(_engine, Series("p2"), _archive, ws);
+        File.WriteAllText(Path.Combine(ws, "b.c"), "int b = 3;\n");
+        File.WriteAllText(Path.Combine(ws, "new.c"), "\tint fresh;\n\nint after_blank;\n");
+        Assert.True(Proc.Run("/usr/bin/git", ["add", "-A"], ws).Ok);
+        Assert.True(Proc.Run("/usr/bin/git", ["-c", "user.name=T", "-c", "user.email=t@t", "commit", "-q", "--amend", "--no-edit"], ws).Ok);
+
+        var written = await tools.ExportAsync(ws, p2);
+
+        Assert.Equal(yamlFile, written);
+        Assert.False(File.Exists(Path.Combine(Patches, "p2.patch")));      // no file next to the recipe
+        var reloaded = PatchDefinition.Load(yamlFile);
+        Assert.Null(reloaded.Source!.File);
+        Assert.Contains("+int b = 3;", reloaded.Source.Diff);
+        Assert.Contains("+\tint fresh;", reloaded.Source.Diff);
+        Assert.Equal(Hashing.Sha256Text(reloaded.Source.Diff!), reloaded.Source.Sha256);
+        Assert.Contains("after:\n  - p1", File.ReadAllText(yamlFile));     // the rest of the YAML is kept
+
+        var results = await tools.CheckAsync(_engine, Series("p2"), _archive);
+        Assert.All(results, r => Assert.Equal(PatchStatus.Ok, r.Status));
+    }
+
+    [Fact]
     public async Task Export_without_a_matching_commit_explains_itself()
     {
         var p1 = AddPatch("p1", ChangeA);

@@ -163,6 +163,8 @@ public sealed class PatchTools
         var diff = await Proc.RunAsync(Git, ["diff", "--binary", "--no-color", "--no-ext-diff", $"{commit}^", commit], workspace, ct: ct);
         if (!diff.Ok) throw new BottleException($"git diff failed: {diff.Tail(3)}");
 
+        if (patch.Source?.Diff is not null) return await ExportInlineAsync(patch, diff.Stdout, ct);
+
         var dir = System.IO.Path.GetDirectoryName(patch.FilePath)!;
         var fileName = patch.Source?.File ?? patch.Id + ".patch";
         var target = System.IO.Path.GetFullPath(System.IO.Path.Combine(dir, fileName));
@@ -171,9 +173,37 @@ public sealed class PatchTools
 
         var yaml = await File.ReadAllTextAsync(patch.FilePath, ct);
         var block = $"source:\n  file: {fileName}\n  sha256: {sha}\n  strip: {patch.Source?.Strip ?? 1}\n";
-        var updated = Regex.Replace(yaml, @"(?ms)^source:[ \t]*\r?\n(?:[ \t]+.*(?:\r?\n|$))+", block);
+        var updated = Regex.Replace(yaml, @"(?m)^source:[ \t]*\r?\n(?:[ \t]+.*(?:\r?\n|$))+", block);
         if (updated == yaml && !yaml.Contains(block)) throw new BottleException($"Couldn't find the 'source:' block in {System.IO.Path.GetFileName(patch.FilePath)} to update.");
         await File.WriteAllTextAsync(patch.FilePath, updated, ct);
         return target;
+    }
+
+    /// <summary>
+    /// A patch whose text lives in its YAML (source: diff: |) stays that way: the diff is written back into the YAML and
+    /// the hash is taken over the text as the YAML gives it back, the same way <see cref="FetchPatchAsync"/> checks it.
+    /// </summary>
+    private static async Task<string> ExportInlineAsync(PatchDefinition patch, string diff, CancellationToken ct)
+    {
+        var strip = patch.Source?.Strip ?? 1;
+        string Block(string sha) =>
+            $"source:\n  sha256: {sha}\n  strip: {strip}\n  diff: |\n" +
+            string.Concat(diff.TrimEnd('\n').Split('\n').Select(l => "    " + l + "\n"));
+
+        var yaml = await File.ReadAllTextAsync(patch.FilePath, ct);
+        var pattern = new Regex(@"(?m)^source:[ \t]*\r?\n(?:(?:[ \t]+.*|[ \t]*)(?:\r?\n|$))+?(?=^\S|\z)");
+        if (!pattern.IsMatch(yaml)) throw new BottleException($"Couldn't find the 'source:' block in {System.IO.Path.GetFileName(patch.FilePath)} to update.");
+
+        // Write once, read the text back the way the resolver does, and pin exactly that.
+        await File.WriteAllTextAsync(patch.FilePath, pattern.Replace(yaml, Block(new string('0', 64)), 1), ct);
+        var readBack = PatchDefinition.Load(patch.FilePath).Source!.Diff!;
+        if (readBack != diff.TrimEnd('\n') + "\n")
+        {
+            await File.WriteAllTextAsync(patch.FilePath, yaml, ct);
+            throw new BottleException($"The diff of '{patch.Id}' has lines YAML can't keep as they are. Use a patch file instead (source: file:).");
+        }
+        var sha = Hashing.Sha256Text(readBack);
+        await File.WriteAllTextAsync(patch.FilePath, pattern.Replace(yaml, Block(sha), 1), ct);
+        return patch.FilePath;
     }
 }

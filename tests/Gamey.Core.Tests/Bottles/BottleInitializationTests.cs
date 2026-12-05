@@ -42,8 +42,8 @@ public class BottleInitializationTests : BottleTestBase
         Assert.Empty(s.DllOverrides);                                      // D3DMetal is chosen by the engine, not by DLL overrides
         Assert.Equal("cx-wine-26.3", s.Engine);
         Assert.Matches("^[a-f0-9]{64}$", s.EngineFingerprint);
-        Assert.Equal(new[] { "metal", "rosetta-compat", "raw-mouse", "game-mode", "smooth-registry-save", "object-directory-fix" }, s.Features.Select(f => f.Name));
-        Assert.Equal(new[] { "wine-v1-canvas", "wine-mouselook", "wine-ntdll-syscall-log", "wine-server-registry-save", "wine-portable-directory-boolean" }, s.Patches.Select(p => p.Name));
+        Assert.Equal(new[] { "metal", "rosetta-compat", "raw-mouse", "game-mode", "smooth-registry-save", "object-directory-fix", "macos-tts" }, s.Features.Select(f => f.Name));
+        Assert.Equal(new[] { "wine-v1-canvas", "wine-mouselook", "wine-ntdll-syscall-log", "wine-server-registry-save", "wine-portable-directory-boolean", "wine-msttsengine-macos", "wine-sapi-voice-status" }, s.Patches.Select(p => p.Name));
         Assert.Empty(s.Setup);   // Steam is installed by hand for now (setup install: steps aren't supported yet)
         var rt = Assert.Single(s.Runtimes);
         Assert.Equal(("d3dmetal", "4.0-beta3"), (rt.Name, rt.Version));
@@ -64,7 +64,7 @@ public class BottleInitializationTests : BottleTestBase
             Assert.Contains(expected, l.Files.Select(f => f.Path));
         Assert.Equal("cx-wine-26.3", l.Engine);
         Assert.Equal(Service().Get("ow").Config.Settings.EngineFingerprint, l.EngineFingerprint);
-        Assert.Equal(5, l.Patches.Count);
+        Assert.Equal(7, l.Patches.Count);
         foreach (var f in l.Files)
         {
             var hash = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(Path.Combine(Recipes, f.Path)))).ToLowerInvariant();

@@ -134,7 +134,7 @@ debug:
 - Where they are: `diagnostics` (Wine channels), `metal` (D3DMetal/Metal logging and switches such as `mtl4-off`),
   `d3dmetal-pso-fix` (the pipeline shim's logs and capability switches), `raw-mouse` (`input-stats`),
   `precise-mouse` (mouse variants for comparing), `game-mode` (`game-mode-off`), `metalfx-dlss` (`metalfx-off`),
-  `battlenet-client` (`devtools`).
+  `battlenet-client` (`devtools`), `macos-tts` (`tts-log`).
 - Descriptions start with **"Logs …"** (or "Records …" / "Saves …") for `kind: log` and **"For one run, …"** for
   `kind: flag`, so `gamey debug list` reads the same everywhere.
 

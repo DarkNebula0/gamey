@@ -1,0 +1,29 @@
+# ─────────────────────────────────────────────────────────────
+#  Text-to-speech with macOS voices
+#  Games that read text aloud through Windows SAPI (Overwatch's text chat) speak with
+#  Apple's voices. Needs two engine patches, so Gamey builds a special engine; the
+#  voices are registered by `gamey bottle init`.
+#  How it works and how to pick a voice: docs/macos-tts.md
+#  Use:  - feature: macos-tts
+# ─────────────────────────────────────────────────────────────
+name: Text-to-speech with macOS voices
+description: Text that games read aloud through Windows speech (SAPI) is spoken by the voices installed on the Mac.
+author: Gamey
+kind: feature
+
+patches:
+  - patch: wine-msttsengine-macos
+  - patch: wine-sapi-voice-status
+
+options:
+  english:
+    description: Makes the best installed US English voice the default (WINE_TTS_VOICE=en-US), for games whose text is English while the Mac speaks another language; applies at the next bottle init.
+    environment:
+      WINE_TTS_VOICE: "en-US"
+
+debug:
+  tts-log:
+    description: Logs which voice speaks what, how much audio it produced, and SAPI's calls (WINEDEBUG +msttsengine,+sapi).
+    kind: log
+    environment:
+      WINEDEBUG: "+msttsengine,+sapi"

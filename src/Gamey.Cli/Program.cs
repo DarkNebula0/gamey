@@ -654,7 +654,9 @@ static async Task<int> Patch_(string verb, string[] args, string recipesRoot, Fu
             var file = Path.Combine(recipesRoot, "patches", name + ".yml");
             if (!File.Exists(file)) throw new BottleException($"There is no patch called '{name}'.");
             var written = await new PatchTools(home()).ExportAsync(Path.GetFullPath(opt("--workspace")), PatchDefinition.Load(file));
-            Console.WriteLine($"Wrote {written}\nUpdated {Path.GetFileName(file)} (file source and new sha256). Run  gamey patch check --recipe <recipe>  to verify the whole series.");
+            Console.WriteLine(written == file
+                ? $"Updated {Path.GetFileName(file)} (the diff inside it and its sha256). Run  gamey patch check --recipe <recipe>  to verify the whole series."
+                : $"Wrote {written}\nUpdated {Path.GetFileName(file)} (file source and new sha256). Run  gamey patch check --recipe <recipe>  to verify the whole series.");
             return 0;
         }
         default: Console.WriteLine(Usage); return 2;

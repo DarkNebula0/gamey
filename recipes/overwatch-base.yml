@@ -33,3 +33,4 @@ uses:
   - feature: game-mode
   - feature: smooth-registry-save
   - feature: object-directory-fix
+  - feature: macos-tts          # text chat read aloud with the Mac's voices

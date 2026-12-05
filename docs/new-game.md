@@ -58,6 +58,7 @@ launch:
 | `retina` | Wine's Retina mode | Macs with a Retina main display |
 | `battlenet-client`, `battlenet-dpi`, `battlenet-services` | Battle.net draws, is readable, shows Play instead of Update | Blizzard games |
 | `metalfx-dlss` | DLSS calls run on MetalFX (`nvidia` option: look like NVIDIA) | games with DLSS, per bottle |
+| `macos-tts` | text read aloud through Windows SAPI uses the Mac's voices (`english` option: US English by default) | games with text-to-speech |
 | `d3dmetal-pso-fix` | repairs for D3DMetal (`fix`, `no-aliasing`, `timestamps`) | when a DX12 game draws wrongly, per bottle |
 | `diagnostics` | Wine log channels as debug tags | troubleshooting |
 

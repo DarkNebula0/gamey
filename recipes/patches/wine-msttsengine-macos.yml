@@ -1,0 +1,1323 @@
+# ─────────────────────────────────────────────────────────────
+#  Patch wine-msttsengine-macos
+#  Wine's SAPI speech engine (empty until now) speaks with Apple's AVSpeechSynthesizer,
+#  and every macOS voice becomes a SAPI voice when the prefix is set up.
+#  Touches: dlls/msttsengine/*, loader/wine.inf.in
+#  Written for Gamey; the diff is inline below, pinned by hash.
+# ─────────────────────────────────────────────────────────────
+name: "SAPI speech engine: macOS voices"
+description: Windows programs that read text aloud through SAPI hear it in a macOS voice, through the normal Wine audio output; WINE_TTS_VOICE picks the default voice.
+author: Gamey
+kind: patch
+target: wine
+base: crossover-26.3
+license: LGPL-2.1-or-later
+source:
+  sha256: 185eee3478877b3f385c245e4d3662189950edad5fb3f636469fb39780bfc523
+  strip: 1
+  diff: |
+    diff --git a/dlls/msttsengine/Makefile.in b/dlls/msttsengine/Makefile.in
+    index 9a1fc96..1fa585a 100644
+    --- a/dlls/msttsengine/Makefile.in
+    +++ b/dlls/msttsengine/Makefile.in
+    @@ -1,7 +1,12 @@
+     MODULE      = msttsengine.dll
+    -IMPORTS     = ole32
+    +UNIXLIB     = msttsengine.so
+    +IMPORTS     = ole32 advapi32
+    +UNIX_LIBS   = -framework AVFoundation -framework Foundation
+     
+     SOURCES = \
+    +	macos_tts.m \
+     	main.c \
+     	tts.c \
+    -	ttseng_classes.idl
+    +	ttseng_classes.idl \
+    +	unixlib.c \
+    +	voices.c
+    diff --git a/dlls/msttsengine/macos_tts.h b/dlls/msttsengine/macos_tts.h
+    new file mode 100644
+    index 0000000..1e175bf
+    --- /dev/null
+    +++ b/dlls/msttsengine/macos_tts.h
+    @@ -0,0 +1,57 @@
+    +/*
+    + * MSTTSEngine: plain C interface to macOS speech synthesis (AVSpeechSynthesizer).
+    + * Shared by unixlib.c (Wine side) and macos_tts.m (Objective-C side), so neither
+    + * has to see the other's headers.
+    + *
+    + * Copyright 2026 Gamey
+    + *
+    + * This library is free software; you can redistribute it and/or
+    + * modify it under the terms of the GNU Lesser General Public
+    + * License as published by the Free Software Foundation; either
+    + * version 2.1 of the License, or (at your option) any later version.
+    + *
+    + * This library is distributed in the hope that it will be useful,
+    + * but WITHOUT ANY WARRANTY; without even the implied warranty of
+    + * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+    + * Lesser General Public License for more details.
+    + *
+    + * You should have received a copy of the GNU Lesser General Public
+    + * License along with this library; if not, write to the Free Software
+    + * Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301, USA
+    + */
+    +
+    +#ifndef __WINE_MSTTSENGINE_MACOS_TTS_H
+    +#define __WINE_MSTTSENGINE_MACOS_TTS_H
+    +
+    +#include <stddef.h>
+    +
+    +struct mac_tts;
+    +
+    +struct mac_tts_voice
+    +{
+    +    char id[256];
+    +    char name[128];
+    +    char language[32];
+    +    unsigned int gender;     /* 0 unknown, 1 male, 2 female */
+    +    unsigned int quality;    /* 1 default, 2 enhanced, 3 premium */
+    +    unsigned int is_default;
+    +};
+    +
+    +/* Fills up to capacity voices; returns how many exist. */
+    +unsigned int mac_tts_list_voices( struct mac_tts_voice *voices, unsigned int capacity );
+    +
+    +struct mac_tts *mac_tts_create( void );
+    +void mac_tts_destroy( struct mac_tts *tts );
+    +
+    +/* Starts rendering text (UTF-8) into 16-bit mono PCM at sample_rate.
+    + * Anything still queued from an earlier call is dropped. Returns 0 on success. */
+    +int mac_tts_speak( struct mac_tts *tts, const char *text, size_t len, const char *voice_id,
+    +                   float rate, float pitch, unsigned int sample_rate );
+    +
+    +/* Waits up to timeout_ms for audio, copies at most size bytes. *done is set once the utterance
+    + * has ended and everything was read. Returns the number of bytes copied. */
+    +size_t mac_tts_read( struct mac_tts *tts, void *buffer, size_t size, unsigned int timeout_ms, int *done );
+    +
+    +void mac_tts_stop( struct mac_tts *tts );
+    +
+    +#endif /* __WINE_MSTTSENGINE_MACOS_TTS_H */
+    diff --git a/dlls/msttsengine/macos_tts.m b/dlls/msttsengine/macos_tts.m
+    new file mode 100644
+    index 0000000..a5f6753
+    --- /dev/null
+    +++ b/dlls/msttsengine/macos_tts.m
+    @@ -0,0 +1,295 @@
+    +/*
+    + * MSTTSEngine: macOS speech synthesis through AVSpeechSynthesizer.
+    + *
+    + * AVSpeechSynthesizer renders each utterance into audio buffers (writeUtterance:toBufferCallback:).
+    + * They are converted to 16-bit mono PCM at the engine's sample rate and queued; the Windows side
+    + * pulls them with mac_tts_read and hands them to SAPI, which plays them through the normal Wine
+    + * audio path.
+    + *
+    + * Copyright 2026 Gamey
+    + *
+    + * This library is free software; you can redistribute it and/or
+    + * modify it under the terms of the GNU Lesser General Public
+    + * License as published by the Free Software Foundation; either
+    + * version 2.1 of the License, or (at your option) any later version.
+    + *
+    + * This library is distributed in the hope that it will be useful,
+    + * but WITHOUT ANY WARRANTY; without even the implied warranty of
+    + * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+    + * Lesser General Public License for more details.
+    + *
+    + * You should have received a copy of the GNU Lesser General Public
+    + * License along with this library; if not, write to the Free Software
+    + * Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301, USA
+    + */
+    +
+    +#import <AVFoundation/AVFoundation.h>
+    +#include <pthread.h>
+    +#include <stdlib.h>
+    +#include <string.h>
+    +#include <sys/time.h>
+    +
+    +#include "macos_tts.h"
+    +
+    +struct mac_tts
+    +{
+    +    pthread_mutex_t lock;
+    +    pthread_cond_t  cond;
+    +    unsigned char  *data;        /* queued PCM: data[pos, len) not read yet */
+    +    size_t          len, pos, cap;
+    +    int             finished;    /* the current utterance has ended (or was stopped) */
+    +    unsigned int    generation;  /* bumped by every speak/stop, so late callbacks are dropped */
+    +    unsigned int    sample_rate;      /* wanted by the current utterance (under lock) */
+    +    AVSpeechSynthesizer *synth;
+    +    AVAudioFormat       *out_format;  /* out_format and converter are only touched from the synthesizer's callback */
+    +    AVAudioConverter    *converter;
+    +};
+    +
+    +static void tts_append( struct mac_tts *tts, unsigned int gen, const void *bytes, size_t size )
+    +{
+    +    pthread_mutex_lock( &tts->lock );
+    +    if (gen == tts->generation && size)
+    +    {
+    +        if (tts->pos == tts->len) tts->pos = tts->len = 0;
+    +        if (tts->len + size > tts->cap)
+    +        {
+    +            size_t cap = tts->cap ? tts->cap : 65536;
+    +            unsigned char *data;
+    +            while (cap < tts->len + size) cap *= 2;
+    +            if ((data = realloc( tts->data, cap ))) { tts->data = data; tts->cap = cap; }
+    +        }
+    +        if (tts->len + size <= tts->cap)
+    +        {
+    +            memcpy( tts->data + tts->len, bytes, size );
+    +            tts->len += size;
+    +        }
+    +        pthread_cond_broadcast( &tts->cond );
+    +    }
+    +    pthread_mutex_unlock( &tts->lock );
+    +}
+    +
+    +static void tts_finish( struct mac_tts *tts, unsigned int gen )
+    +{
+    +    pthread_mutex_lock( &tts->lock );
+    +    if (gen == tts->generation)
+    +    {
+    +        tts->finished = 1;
+    +        pthread_cond_broadcast( &tts->cond );
+    +    }
+    +    pthread_mutex_unlock( &tts->lock );
+    +}
+    +
+    +/* Converts one buffer from the synthesizer (or, with buffer nil, drains the converter) and queues it. */
+    +static void tts_convert( struct mac_tts *tts, unsigned int gen, AVAudioPCMBuffer *buffer )
+    +{
+    +    __block BOOL given = NO;
+    +    AVAudioFrameCount frames;
+    +    AVAudioPCMBuffer *out;
+    +    NSError *error = nil;
+    +    unsigned int rate;
+    +
+    +    pthread_mutex_lock( &tts->lock );
+    +    rate = tts->sample_rate;
+    +    pthread_mutex_unlock( &tts->lock );
+    +    if (!tts->out_format || tts->out_format.sampleRate != rate)
+    +    {
+    +        [tts->out_format release];
+    +        [tts->converter release];
+    +        tts->converter = nil;
+    +        tts->out_format = [[AVAudioFormat alloc] initWithCommonFormat:AVAudioPCMFormatInt16 sampleRate:rate
+    +                                                              channels:1 interleaved:YES];
+    +        if (!tts->out_format) return;
+    +    }
+    +
+    +    if (buffer && (!tts->converter || ![tts->converter.inputFormat isEqual:buffer.format]))
+    +    {
+    +        [tts->converter release];
+    +        tts->converter = [[AVAudioConverter alloc] initFromFormat:buffer.format toFormat:tts->out_format];
+    +    }
+    +    if (!tts->converter) return;
+    +
+    +    frames = buffer ? (AVAudioFrameCount)((double)buffer.frameLength * rate
+    +                                          / tts->converter.inputFormat.sampleRate) + 1024 : 4096;
+    +    out = [[[AVAudioPCMBuffer alloc] initWithPCMFormat:tts->out_format frameCapacity:frames] autorelease];
+    +    if (!out) return;
+    +
+    +    for (;;)
+    +    {
+    +        AVAudioConverterOutputStatus status;
+    +
+    +        out.frameLength = 0;
+    +        status = [tts->converter convertToBuffer:out error:&error
+    +                              withInputFromBlock:^AVAudioBuffer *(AVAudioPacketCount count, AVAudioConverterInputStatus *in_status) {
+    +            if (!buffer) { *in_status = AVAudioConverterInputStatus_EndOfStream; return nil; }
+    +            if (given) { *in_status = AVAudioConverterInputStatus_NoDataNow; return nil; }
+    +            given = YES;
+    +            *in_status = AVAudioConverterInputStatus_HaveData;
+    +            return buffer;
+    +        }];
+    +        if (out.frameLength)
+    +            tts_append( tts, gen, out.int16ChannelData[0], out.frameLength * sizeof(short) );
+    +        if (status != AVAudioConverterOutputStatus_HaveData || out.frameLength < out.frameCapacity) break;
+    +    }
+    +}
+    +
+    +static void tts_on_buffer( struct mac_tts *tts, unsigned int gen, AVAudioBuffer *buffer )
+    +{
+    +    @autoreleasepool
+    +    {
+    +        AVAudioPCMBuffer *pcm = [buffer isKindOfClass:[AVAudioPCMBuffer class]] ? (AVAudioPCMBuffer *)buffer : nil;
+    +
+    +        pthread_mutex_lock( &tts->lock );
+    +        if (gen != tts->generation) { pthread_mutex_unlock( &tts->lock ); return; }
+    +        pthread_mutex_unlock( &tts->lock );
+    +
+    +        if (!pcm || !pcm.frameLength)   /* an empty buffer marks the end of the utterance */
+    +        {
+    +            tts_convert( tts, gen, nil );
+    +            [tts->converter release];
+    +            tts->converter = nil;
+    +            tts_finish( tts, gen );
+    +            return;
+    +        }
+    +        tts_convert( tts, gen, pcm );
+    +    }
+    +}
+    +
+    +unsigned int mac_tts_list_voices( struct mac_tts_voice *voices, unsigned int capacity )
+    +{
+    +    @autoreleasepool
+    +    {
+    +        NSArray<AVSpeechSynthesisVoice *> *all = [AVSpeechSynthesisVoice speechVoices];
+    +        AVSpeechSynthesisVoice *def = [AVSpeechSynthesisVoice voiceWithLanguage:[AVSpeechSynthesisVoice currentLanguageCode]];
+    +        unsigned int i, count = (unsigned int)all.count;
+    +
+    +        for (i = 0; i < count && i < capacity; i++)
+    +        {
+    +            AVSpeechSynthesisVoice *voice = all[i];
+    +            struct mac_tts_voice *out = &voices[i];
+    +
+    +            memset( out, 0, sizeof(*out) );
+    +            strlcpy( out->id, voice.identifier.UTF8String ?: "", sizeof(out->id) );
+    +            strlcpy( out->name, voice.name.UTF8String ?: "", sizeof(out->name) );
+    +            strlcpy( out->language, voice.language.UTF8String ?: "", sizeof(out->language) );
+    +            out->gender = voice.gender == AVSpeechSynthesisVoiceGenderMale ? 1 :
+    +                          voice.gender == AVSpeechSynthesisVoiceGenderFemale ? 2 : 0;
+    +            out->quality = (unsigned int)voice.quality;
+    +            out->is_default = def && [def.identifier isEqualToString:voice.identifier];
+    +        }
+    +        return count;
+    +    }
+    +}
+    +
+    +struct mac_tts *mac_tts_create( void )
+    +{
+    +    @autoreleasepool
+    +    {
+    +        struct mac_tts *tts = calloc( 1, sizeof(*tts) );
+    +
+    +        if (!tts) return NULL;
+    +        pthread_mutex_init( &tts->lock, NULL );
+    +        pthread_cond_init( &tts->cond, NULL );
+    +        tts->sample_rate = 24000;
+    +        tts->finished = 1;
+    +        tts->synth = [[AVSpeechSynthesizer alloc] init];
+    +        if (!tts->synth)
+    +        {
+    +            mac_tts_destroy( tts );
+    +            return NULL;
+    +        }
+    +        return tts;
+    +    }
+    +}
+    +
+    +void mac_tts_destroy( struct mac_tts *tts )
+    +{
+    +    if (!tts) return;
+    +    mac_tts_stop( tts );
+    +    @autoreleasepool
+    +    {
+    +        [tts->synth release];
+    +        [tts->converter release];
+    +        [tts->out_format release];
+    +    }
+    +    pthread_cond_destroy( &tts->cond );
+    +    pthread_mutex_destroy( &tts->lock );
+    +    free( tts->data );
+    +    free( tts );
+    +}
+    +
+    +int mac_tts_speak( struct mac_tts *tts, const char *text, size_t len, const char *voice_id, float rate, float pitch,
+    +                   unsigned int sample_rate )
+    +{
+    +    @autoreleasepool
+    +    {
+    +        AVSpeechSynthesisVoice *voice = nil;
+    +        AVSpeechUtterance *utterance;
+    +        NSString *string;
+    +        unsigned int gen;
+    +
+    +        string = [[[NSString alloc] initWithBytes:text length:len encoding:NSUTF8StringEncoding] autorelease];
+    +        if (!string) return -1;
+    +
+    +        if (tts->synth.speaking) [tts->synth stopSpeakingAtBoundary:AVSpeechBoundaryImmediate];
+    +
+    +        pthread_mutex_lock( &tts->lock );
+    +        gen = ++tts->generation;
+    +        tts->len = tts->pos = 0;
+    +        tts->finished = 0;
+    +        tts->sample_rate = sample_rate;
+    +        pthread_mutex_unlock( &tts->lock );
+    +
+    +        if (voice_id && *voice_id) voice = [AVSpeechSynthesisVoice voiceWithIdentifier:@(voice_id)];
+    +        if (!voice) voice = [AVSpeechSynthesisVoice voiceWithLanguage:[AVSpeechSynthesisVoice currentLanguageCode]];
+    +
+    +        utterance = [AVSpeechUtterance speechUtteranceWithString:string];
+    +        utterance.voice = voice;
+    +        utterance.rate = fminf( fmaxf( rate, AVSpeechUtteranceMinimumSpeechRate ), AVSpeechUtteranceMaximumSpeechRate );
+    +        utterance.pitchMultiplier = fminf( fmaxf( pitch, 0.5f ), 2.0f );
+    +        utterance.volume = 1.0f;   /* SAPI's volume is applied to the samples on the Windows side */
+    +
+    +        [tts->synth writeUtterance:utterance toBufferCallback:^(AVAudioBuffer *buffer) {
+    +            tts_on_buffer( tts, gen, buffer );
+    +        }];
+    +        return 0;
+    +    }
+    +}
+    +
+    +size_t mac_tts_read( struct mac_tts *tts, void *buffer, size_t size, unsigned int timeout_ms, int *done )
+    +{
+    +    struct timespec until;
+    +    struct timeval now;
+    +    size_t copied = 0;
+    +
+    +    gettimeofday( &now, NULL );
+    +    until.tv_sec = now.tv_sec + timeout_ms / 1000;
+    +    until.tv_nsec = now.tv_usec * 1000 + (long)(timeout_ms % 1000) * 1000000;
+    +    if (until.tv_nsec >= 1000000000) { until.tv_sec++; until.tv_nsec -= 1000000000; }
+    +
+    +    pthread_mutex_lock( &tts->lock );
+    +    while (tts->pos == tts->len && !tts->finished)
+    +        if (pthread_cond_timedwait( &tts->cond, &tts->lock, &until )) break;
+    +
+    +    copied = tts->len - tts->pos;
+    +    if (copied > size) copied = size & ~(size_t)1;
+    +    memcpy( buffer, tts->data + tts->pos, copied );
+    +    tts->pos += copied;
+    +    *done = tts->finished && tts->pos == tts->len;
+    +    pthread_mutex_unlock( &tts->lock );
+    +    return copied;
+    +}
+    +
+    +void mac_tts_stop( struct mac_tts *tts )
+    +{
+    +    pthread_mutex_lock( &tts->lock );
+    +    tts->generation++;
+    +    tts->len = tts->pos = 0;
+    +    tts->finished = 1;
+    +    pthread_cond_broadcast( &tts->cond );
+    +    pthread_mutex_unlock( &tts->lock );
+    +
+    +    @autoreleasepool
+    +    {
+    +        if (tts->synth.speaking) [tts->synth stopSpeakingAtBoundary:AVSpeechBoundaryImmediate];
+    +    }
+    +}
+    diff --git a/dlls/msttsengine/main.c b/dlls/msttsengine/main.c
+    index bb8ddae..c35e6ff 100644
+    --- a/dlls/msttsengine/main.c
+    +++ b/dlls/msttsengine/main.c
+    @@ -25,6 +25,7 @@
+     #include "winbase.h"
+     #include "initguid.h"
+     #include "objbase.h"
+    +#include "rpcproxy.h"
+     #include "sapiddk.h"
+     
+     #include "wine/debug.h"
+    @@ -34,11 +35,16 @@
+     
+     WINE_DEFAULT_DEBUG_CHANNEL(msttsengine);
+     
+    +/* Declared by sapi.h but defined nowhere a DLL can link against (sapi.dll keeps its own copy). */
+    +DEFINE_GUID(SPDFID_WaveFormatEx, 0xc31adbae, 0x527f, 0x4ff5, 0xa2, 0x30, 0xf6, 0x2b, 0xb6, 0x1f, 0xf7, 0x0c);
+    +
+     BOOL WINAPI DllMain(HINSTANCE instance, DWORD reason, void *reserved)
+     {
+         if (reason == DLL_PROCESS_ATTACH)
+         {
+             DisableThreadLibraryCalls(instance);
+    +        if (__wine_init_unix_call())
+    +            ERR("no Unix library: macOS speech synthesis is not available.\n");
+         }
+         return TRUE;
+     }
+    @@ -121,3 +127,26 @@ HRESULT WINAPI DllGetClassObject(REFCLSID clsid, REFIID iid, void **obj)
+     
+         return IClassFactory_QueryInterface(cf, iid, obj);
+     }
+    +
+    +/***********************************************************************
+    + *              DllRegisterServer (msttsengine.@)
+    + *
+    + * Registers the engine class, then one SAPI voice token per macOS voice.
+    + */
+    +HRESULT WINAPI DllRegisterServer(void)
+    +{
+    +    HRESULT hr = __wine_register_resources();
+    +
+    +    if (SUCCEEDED(hr) && FAILED(register_voices()))
+    +        WARN("could not register the macOS voices.\n");
+    +    return hr;
+    +}
+    +
+    +/***********************************************************************
+    + *              DllUnregisterServer (msttsengine.@)
+    + */
+    +HRESULT WINAPI DllUnregisterServer(void)
+    +{
+    +    unregister_voices();
+    +    return __wine_unregister_resources();
+    +}
+    diff --git a/dlls/msttsengine/tts.c b/dlls/msttsengine/tts.c
+    index f895b35..0db2559 100644
+    --- a/dlls/msttsengine/tts.c
+    +++ b/dlls/msttsengine/tts.c
+    @@ -19,6 +19,7 @@
+      */
+     
+     #include <stdarg.h>
+    +#include <math.h>
+     
+     #define COBJMACROS
+     
+    @@ -31,6 +32,9 @@
+     
+     #include "wine/debug.h"
+     
+    +#include "ttseng_private.h"
+    +#include "unixlib.h"
+    +
+     WINE_DEFAULT_DEBUG_CHANNEL(msttsengine);
+     
+     struct ttsengine
+    @@ -40,6 +44,8 @@ struct ttsengine
+         LONG ref;
+     
+         ISpObjectToken *token;
+    +    char *voice_id;     /* macOS voice identifier (UTF-8) from the token, NULL = macOS default */
+    +    UINT64 handle;      /* the Unix side's synthesizer, created on first use */
+     };
+     
+     static inline struct ttsengine *impl_from_ISpTTSEngine(ISpTTSEngine *iface)
+    @@ -94,29 +100,273 @@ static ULONG WINAPI ttsengine_Release(ISpTTSEngine *iface)
+     
+         if (!ref)
+         {
+    +        if (This->handle)
+    +        {
+    +            struct tts_destroy_params params = { This->handle };
+    +            TTS_CALL(tts_destroy, &params);
+    +        }
+             if (This->token) ISpObjectToken_Release(This->token);
+    +        free(This->voice_id);
+             free(This);
+         }
+     
+         return ref;
+     }
+     
+    +/* SAPI rate -10 … 10 (0 = normal) to AVSpeechUtterance's 0 … 1 (0.5 = normal). AVSpeech's scale is steep
+    + * above normal, so the fast half is compressed a little. */
+    +static float av_rate(LONG rate)
+    +{
+    +    rate = max(-10, min(10, rate));
+    +    return rate >= 0 ? 0.5f + rate * 0.035f : 0.5f + rate * 0.025f;
+    +}
+    +
+    +/* SAPI pitch -10 … 10 to a pitch multiplier 0.5 … 2. */
+    +static float av_pitch(LONG pitch)
+    +{
+    +    pitch = max(-10, min(10, pitch));
+    +    return powf(2.0f, pitch / 10.0f);
+    +}
+    +
+    +/* A PCM format the engine can produce directly: 8 or 16 bit, mono or stereo, 8 - 48 kHz. */
+    +static BOOL format_supported(const WAVEFORMATEX *wfx)
+    +{
+    +    return wfx && wfx->wFormatTag == WAVE_FORMAT_PCM && (wfx->wBitsPerSample == 8 || wfx->wBitsPerSample == 16) &&
+    +           (wfx->nChannels == 1 || wfx->nChannels == 2) && wfx->nSamplesPerSec >= 8000 && wfx->nSamplesPerSec <= 48000 &&
+    +           wfx->nBlockAlign == wfx->nChannels * wfx->wBitsPerSample / 8;
+    +}
+    +
+    +/* Turns 16-bit mono samples (with the volume applied) into the output format; returns the bytes written to out,
+    + * which must hold samples * 4 bytes. */
+    +static ULONG convert_samples(const short *in, ULONG samples, float gain, const WAVEFORMATEX *wfx, BYTE *out)
+    +{
+    +    ULONG i, c, n = 0;
+    +
+    +    for (i = 0; i < samples; i++)
+    +    {
+    +        short v = gain >= 0.999f ? in[i] : (short)(in[i] * gain);
+    +
+    +        for (c = 0; c < wfx->nChannels; c++)
+    +        {
+    +            if (wfx->wBitsPerSample == 16)
+    +            {
+    +                memcpy(out + n, &v, sizeof(v));
+    +                n += sizeof(v);
+    +            }
+    +            else out[n++] = (BYTE)((v >> 8) + 128);
+    +        }
+    +    }
+    +    return n;
+    +}
+    +
+    +struct speak_state
+    +{
+    +    LONG rate;      /* the voice's rate (ISpVoice::SetRate) */
+    +    USHORT volume;  /* the voice's volume, 0 … 100 */
+    +};
+    +
+    +/* Picks up rate/volume changes made while speaking; returns TRUE if the voice wants to abort. */
+    +static BOOL check_actions(ISpTTSEngineSite *site, struct speak_state *state)
+    +{
+    +    DWORD actions = ISpTTSEngineSite_GetActions(site);
+    +
+    +    if (actions & SPVES_ABORT) return TRUE;
+    +    if (actions & SPVES_RATE) ISpTTSEngineSite_GetRate(site, &state->rate);
+    +    if (actions & SPVES_VOLUME) ISpTTSEngineSite_GetVolume(site, &state->volume);
+    +    return FALSE;
+    +}
+    +
+    +static HRESULT write_silence(ISpTTSEngineSite *site, const WAVEFORMATEX *wfx, ULONG msecs)
+    +{
+    +    BYTE silence[4800];
+    +    ULONG bytes = (ULONG)((ULONGLONG)msecs * wfx->nSamplesPerSec / 1000) * wfx->nBlockAlign, written;
+    +    HRESULT hr = S_OK;
+    +
+    +    memset(silence, wfx->wBitsPerSample == 8 ? 0x80 : 0, sizeof(silence));
+    +    while (bytes && SUCCEEDED(hr))
+    +    {
+    +        ULONG chunk = min(bytes, sizeof(silence) / wfx->nBlockAlign * wfx->nBlockAlign);
+    +        hr = ISpTTSEngineSite_Write(site, silence, chunk, &written);
+    +        bytes -= chunk;
+    +    }
+    +    return hr;
+    +}
+    +
+    +static HRESULT ensure_synth(struct ttsengine *This)
+    +{
+    +    struct tts_create_params params = { 0 };
+    +    NTSTATUS status;
+    +
+    +    if (This->handle) return S_OK;
+    +    if ((status = TTS_CALL(tts_create, &params)))
+    +    {
+    +        ERR("macOS speech synthesis not available: %#lx.\n", status);
+    +        return E_FAIL;
+    +    }
+    +    This->handle = params.handle;
+    +    return S_OK;
+    +}
+    +
+    +static HRESULT speak_fragment(struct ttsengine *This, ISpTTSEngineSite *site, const WAVEFORMATEX *wfx,
+    +                              const SPVTEXTFRAG *frag, struct speak_state *state)
+    +{
+    +    struct tts_speak_params speak = { 0 };
+    +    struct tts_read_params read = { 0 };
+    +    struct tts_stop_params stop = { This->handle };
+    +    short buffer[4800];  /* 16-bit mono from the Mac side, 0.1 - 0.6 s */
+    +    BYTE out[sizeof(buffer) * 2];
+    +    ULONG idle_ms = 0, total = 0, written;
+    +    char *text;
+    +    int len;
+    +    HRESULT hr = S_OK;
+    +
+    +    if (!frag->ulTextLen) return S_OK;
+    +    len = WideCharToMultiByte(CP_UTF8, 0, frag->pTextStart, frag->ulTextLen, NULL, 0, NULL, NULL);
+    +    if (len <= 0 || !(text = malloc(len))) return E_OUTOFMEMORY;
+    +    WideCharToMultiByte(CP_UTF8, 0, frag->pTextStart, frag->ulTextLen, text, len, NULL, NULL);
+    +
+    +    speak.handle = This->handle;
+    +    speak.text = (UINT64)(ULONG_PTR)text;
+    +    speak.text_len = len;
+    +    speak.voice_id = (UINT64)(ULONG_PTR)This->voice_id;
+    +    speak.rate = av_rate(state->rate + frag->State.RateAdj);
+    +    speak.pitch = av_pitch(frag->State.PitchAdj.MiddleAdj);
+    +    speak.sample_rate = wfx->nSamplesPerSec;
+    +
+    +    TRACE("speaking %s (rate %ld%+ld, volume %u x %lu%%).\n", debugstr_wn(frag->pTextStart, frag->ulTextLen),
+    +          state->rate, frag->State.RateAdj, state->volume, frag->State.Volume);
+    +
+    +    if (TTS_CALL(tts_speak, &speak))
+    +    {
+    +        free(text);
+    +        return E_FAIL;
+    +    }
+    +    free(text);
+    +
+    +    read.handle = This->handle;
+    +    read.buffer = (UINT64)(ULONG_PTR)buffer;
+    +    read.size = sizeof(buffer);
+    +    read.timeout_ms = 100;
+    +
+    +    for (;;)
+    +    {
+    +        read.read = read.done = 0;
+    +        TTS_CALL(tts_read, &read);
+    +
+    +        if (read.read)
+    +        {
+    +            float gain = state->volume / 100.0f * min(frag->State.Volume, 100) / 100.0f;
+    +            ULONG size = convert_samples(buffer, read.read / sizeof(short), gain, wfx, out);
+    +
+    +            if (FAILED(hr = ISpTTSEngineSite_Write(site, out, size, &written)))
+    +            {
+    +                WARN("Write failed: %#lx.\n", hr);
+    +                TTS_CALL(tts_stop, &stop);
+    +                break;
+    +            }
+    +            total += size;
+    +            idle_ms = 0;
+    +        }
+    +        if (read.done) break;
+    +
+    +        if (check_actions(site, state))
+    +        {
+    +            TRACE("aborted after %lu bytes.\n", total);
+    +            TTS_CALL(tts_stop, &stop);
+    +            return S_OK;
+    +        }
+    +        if (!read.read && (idle_ms += read.timeout_ms) >= 15000)
+    +        {
+    +            ERR("macOS speech synthesis gave no audio for 15 s; giving up on this text.\n");
+    +            TTS_CALL(tts_stop, &stop);
+    +            break;
+    +        }
+    +    }
+    +
+    +    TRACE("%lu bytes of audio.\n", total);
+    +    return hr;
+    +}
+    +
+     static HRESULT WINAPI ttsengine_Speak(ISpTTSEngine *iface, DWORD flags, REFGUID fmtid,
+                                           const WAVEFORMATEX *wfx, const SPVTEXTFRAG *frag_list,
+                                           ISpTTSEngineSite *site)
+     {
+    -    FIXME("(%p, %#lx, %s, %p, %p, %p): stub.\n", iface, flags, debugstr_guid(fmtid), wfx, frag_list, site);
+    +    struct ttsengine *This = impl_from_ISpTTSEngine(iface);
+    +    struct speak_state state = { 0, 100 };
+    +    const SPVTEXTFRAG *frag;
+    +    static LONG warned;
+    +    HRESULT hr;
+    +
+    +    TRACE("(%p, %#lx, %s, %p, %p, %p).\n", iface, flags, debugstr_guid(fmtid), wfx, frag_list, site);
+    +
+    +    if (!format_supported(wfx))
+    +    {
+    +        ERR("unsupported output format.\n");
+    +        return SPERR_UNSUPPORTED_FORMAT;
+    +    }
+    +    TRACE("output %lu Hz, %u bit, %u channel(s).\n", wfx->nSamplesPerSec, wfx->wBitsPerSample, wfx->nChannels);
+    +    if (FAILED(hr = ensure_synth(This))) return hr;
+     
+    -    return E_NOTIMPL;
+    +    ISpTTSEngineSite_GetRate(site, &state.rate);
+    +    ISpTTSEngineSite_GetVolume(site, &state.volume);
+    +
+    +    for (frag = frag_list; frag; frag = frag->pNext)
+    +    {
+    +        if (check_actions(site, &state)) return S_OK;
+    +
+    +        switch (frag->State.eAction)
+    +        {
+    +        case SPVA_Speak:
+    +        case SPVA_SpellOut:
+    +        case SPVA_Pronounce:
+    +            hr = speak_fragment(This, site, wfx, frag, &state);
+    +            break;
+    +        case SPVA_Silence:
+    +            hr = write_silence(site, wfx, frag->State.SilenceMSecs);
+    +            break;
+    +        default:
+    +            if (!InterlockedExchange(&warned, 1))
+    +                FIXME("text action %d (bookmarks, sections) not supported, skipped.\n", frag->State.eAction);
+    +            break;
+    +        }
+    +        if (FAILED(hr)) return hr;
+    +    }
+    +    return S_OK;
+     }
+     
+     static HRESULT WINAPI ttsengine_GetOutputFormat(ISpTTSEngine *iface, const GUID *fmtid,
+                                                     const WAVEFORMATEX *wfx, GUID *out_fmtid,
+                                                     WAVEFORMATEX **out_wfx)
+     {
+    -    FIXME("(%p, %s, %p, %p, %p): stub.\n", iface, debugstr_guid(fmtid), wfx, out_fmtid, out_wfx);
+    +    WAVEFORMATEX *format;
+    +
+    +    TRACE("(%p, %s, %p, %p, %p).\n", iface, debugstr_guid(fmtid), wfx, out_fmtid, out_wfx);
+     
+    -    return E_NOTIMPL;
+    +    if (!out_fmtid || !out_wfx) return E_POINTER;
+    +    if (!(format = CoTaskMemAlloc(sizeof(*format)))) return E_OUTOFMEMORY;
+    +
+    +    /* Produce exactly what the output wants when we can: SpVoice then needs no resampler (its resampler DMO is
+    +     * often not registered, and programs that call SetOutput(..., FALSE) leave it no other way). */
+    +    if (fmtid && IsEqualGUID(fmtid, &SPDFID_WaveFormatEx) && format_supported(wfx))
+    +    {
+    +        *format = *wfx;   /* byte for byte, so SpVoice sees the formats as equal */
+    +        format->cbSize = 0;
+    +        *out_fmtid = SPDFID_WaveFormatEx;
+    +        *out_wfx = format;
+    +        return S_OK;
+    +    }
+    +
+    +    format->wFormatTag      = WAVE_FORMAT_PCM;
+    +    format->nChannels       = TTS_CHANNELS;
+    +    format->nSamplesPerSec  = TTS_SAMPLE_RATE;
+    +    format->wBitsPerSample  = TTS_BITS_PER_SAMPLE;
+    +    format->nBlockAlign     = TTS_CHANNELS * TTS_BITS_PER_SAMPLE / 8;
+    +    format->nAvgBytesPerSec = TTS_SAMPLE_RATE * format->nBlockAlign;
+    +    format->cbSize          = 0;
+    +
+    +    *out_fmtid = SPDFID_WaveFormatEx;
+    +    *out_wfx = format;
+    +    return S_OK;
+     }
+     
+     static ISpTTSEngineVtbl ttsengine_vtbl =
+    @@ -158,8 +408,9 @@ static ULONG WINAPI objwithtoken_Release(ISpObjectWithToken *iface)
+     static HRESULT WINAPI objwithtoken_SetObjectToken(ISpObjectWithToken *iface, ISpObjectToken *token)
+     {
+         struct ttsengine *This = impl_from_ISpObjectWithToken(iface);
+    +    WCHAR *id;
+     
+    -    FIXME("(%p, %p): semi-stub.\n", iface, token);
+    +    TRACE("(%p, %p).\n", iface, token);
+     
+         if (!token)
+             return E_INVALIDARG;
+    @@ -168,6 +419,16 @@ static HRESULT WINAPI objwithtoken_SetObjectToken(ISpObjectWithToken *iface, ISp
+     
+         ISpObjectToken_AddRef(token);
+         This->token = token;
+    +
+    +    if (SUCCEEDED(ISpObjectToken_GetStringValue(token, L"VoiceId", &id)))
+    +    {
+    +        int len = WideCharToMultiByte(CP_UTF8, 0, id, -1, NULL, 0, NULL, NULL);
+    +
+    +        if (len > 0 && (This->voice_id = malloc(len)))
+    +            WideCharToMultiByte(CP_UTF8, 0, id, -1, This->voice_id, len, NULL, NULL);
+    +        CoTaskMemFree(id);
+    +    }
+    +    TRACE("voice %s.\n", debugstr_a(This->voice_id));
+         return S_OK;
+     }
+     
+    @@ -212,6 +473,8 @@ HRESULT ttsengine_create(REFIID iid, void **obj)
+         This->ref = 1;
+     
+         This->token = NULL;
+    +    This->voice_id = NULL;
+    +    This->handle = 0;
+     
+         hr = ISpTTSEngine_QueryInterface(&This->ISpTTSEngine_iface, iid, obj);
+         ISpTTSEngine_Release(&This->ISpTTSEngine_iface);
+    diff --git a/dlls/msttsengine/ttseng_private.h b/dlls/msttsengine/ttseng_private.h
+    index 0c55b66..ecd472f 100644
+    --- a/dlls/msttsengine/ttseng_private.h
+    +++ b/dlls/msttsengine/ttseng_private.h
+    @@ -26,6 +26,12 @@
+     #include "windef.h"
+     #include "winternl.h"
+     
+    +#include "wine/unixlib.h"
+    +
+    +#define TTS_CALL(func, params) WINE_UNIX_CALL(unix_ ## func, params)
+    +
+     HRESULT ttsengine_create(REFIID iid, void **obj);
+    +HRESULT register_voices(void);
+    +HRESULT unregister_voices(void);
+     
+     #endif /* __WINE_TTSENG_PRIVATE_H */
+    diff --git a/dlls/msttsengine/unixlib.c b/dlls/msttsengine/unixlib.c
+    new file mode 100644
+    index 0000000..1492127
+    --- /dev/null
+    +++ b/dlls/msttsengine/unixlib.c
+    @@ -0,0 +1,157 @@
+    +/*
+    + * MSTTSEngine Unix library: macOS speech synthesis.
+    + *
+    + * Copyright 2026 Gamey
+    + *
+    + * This library is free software; you can redistribute it and/or
+    + * modify it under the terms of the GNU Lesser General Public
+    + * License as published by the Free Software Foundation; either
+    + * version 2.1 of the License, or (at your option) any later version.
+    + *
+    + * This library is distributed in the hope that it will be useful,
+    + * but WITHOUT ANY WARRANTY; without even the implied warranty of
+    + * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+    + * Lesser General Public License for more details.
+    + *
+    + * You should have received a copy of the GNU Lesser General Public
+    + * License along with this library; if not, write to the Free Software
+    + * Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301, USA
+    + */
+    +
+    +#if 0
+    +#pragma makedep unix
+    +#endif
+    +
+    +#include "config.h"
+    +
+    +#include <stdarg.h>
+    +#include <stdlib.h>
+    +#include <string.h>
+    +
+    +#include "ntstatus.h"
+    +#define WIN32_NO_STATUS
+    +#include "windef.h"
+    +#include "winternl.h"
+    +
+    +#include "wine/debug.h"
+    +
+    +#include "unixlib.h"
+    +#include "macos_tts.h"
+    +
+    +WINE_DEFAULT_DEBUG_CHANNEL(msttsengine);
+    +
+    +C_ASSERT( sizeof(struct tts_voice_info) == 432 );
+    +C_ASSERT( sizeof(struct tts_speak_params) == 40 );
+    +C_ASSERT( sizeof(struct tts_read_params) == 32 );
+    +
+    +static inline struct mac_tts *get_tts( UINT64 handle )
+    +{
+    +    return (struct mac_tts *)(ULONG_PTR)handle;
+    +}
+    +
+    +static NTSTATUS tts_list_voices( void *args )
+    +{
+    +    struct tts_list_voices_params *params = args;
+    +    struct tts_voice_info *out = (struct tts_voice_info *)(ULONG_PTR)params->voices;
+    +    struct mac_tts_voice *voices = NULL;
+    +    unsigned int i, count;
+    +
+    +    if (out && params->capacity && !(voices = calloc( params->capacity, sizeof(*voices) )))
+    +        return STATUS_NO_MEMORY;
+    +
+    +    count = mac_tts_list_voices( voices, out ? params->capacity : 0 );
+    +    for (i = 0; out && i < count && i < params->capacity; i++)
+    +    {
+    +        memset( &out[i], 0, sizeof(out[i]) );
+    +        memcpy( out[i].id, voices[i].id, sizeof(out[i].id) );
+    +        memcpy( out[i].name, voices[i].name, sizeof(out[i].name) );
+    +        memcpy( out[i].language, voices[i].language, sizeof(out[i].language) );
+    +        out[i].gender = voices[i].gender;
+    +        out[i].quality = voices[i].quality;
+    +        out[i].is_default = voices[i].is_default;
+    +    }
+    +    params->count = count;
+    +    free( voices );
+    +    TRACE( "%u voices\n", count );
+    +    return STATUS_SUCCESS;
+    +}
+    +
+    +static NTSTATUS tts_create( void *args )
+    +{
+    +    struct tts_create_params *params = args;
+    +    struct mac_tts *tts = mac_tts_create();
+    +
+    +    if (!tts) return STATUS_UNSUCCESSFUL;
+    +    params->handle = (UINT64)(ULONG_PTR)tts;
+    +    return STATUS_SUCCESS;
+    +}
+    +
+    +static NTSTATUS tts_destroy( void *args )
+    +{
+    +    struct tts_destroy_params *params = args;
+    +
+    +    mac_tts_destroy( get_tts( params->handle ) );
+    +    return STATUS_SUCCESS;
+    +}
+    +
+    +static NTSTATUS tts_speak( void *args )
+    +{
+    +    struct tts_speak_params *params = args;
+    +    const char *voice = (const char *)(ULONG_PTR)params->voice_id;
+    +
+    +    TRACE( "%u bytes, voice %s, rate %.2f, pitch %.2f, %u Hz\n", params->text_len, debugstr_a(voice),
+    +           params->rate, params->pitch, params->sample_rate );
+    +    if (params->sample_rate < 8000 || params->sample_rate > 48000) return STATUS_INVALID_PARAMETER;
+    +    if (mac_tts_speak( get_tts( params->handle ), (const char *)(ULONG_PTR)params->text, params->text_len,
+    +                       voice, params->rate, params->pitch, params->sample_rate ))
+    +        return STATUS_INVALID_PARAMETER;
+    +    return STATUS_SUCCESS;
+    +}
+    +
+    +static NTSTATUS tts_read( void *args )
+    +{
+    +    struct tts_read_params *params = args;
+    +    int done = 0;
+    +
+    +    params->read = mac_tts_read( get_tts( params->handle ), (void *)(ULONG_PTR)params->buffer, params->size,
+    +                                 params->timeout_ms, &done );
+    +    params->done = done;
+    +    return STATUS_SUCCESS;
+    +}
+    +
+    +static NTSTATUS tts_stop( void *args )
+    +{
+    +    struct tts_stop_params *params = args;
+    +
+    +    mac_tts_stop( get_tts( params->handle ) );
+    +    return STATUS_SUCCESS;
+    +}
+    +
+    +const unixlib_entry_t __wine_unix_call_funcs[] =
+    +{
+    +    tts_list_voices,
+    +    tts_create,
+    +    tts_destroy,
+    +    tts_speak,
+    +    tts_read,
+    +    tts_stop,
+    +};
+    +
+    +C_ASSERT( ARRAYSIZE(__wine_unix_call_funcs) == unix_funcs_count );
+    +
+    +#ifdef _WIN64
+    +
+    +/* All parameter structures have the same layout for 32-bit callers. */
+    +const unixlib_entry_t __wine_unix_call_wow64_funcs[] =
+    +{
+    +    tts_list_voices,
+    +    tts_create,
+    +    tts_destroy,
+    +    tts_speak,
+    +    tts_read,
+    +    tts_stop,
+    +};
+    +
+    +C_ASSERT( ARRAYSIZE(__wine_unix_call_wow64_funcs) == unix_funcs_count );
+    +
+    +#endif /* _WIN64 */
+    diff --git a/dlls/msttsengine/unixlib.h b/dlls/msttsengine/unixlib.h
+    new file mode 100644
+    index 0000000..0aa5d65
+    --- /dev/null
+    +++ b/dlls/msttsengine/unixlib.h
+    @@ -0,0 +1,106 @@
+    +/*
+    + * MSTTSEngine Unix interface (macOS speech synthesis).
+    + *
+    + * Copyright 2026 Gamey
+    + *
+    + * This library is free software; you can redistribute it and/or
+    + * modify it under the terms of the GNU Lesser General Public
+    + * License as published by the Free Software Foundation; either
+    + * version 2.1 of the License, or (at your option) any later version.
+    + *
+    + * This library is distributed in the hope that it will be useful,
+    + * but WITHOUT ANY WARRANTY; without even the implied warranty of
+    + * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+    + * Lesser General Public License for more details.
+    + *
+    + * You should have received a copy of the GNU Lesser General Public
+    + * License along with this library; if not, write to the Free Software
+    + * Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301, USA
+    + */
+    +
+    +#ifndef __WINE_MSTTSENGINE_UNIXLIB_H
+    +#define __WINE_MSTTSENGINE_UNIXLIB_H
+    +
+    +#include "windef.h"
+    +#include "winternl.h"
+    +#include "wine/unixlib.h"
+    +
+    +/* The engine's preferred format. If SpVoice's output asks for another PCM format, the engine produces that one
+    + * instead (SpVoice's own resampler needs a DMO that Wine may not have registered). */
+    +#define TTS_SAMPLE_RATE     24000
+    +#define TTS_CHANNELS        1
+    +#define TTS_BITS_PER_SAMPLE 16
+    +
+    +/* Every field has the same size in 32-bit and 64-bit code (pointers travel as UINT64), so the
+    + * same functions serve 64-bit and WoW64 callers. */
+    +
+    +#define TTS_VOICE_ID_LEN   256
+    +#define TTS_VOICE_NAME_LEN 128
+    +#define TTS_VOICE_LANG_LEN 32
+    +
+    +struct tts_voice_info
+    +{
+    +    char   id[TTS_VOICE_ID_LEN];        /* AVSpeechSynthesisVoice identifier, UTF-8 */
+    +    char   name[TTS_VOICE_NAME_LEN];    /* UTF-8 */
+    +    char   language[TTS_VOICE_LANG_LEN];/* BCP-47, e.g. en-US */
+    +    UINT32 gender;                      /* 0 unknown, 1 male, 2 female */
+    +    UINT32 quality;                     /* 1 default, 2 enhanced, 3 premium */
+    +    UINT32 is_default;                  /* the voice macOS uses for the current language */
+    +    UINT32 reserved;
+    +};
+    +
+    +struct tts_list_voices_params
+    +{
+    +    UINT64 voices;      /* struct tts_voice_info *, may be 0 to ask for the count */
+    +    UINT32 capacity;    /* entries in voices */
+    +    UINT32 count;       /* out: voices available (may be more than capacity) */
+    +};
+    +
+    +struct tts_create_params
+    +{
+    +    UINT64 handle;      /* out */
+    +};
+    +
+    +struct tts_destroy_params
+    +{
+    +    UINT64 handle;
+    +};
+    +
+    +struct tts_speak_params
+    +{
+    +    UINT64 handle;
+    +    UINT64 text;        /* const char *, UTF-8 */
+    +    UINT32 text_len;    /* bytes */
+    +    UINT32 sample_rate; /* of the 16-bit mono PCM tts_read returns, 8000 - 48000 */
+    +    UINT64 voice_id;    /* const char *, UTF-8, or 0 for the default voice */
+    +    float  rate;        /* AVSpeechUtterance rate, 0.0 - 1.0 (0.5 = normal) */
+    +    float  pitch;       /* AVSpeechUtterance pitchMultiplier, 0.5 - 2.0 */
+    +};
+    +
+    +struct tts_read_params
+    +{
+    +    UINT64 handle;
+    +    UINT64 buffer;      /* BYTE *, 16-bit PCM in the engine format */
+    +    UINT32 size;        /* bytes the buffer holds */
+    +    UINT32 timeout_ms;  /* how long to wait for audio */
+    +    UINT32 read;        /* out: bytes written into buffer */
+    +    UINT32 done;        /* out: the utterance is finished and everything was read */
+    +};
+    +
+    +struct tts_stop_params
+    +{
+    +    UINT64 handle;
+    +};
+    +
+    +enum msttsengine_funcs
+    +{
+    +    unix_tts_list_voices,
+    +    unix_tts_create,
+    +    unix_tts_destroy,
+    +    unix_tts_speak,
+    +    unix_tts_read,
+    +    unix_tts_stop,
+    +    unix_funcs_count,
+    +};
+    +
+    +#endif /* __WINE_MSTTSENGINE_UNIXLIB_H */
+    diff --git a/dlls/msttsengine/voices.c b/dlls/msttsengine/voices.c
+    new file mode 100644
+    index 0000000..397d5c1
+    --- /dev/null
+    +++ b/dlls/msttsengine/voices.c
+    @@ -0,0 +1,208 @@
+    +/*
+    + * MSTTSEngine: SAPI voice tokens for the macOS voices.
+    + *
+    + * Copyright 2026 Gamey
+    + *
+    + * This library is free software; you can redistribute it and/or
+    + * modify it under the terms of the GNU Lesser General Public
+    + * License as published by the Free Software Foundation; either
+    + * version 2.1 of the License, or (at your option) any later version.
+    + *
+    + * This library is distributed in the hope that it will be useful,
+    + * but WITHOUT ANY WARRANTY; without even the implied warranty of
+    + * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+    + * Lesser General Public License for more details.
+    + *
+    + * You should have received a copy of the GNU Lesser General Public
+    + * License along with this library; if not, write to the Free Software
+    + * Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301, USA
+    + */
+    +
+    +#include <stdarg.h>
+    +#include <stdlib.h>
+    +#include <string.h>
+    +
+    +#include "windef.h"
+    +#include "winbase.h"
+    +#include "winnls.h"
+    +#include "winreg.h"
+    +
+    +#include "wine/debug.h"
+    +
+    +#include "ttseng_private.h"
+    +#include "unixlib.h"
+    +
+    +WINE_DEFAULT_DEBUG_CHANNEL(msttsengine);
+    +
+    +#define VOICES_KEY  L"SOFTWARE\\Microsoft\\Speech\\Voices"
+    +#define TOKENS_KEY  VOICES_KEY L"\\Tokens"
+    +#define PREFIX      L"MacOS_"
+    +#define ENGINE_CLSID L"{C64501F6-E6E6-451F-A150-25D0839BC510}"
+    +
+    +static const REGSAM views[] = { KEY_WOW64_64KEY, KEY_WOW64_32KEY };
+    +
+    +static void set_string(HKEY key, const WCHAR *name, const WCHAR *value)
+    +{
+    +    RegSetValueExW(key, name, 0, REG_SZ, (const BYTE *)value, (wcslen(value) + 1) * sizeof(WCHAR));
+    +}
+    +
+    +static void utf8_to_w(const char *in, WCHAR *out, int size)
+    +{
+    +    if (!MultiByteToWideChar(CP_UTF8, 0, in, -1, out, size)) out[0] = 0;
+    +    out[size - 1] = 0;
+    +}
+    +
+    +/* "com.apple.voice.compact.en-US.Samantha" -> "MacOS_voice_compact_en_US_Samantha" */
+    +static void token_name(const char *id, WCHAR *out, int size)
+    +{
+    +    const char *p = !strncmp(id, "com.apple.", 10) ? id + 10 : id;
+    +    int n = wcslen(PREFIX);
+    +
+    +    wcscpy(out, PREFIX);
+    +    for (; *p && n < size - 1; p++)
+    +        out[n++] = ((*p >= 'a' && *p <= 'z') || (*p >= 'A' && *p <= 'Z') || (*p >= '0' && *p <= '9')) ? *p : '_';
+    +    out[n] = 0;
+    +}
+    +
+    +static void delete_our_tokens(HKEY tokens)
+    +{
+    +    WCHAR name[256];
+    +    DWORD size, i = 0;
+    +
+    +    for (;;)
+    +    {
+    +        size = ARRAY_SIZE(name);
+    +        if (RegEnumKeyExW(tokens, i, name, &size, NULL, NULL, NULL, NULL)) break;
+    +        if (!wcsncmp(name, PREFIX, wcslen(PREFIX))) RegDeleteTreeW(tokens, name);
+    +        else i++;
+    +    }
+    +}
+    +
+    +static BOOL lang_matches(const char *voice, const char *want)
+    +{
+    +    size_t n = strlen(want);
+    +    return !_strnicmp(voice, want, n) && (!voice[n] || voice[n] == '-' || voice[n] == '_');
+    +}
+    +
+    +/* WINE_TTS_VOICE picks the default voice: a voice identifier, a voice name or a language (en-US, en).
+    + * Without it, the voice macOS uses for its own language is the default. */
+    +static int pick_default(const struct tts_voice_info *voices, unsigned int count)
+    +{
+    +    const char *want = getenv("WINE_TTS_VOICE");
+    +    unsigned int i;
+    +    int best = -1;
+    +
+    +    if (want && *want)
+    +    {
+    +        for (i = 0; i < count; i++) if (!strcmp(voices[i].id, want)) return i;
+    +        for (i = 0; i < count; i++) if (!_stricmp(voices[i].name, want)) return i;
+    +        for (i = 0; i < count; i++)
+    +            if (lang_matches(voices[i].language, want) && (best < 0 || voices[i].quality > voices[best].quality))
+    +                best = i;
+    +        if (best >= 0) return best;
+    +        WARN("WINE_TTS_VOICE=%s matches no macOS voice; using the macOS default.\n", debugstr_a(want));
+    +    }
+    +    for (i = 0; i < count; i++) if (voices[i].is_default) return i;
+    +    return count ? 0 : -1;
+    +}
+    +
+    +static void write_token(HKEY tokens, const struct tts_voice_info *voice)
+    +{
+    +    WCHAR name[256], id[TTS_VOICE_ID_LEN], display[TTS_VOICE_NAME_LEN], lang[TTS_VOICE_LANG_LEN];
+    +    WCHAR desc[512], lcid_str[16], ui_str[16];
+    +    HKEY key, attrs;
+    +    LCID lcid;
+    +
+    +    token_name(voice->id, name, ARRAY_SIZE(name));
+    +    utf8_to_w(voice->id, id, ARRAY_SIZE(id));
+    +    utf8_to_w(voice->name, display, ARRAY_SIZE(display));
+    +    utf8_to_w(voice->language, lang, ARRAY_SIZE(lang));
+    +    swprintf(desc, ARRAY_SIZE(desc), L"%ls (%ls%ls)", display,
+    +             voice->quality == 3 ? L"Premium, " : voice->quality == 2 ? L"Enhanced, " : L"", lang);
+    +    lcid = LocaleNameToLCID(lang, 0);
+    +    swprintf(lcid_str, ARRAY_SIZE(lcid_str), L"%x", lcid ? lcid : 0x409);
+    +    swprintf(ui_str, ARRAY_SIZE(ui_str), L"%x", GetUserDefaultUILanguage());
+    +
+    +    if (RegCreateKeyExW(tokens, name, 0, NULL, 0, KEY_ALL_ACCESS, NULL, &key, NULL)) return;
+    +    set_string(key, NULL, desc);
+    +    set_string(key, lcid_str, desc);
+    +    set_string(key, L"409", desc);
+    +    set_string(key, ui_str, desc);   /* programs ask for the name in their UI language (Overwatch: 407 on a German Mac) */
+    +    set_string(key, L"CLSID", ENGINE_CLSID);
+    +    set_string(key, L"VoiceId", id);
+    +
+    +    if (!RegCreateKeyExW(key, L"Attributes", 0, NULL, 0, KEY_ALL_ACCESS, NULL, &attrs, NULL))
+    +    {
+    +        set_string(attrs, L"Name", display);
+    +        set_string(attrs, L"Gender", voice->gender == 1 ? L"Male" : voice->gender == 2 ? L"Female" : L"Neutral");
+    +        set_string(attrs, L"Age", L"Adult");
+    +        set_string(attrs, L"Language", lcid_str);
+    +        set_string(attrs, L"Vendor", L"Apple");
+    +        RegCloseKey(attrs);
+    +    }
+    +    RegCloseKey(key);
+    +}
+    +
+    +HRESULT register_voices(void)
+    +{
+    +    struct tts_list_voices_params params = { 0 };
+    +    struct tts_voice_info *voices;
+    +    WCHAR default_token[512], name[256];
+    +    unsigned int i, v, count;
+    +    int def;
+    +
+    +    if (TTS_CALL(tts_list_voices, &params)) return E_FAIL;
+    +    if (!params.count)
+    +    {
+    +        WARN("macOS reports no voices.\n");
+    +        return S_FALSE;
+    +    }
+    +    if (!(voices = calloc(params.count, sizeof(*voices)))) return E_OUTOFMEMORY;
+    +    params.voices = (UINT64)(ULONG_PTR)voices;
+    +    params.capacity = params.count;
+    +    if (TTS_CALL(tts_list_voices, &params))
+    +    {
+    +        free(voices);
+    +        return E_FAIL;
+    +    }
+    +    count = min(params.count, params.capacity);
+    +    def = pick_default(voices, count);
+    +
+    +    for (v = 0; v < ARRAY_SIZE(views); v++)
+    +    {
+    +        HKEY tokens, root;
+    +
+    +        if (RegCreateKeyExW(HKEY_LOCAL_MACHINE, TOKENS_KEY, 0, NULL, 0, KEY_ALL_ACCESS | views[v], NULL, &tokens, NULL))
+    +            continue;
+    +        delete_our_tokens(tokens);
+    +        for (i = 0; i < count; i++) write_token(tokens, &voices[i]);
+    +        RegCloseKey(tokens);
+    +
+    +        if (def >= 0 && !RegOpenKeyExW(HKEY_LOCAL_MACHINE, VOICES_KEY, 0, KEY_ALL_ACCESS | views[v], &root))
+    +        {
+    +            token_name(voices[def].id, name, ARRAY_SIZE(name));
+    +            swprintf(default_token, ARRAY_SIZE(default_token), L"HKEY_LOCAL_MACHINE\\%ls\\%ls", TOKENS_KEY, name);
+    +            set_string(root, L"DefaultDefaultTokenId", default_token);
+    +            RegCloseKey(root);
+    +        }
+    +    }
+    +
+    +    TRACE("registered %u macOS voices, default %s.\n", count, def >= 0 ? debugstr_a(voices[def].id) : "none");
+    +    free(voices);
+    +    return S_OK;
+    +}
+    +
+    +HRESULT unregister_voices(void)
+    +{
+    +    unsigned int v;
+    +
+    +    for (v = 0; v < ARRAY_SIZE(views); v++)
+    +    {
+    +        HKEY tokens;
+    +
+    +        if (RegOpenKeyExW(HKEY_LOCAL_MACHINE, TOKENS_KEY, 0, KEY_ALL_ACCESS | views[v], &tokens)) continue;
+    +        delete_our_tokens(tokens);
+    +        RegCloseKey(tokens);
+    +    }
+    +    return S_OK;
+    +}
+    diff --git a/loader/wine.inf.in b/loader/wine.inf.in
+    index 942a2cf..0060f53 100644
+    --- a/loader/wine.inf.in
+    +++ b/loader/wine.inf.in
+    @@ -698,6 +698,7 @@ HKLM,SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\x86,"Version",2,"14.42.344
+     11,,msmpeg2vdec.dll,1
+     11,,msvdsp.dll,1
+     11,,msvproc.dll,1
+    +11,Speech\Engines\TTS,msttsengine.dll,1
+     11,,qcap.dll,1
+     11,,qedit.dll,1
+     11,,resampledmo.dll,1
+provides:
+  - sapi-tts-engine
