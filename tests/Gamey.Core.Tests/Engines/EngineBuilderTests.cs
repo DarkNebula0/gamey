@@ -167,9 +167,10 @@ public class EngineBuilderTests : IDisposable
         Assert.Contains(result.Ran, u => u == "patch p1");
         Assert.Contains(result.Ran, u => u == "mylib: build");
         var order = events.All.Where(e => e.Event == "start").Select(e => e.Unit).ToList();
+        Assert.True(order.IndexOf("mytool: install") < order.IndexOf("unpack wine source"));   // dependencies first: they don't depend on patches
+        Assert.True(order.IndexOf("mylib: build") < order.IndexOf("unpack wine source"));
         Assert.True(order.IndexOf("unpack wine source") < order.IndexOf("patch p1"));
-        Assert.True(order.IndexOf("patch p1") < order.IndexOf("mytool: install"));
-        Assert.True(order.IndexOf("mylib: build") < order.IndexOf("wine: configure"));
+        Assert.True(order.IndexOf("patch p1") < order.IndexOf("wine: configure"));
         Assert.True(order.IndexOf("wine: compile") < order.IndexOf("wine: assemble"));
     }
 
@@ -223,6 +224,42 @@ public class EngineBuilderTests : IDisposable
         Assert.Equal(new[] { "wine: compile", "wine: assemble" }, result.Ran);
         Assert.Contains("mylib: build", result.Skipped);
         Assert.Contains("wine: arch-check", result.Skipped);
+    }
+
+    [Fact]
+    public async Task Changing_a_patch_keeps_the_dependency_builds()
+    {
+        AllowCompile();
+        await Builder().BuildAsync(Resolve());
+
+        File.WriteAllText(Path.Combine(Recipes, "patches", "p1.patch"), PatchText.Replace("return 0;", "return 2;"));
+        File.WriteAllText(Path.Combine(Recipes, "patches", "p1.yml"),
+            $"name: p1\nkind: patch\nbase: base-1\nlicense: MIT\nsource:\n  file: p1.patch\n  sha256: {Hashing.Sha256File(Path.Combine(Recipes, "patches", "p1.patch"))}\n  strip: 1\n");
+        var resolved = Resolve();
+        var result = await Builder().BuildAsync(resolved);
+
+        Assert.Contains("mylib: build", result.Skipped);
+        Assert.Contains("mytool: install", result.Skipped);
+        Assert.Contains("patch p1", result.Ran);
+        Assert.Contains("wine: compile", result.Ran);
+        var engineDir = new EngineStore(Home).DirFor("mini", resolved.EngineFingerprint!);
+        Assert.Equal("int main() { return 2; }\n", File.ReadAllText(Path.Combine(engineDir, "share", "hello.c")));
+    }
+
+    [Fact]
+    public async Task The_compiler_cache_puts_compiler_links_first_in_path()
+    {
+        var fake = Path.Combine(_dir, "fake-ccache");
+        File.WriteAllText(fake, "#!/bin/sh\nexit 0\n");
+        var builder = Builder();
+        var cache = builder.CompilerCache(new BuildOptions { CcacheProgram = fake });
+
+        Assert.NotNull(cache);
+        Assert.Equal(fake, new FileInfo(Path.Combine(cache!.LinkDir, "clang")).LinkTarget);
+        Assert.Equal(fake, new FileInfo(Path.Combine(cache.LinkDir, "x86_64-w64-mingw32-clang")).LinkTarget);
+        Assert.StartsWith(Home, cache.Dir);
+        Assert.Null(builder.CompilerCache(new BuildOptions { CompilerCache = false }));
+        Assert.Null(builder.CompilerCache(new BuildOptions { CcacheProgram = Path.Combine(_dir, "missing") }));
     }
 
     [Fact]

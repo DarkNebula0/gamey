@@ -25,6 +25,12 @@ public sealed class BuildOptions
     public bool Force { get; set; }
     /// <summary>Redo everything from the first unit whose name contains this text.</summary>
     public string? FromStep { get; set; }
+    /// <summary>Use ccache (if installed) so files that didn't change between builds aren't compiled again.</summary>
+    public bool CompilerCache { get; set; } = true;
+    /// <summary>The ccache program; null: looked up in PATH, /opt/homebrew/bin and /usr/local/bin.</summary>
+    public string? CcacheProgram { get; set; }
+    /// <summary>How big the compiler cache may grow (ccache's CCACHE_MAXSIZE). One Wine build is about 1–2 GB.</summary>
+    public string CompilerCacheSize { get; set; } = "50G";
 }
 
 public sealed record BuildResult(string EngineDir, bool AlreadyBuilt, TimeSpan Elapsed, IReadOnlyList<string> Ran, IReadOnlyList<string> Skipped);
@@ -183,24 +189,10 @@ public sealed class EngineBuilder
             progress?.Report(new BuildProgress(unit, "done"));
         }
 
-        // 1. Wine's source, then the patches in order.
-        var wineSrc = Path.Combine(work, "src", "wine");
-        await Unit("unpack wine source", $"{archiveSha}|{engine.Base!.Subtree}", async _ =>
-        {
-            if (Directory.Exists(wineSrc)) Directory.Delete(wineSrc, true);
-            await PatchTools.ExtractBaseAsync(archive, engine.Base.Subtree, wineSrc, ct);
-        }, () => Directory.Exists(wineSrc) && Directory.EnumerateFileSystemEntries(wineSrc).Any());
+        var cache = CompilerCache(options);
 
-        foreach (var p in resolved.Patches)
-            await Unit($"patch {p.Name}", $"{p.Def.Source!.Sha256}|{p.Def.Source.Strip}", async log =>
-            {
-                var file = await tools.FetchPatchAsync(p.Def, ct);
-                var r = await PatchTools.ApplyAsync(wineSrc, file, p.Def.Source.Strip, ct);
-                await File.WriteAllTextAsync(log, r.Stdout + r.Stderr, ct);
-                if (!r.Ok) throw new EngineBuildException($"The patch '{p.Name}' doesn't apply (requested by {p.RequestedBy}):\n{r.Tail(8)}", log);
-            });
-
-        // 2. Dependencies, in the order the engine lists them.
+        // 1. Dependencies, in the order the engine lists them. They come first in the chain because they don't depend
+        //    on Wine's patches: changing a patch (the common case) keeps the ~10-minute library builds.
         foreach (var d in engine.Dependencies)
         {
             var depSrc = Path.Combine(work, "src", d.Name!);
@@ -217,7 +209,7 @@ public sealed class EngineBuilder
                 await Unit($"{d.Name}: {step.Name}", Canonical(step), async log =>
                 {
                     if (d.Role == "tool" && ToolInstalled(d)) return;
-                    await RunStepAsync($"{d.Name}: {step.Name}", step, Vars(engine, id, d.Name!, d, Path.Combine(work, "src", d.Name!), options, building), Env(engine, id, building), log, progress, ct);
+                    await RunStepAsync($"{d.Name}: {step.Name}", step, Vars(engine, id, d.Name!, d, Path.Combine(work, "src", d.Name!), options, building), Env(engine, id, building, cache), log, progress, ct);
                     if (d.Role == "tool" && step == d.Steps[^1])
                     {
                         Directory.CreateDirectory(ToolPrefix(d));
@@ -226,10 +218,30 @@ public sealed class EngineBuilder
                 });
         }
 
+        // 2. Wine's source, then the patches in order.
+        var wineSrc = Path.Combine(work, "src", "wine");
+        // Keyed by the whole patch series: a changed patch must go onto clean source, not onto the old patched tree.
+        // Unpacking takes seconds; the compiler cache keeps unchanged files from being compiled again.
+        var series = string.Join(",", resolved.Patches.Select(p => $"{p.Name}:{p.Def.Source!.Sha256}:{p.Def.Source.Strip}"));
+        await Unit("unpack wine source", $"{archiveSha}|{engine.Base!.Subtree}|{series}", async _ =>
+        {
+            if (Directory.Exists(wineSrc)) Directory.Delete(wineSrc, true);
+            await PatchTools.ExtractBaseAsync(archive, engine.Base.Subtree, wineSrc, ct);
+        }, () => Directory.Exists(wineSrc) && Directory.EnumerateFileSystemEntries(wineSrc).Any());
+
+        foreach (var p in resolved.Patches)
+            await Unit($"patch {p.Name}", $"{p.Def.Source!.Sha256}|{p.Def.Source.Strip}", async log =>
+            {
+                var file = await tools.FetchPatchAsync(p.Def, ct);
+                var r = await PatchTools.ApplyAsync(wineSrc, file, p.Def.Source.Strip, ct);
+                await File.WriteAllTextAsync(log, r.Stdout + r.Stderr, ct);
+                if (!r.Ok) throw new EngineBuildException($"The patch '{p.Name}' doesn't apply (requested by {p.RequestedBy}):\n{r.Tail(8)}", log);
+            });
+
         // 3. Wine itself.
         foreach (var step in engine.Build)
             await Unit($"wine: {step.Name}", Canonical(step), log =>
-                RunStepAsync($"wine: {step.Name}", step, Vars(engine, id, "wine", null, wineSrc, options, building), Env(engine, id, building), log, progress, ct));
+                RunStepAsync($"wine: {step.Name}", step, Vars(engine, id, "wine", null, wineSrc, options, building), Env(engine, id, building, cache), log, progress, ct));
 
         // 4. Done: check, describe and move into place in one step.
         if (!File.Exists(Path.Combine(building, "bin", "wine")))
@@ -292,11 +304,13 @@ public sealed class EngineBuilder
         };
     }
 
-    /// <summary>The environment every step starts from: managed tools first, then the caller's PATH, then the system's.</summary>
-    private Dictionary<string, string> Env(EngineDefinition engine, string id, string engineDir)
+    /// <summary>The environment every step starts from: managed tools first, then the caller's PATH, then the system's.
+    /// With a compiler cache, its compiler links come before everything else.</summary>
+    private Dictionary<string, string> Env(EngineDefinition engine, string id, string engineDir, CompilerCacheSetup? cache = null)
     {
         var bins = engine.Dependencies.Where(d => d.Role == "tool" && d.Sha256 is not null)
             .Select(d => Path.Combine(ToolPrefix(d), "bin")).Where(Directory.Exists);
+        if (cache is not null) bins = bins.Prepend(cache.LinkDir);
         var path = string.Join(':', bins.Concat((Environment.GetEnvironmentVariable("PATH") ?? "").Split(':', StringSplitOptions.RemoveEmptyEntries))
             .Concat(["/usr/bin", "/bin", "/usr/sbin", "/sbin"]).Distinct());
         var env = new Dictionary<string, string>
@@ -308,8 +322,60 @@ public sealed class EngineBuilder
             ["LC_ALL"] = "C",
         };
         if (Environment.GetEnvironmentVariable("DEVELOPER_DIR") is { Length: > 0 } dev) env["DEVELOPER_DIR"] = dev;
+        if (cache is not null)
+        {
+            env["CCACHE_DIR"] = cache.Dir;
+            env["CCACHE_MAXSIZE"] = cache.MaxSize;
+            // Wine's source is unpacked fresh for every build, so every file looks new: compare contents, not times.
+            env["CCACHE_SLOPPINESS"] = "include_file_mtime,include_file_ctime,time_macros";
+        }
         return env;
     }
+
+    // ---------------------------------------------------------------- compiler cache
+
+    /// <summary>ccache, used through links named like the compilers ("masquerade" mode): build steps and recipes stay as
+    /// they are, and the engine's fingerprint doesn't change, because the cache gives back exactly what the compiler would.</summary>
+    public sealed record CompilerCacheSetup(string Program, string Dir, string LinkDir, string MaxSize);
+
+    // The compiler names Wine's and the libraries' configure scripts look for (Mac side and llvm-mingw's Windows side).
+    private static readonly string[] CachedCompilers =
+    [
+        "cc", "c++", "clang", "clang++", "gcc", "g++",
+        "x86_64-w64-mingw32-clang", "x86_64-w64-mingw32-clang++", "x86_64-w64-mingw32-gcc", "x86_64-w64-mingw32-g++",
+        "i686-w64-mingw32-clang", "i686-w64-mingw32-clang++", "i686-w64-mingw32-gcc", "i686-w64-mingw32-g++",
+    ];
+
+    public string CompilerCacheDir => Path.Combine(_home, "cache", "ccache");
+
+    /// <summary>Sets up the compiler links, or null when the cache is switched off or ccache isn't installed.</summary>
+    public CompilerCacheSetup? CompilerCache(BuildOptions options)
+    {
+        if (!options.CompilerCache) return null;
+        var program = options.CcacheProgram ?? FindCcache();
+        if (program is null || !File.Exists(program)) return null;
+        var links = Path.Combine(_home, "cache", "ccache-bin");
+        Directory.CreateDirectory(links);
+        Directory.CreateDirectory(CompilerCacheDir);
+        // The size limit also goes into the cache's own config, so `ccache --dir … -s` outside a build shows it too.
+        var conf = Path.Combine(CompilerCacheDir, "ccache.conf");
+        var wanted = $"max_size = {options.CompilerCacheSize}\n";
+        if (!File.Exists(conf) || File.ReadAllText(conf) != wanted) File.WriteAllText(conf, wanted);
+        foreach (var name in CachedCompilers)
+        {
+            var link = Path.Combine(links, name);
+            var info = new FileInfo(link);
+            if (info.LinkTarget == program) continue;
+            if (info.Exists || info.LinkTarget is not null) File.Delete(link);
+            File.CreateSymbolicLink(link, program);
+        }
+        return new CompilerCacheSetup(program, CompilerCacheDir, links, options.CompilerCacheSize);
+    }
+
+    private static string? FindCcache() =>
+        (Environment.GetEnvironmentVariable("PATH") ?? "").Split(':', StringSplitOptions.RemoveEmptyEntries)
+            .Concat(["/opt/homebrew/bin", "/usr/local/bin"])
+            .Select(d => Path.Combine(d, "ccache")).FirstOrDefault(File.Exists);
 
     private static string ResolveProgram(string program, string cwd, string path)
     {

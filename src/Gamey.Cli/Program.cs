@@ -33,7 +33,7 @@ const string Usage = """
       gamey engine doctor <engine>                    check the tools the build needs
       gamey engine prepare <engine>                   install the missing build tools (bison, mingw…) into Gamey's own toolchains folder
       gamey engine fetch <engine>                     download the source (prints its sha256 to pin)
-      gamey engine build --recipe <recipe> | --bottle <bottle> [--jobs N] [--clean] [--force] [--from <step>]
+      gamey engine build --recipe <recipe> | --bottle <bottle> [--jobs N] [--clean] [--force] [--from <step>] [--no-ccache]
                                                       build the recipe's engine; stops and resumes where it left off
       gamey engine status --recipe <recipe>           built? how far did the last build get?
       gamey engine clean <engine>                     delete that engine's work and library folders (not the finished engine)
@@ -563,8 +563,12 @@ static async Task<int> EngineBuild_(string verb, string recipesRoot, Func<string
     {
         Clean = args.Contains("--clean"), Force = args.Contains("--force"), FromStep = optOrNull("--from"),
         Jobs = int.TryParse(optOrNull("--jobs"), out var j) && j > 0 ? j : Environment.ProcessorCount,
+        CompilerCache = !args.Contains("--no-ccache"),
     };
     Console.WriteLine($"Building engine {r.EngineId} for recipe '{recipe}' ({r.Patches.Count} patch(es), {r.EngineDefinition.Dependencies.Count} dependencies, {options.Jobs} jobs)");
+    var cache = builder.CompilerCache(options);
+    Console.WriteLine(cache is not null ? $"  compiler cache: ccache in {cache.Dir} (up to {cache.MaxSize}; unchanged files aren't compiled again)"
+        : options.CompilerCache ? "  compiler cache: off – install ccache (brew install ccache) so unchanged files aren't compiled again" : "  compiler cache: off (--no-ccache)");
     try
     {
         var result = await builder.BuildAsync(r, options, new ConsoleProgress(), ConsoleCancel.Token);
@@ -572,6 +576,9 @@ static async Task<int> EngineBuild_(string verb, string recipesRoot, Func<string
         if (result.AlreadyBuilt) { Console.WriteLine($"Already built: {result.EngineDir}\n(use --force to build it again)"); return 0; }
         Console.WriteLine($"✔ Built in {result.Elapsed:hh\\:mm\\:ss}: {result.EngineDir}");
         Console.WriteLine($"  {result.Ran.Count} step(s) run, {result.Skipped.Count} reused from an earlier build.");
+        if (cache is not null && Proc.Run(cache.Program, ["--dir", cache.Dir, "--show-stats"]) is { Ok: true } stats)
+            foreach (var line in stats.Stdout.Split('\n').Where(l => l.TrimStart().StartsWith("Hits:") || l.TrimStart().StartsWith("Cache size")).Take(2))
+                Console.WriteLine($"  compiler cache {line.Trim()}");
         Console.WriteLine($"  Use it:  gamey bottle recreate <bottle>   (bottles of this recipe now find it)");
         return 0;
     }
