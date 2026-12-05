@@ -78,9 +78,13 @@ public sealed partial class BottleService
         var plan = await PlanAsync(slug, options, ct).ConfigureAwait(false);
         var bottle = plan.Bottle;
         var settings = plan.Settings;
+        // A run in another prefix (a test's plain-Wine control) leaves the bottle alone: no runtime overlay and no
+        // relinking of its wine_dlls, which may point at files only the runtime engine has (metalfx-dlss → nvngx).
         if (options.PrefixOverride is null)
+        {
             await Engines.RuntimeOverlay.ApplyAsync(Home, _recipesRoot, bottle.Layout, settings.Runtimes, ct).ConfigureAwait(false);   // no-op when already in place
-        WineDllLinks.Apply(bottle.Layout, plan.Wine, settings, Home);
+            WineDllLinks.Apply(bottle.Layout, plan.Wine, settings, Home);
+        }
 
         var args = new List<string> { program };
         args.AddRange(arguments);

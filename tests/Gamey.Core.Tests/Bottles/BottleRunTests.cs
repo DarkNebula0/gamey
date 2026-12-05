@@ -46,6 +46,24 @@ public class BottleRunTests : BottleTestBase
     }
 
     [Fact]
+    public async Task A_run_in_another_prefix_leaves_the_bottles_wine_dlls_alone()
+    {
+        // endfield-gryphlink uses metalfx-dlss, whose nvngx.dll exists only in the engine with D3DMetal merged in;
+        // a test's plain-Wine control runs in a scratch prefix and must neither need it nor relink the bottle.
+        var s = Service();
+        await s.CreateAsync("Scratch test", "endfield-gryphlink");
+        var scratch = Directory.CreateTempSubdirectory("gamey-scratch").FullName;
+        Wine.Commands.Clear();
+
+        var r = await s.RunAsync("scratch-test", "probe.exe", [], new RunOptions { PrefixOverride = scratch });
+
+        Assert.Equal(0, r.ExitCode);
+        Assert.Equal(scratch, Assert.Single(Wine.Commands).Env["WINEPREFIX"]);
+        Assert.False(Directory.Exists(WineDllLinks.Root(s.Get("scratch-test").Layout)));
+        Directory.Delete(scratch, true);
+    }
+
+    [Fact]
     public async Task Refuses_a_bottle_that_is_not_ready()
     {
         var s = Service(wineAvailable: false);
