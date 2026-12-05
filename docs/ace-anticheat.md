@@ -50,4 +50,4 @@ fallback.
 
 - `gamey start <bottle> --debug ace-log`: an abort names the missing function (`unimplemented function ntoskrnl.exe.X`).
 - `sdklogs/OneChannelLC.log` in the game folder: `Not found matched name` means the launcher parent check failed.
-- Rounds are written into the Obsidian note `Gamey/Endfield.md`.
+- Rounds are written into the Obsidian note `Gamey/Games/Arknights Endfield/Arknights Endfield.md`.
