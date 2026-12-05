@@ -34,7 +34,6 @@ changed; in Gamey's copy your edits survive updates, and you can turn them into 
 ```sh
 dotnet build src/Gamey.Cli        # → src/Gamey.Cli/bin/Debug/net11.0/Gamey.Cli
 dotnet test                       # includes checks that every recipe resolves and follows the style
-brew install ccache               # optional: engine rebuilds in minutes instead of 20+
 ```
 
 ## The commands you need most

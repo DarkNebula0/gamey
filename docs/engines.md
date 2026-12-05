@@ -33,7 +33,20 @@ Every compiler the build calls (clang, gcc and the mingw cross compilers) goes t
 keeps the cache in `<storage>/cache/ccache` (limit 50 GB). After the build it prints the hit rate.
 
 - A Wine build after changing a patch takes about 6 minutes instead of 20+ (99 % hits).
-- `--no-ccache` builds without it. Install it with `brew install ccache`; without ccache the build just runs uncached.
+- The engine brings its own ccache (a pinned release binary, the first tool under `dependencies:`), so no Homebrew is
+  needed; a ccache on `PATH` or from Homebrew is used if there is one. `--no-ccache` builds without it.
+
+## Building from the app
+
+The Library's **Build engine** button does the same as `gamey engine build --bottle <bottle>`, for people who never
+open a terminal (`EngineReadiness`, `Library.BuildEngineAsync`):
+- First it lists what the Mac needs. Apple's Command Line Tools (compiler, SDK, make, flex, m4, git) and Rosetta get
+  an **Install** button that opens macOS's own installer (Rosetta asks for an administrator password). Tools under the
+  engine's `dependencies:` (ccache, llvm-mingw, bison, pkgconf) Gamey installs itself during the build. Less than
+  10 GB free space blocks the build.
+- Then a progress bar counts the steps (`EngineBuilder.StepCount`), shows the current step and its latest output line,
+  and **Stop** keeps everything done so far: the next press continues there.
+- When the engine is built, the bottle is set up and the button says **Play**.
 
 ## The Game Mode app
 
