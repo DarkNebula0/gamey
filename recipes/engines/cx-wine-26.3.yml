@@ -43,6 +43,19 @@ environment:
 # Placeholders: {source} {build} {prefix} {deps} {tools} {install} {engine} {work} {home} {jobs} {sdk}
 dependencies:
   # ── tools ────────────────────────────────────────────────
+  - name: ccache                        # compiler cache: a rebuild after a patch change takes minutes, not 20+
+    role: tool
+    url: https://github.com/ccache/ccache/releases/download/v4.14.4/ccache-4.14.4-darwin.tar.gz
+    sha256: de1429cbcd37d761c5b01153aa99f6f7df7b9a6796d0bd6661bea72782954c72
+    subtree: ccache-4.14.4-darwin
+    steps:
+      - name: install
+        script: |
+          mkdir -p "{prefix}/bin"
+          cp ccache "{prefix}/bin/ccache"
+      - name: check
+        script: |
+          "{prefix}/bin/ccache" --version
   - name: llvm-mingw                    # compiles Wine's Windows side (32-bit and 64-bit)
     role: tool
     url: https://github.com/mstorsjo/llvm-mingw/releases/download/20251216/llvm-mingw-20251216-ucrt-macos-universal.tar.xz

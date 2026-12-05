@@ -187,7 +187,7 @@ public partial class BottlesViewModel : ViewModelBase
     {
         BottleStatus.Ready => $"'{b.Config.Name}' is ready.",
         BottleStatus.NeedsRuntime => $"'{b.Config.Name}' was created, but it needs Apple's D3DMetal first. Get it with:  gamey runtime get d3dmetal  (or use the Library tab) — then press Initialize.",
-        BottleStatus.NeedsEngine => $"'{b.Config.Name}' was created, but its engine ({b.Config.Settings.Engine}) hasn't been built yet. Build it in a terminal with:  gamey engine build --recipe {b.Config.Recipe}  — then press Recreate.",
+        BottleStatus.NeedsEngine => $"'{b.Config.Name}' was created, but its engine ({b.Config.Settings.Engine}) hasn't been built yet. Build it from the Library tab (“Build engine”), or in a terminal with  gamey engine build --bottle {b.Slug}  and then press Initialize.",
         BottleStatus.NeedsWine => $"'{b.Config.Name}' was created, but Wine wasn't found. Install Wine or set GAMEY_WINE (or 'wine: program:' in the recipe), then press Initialize.",
         BottleStatus.Failed => $"Wine setup for '{b.Config.Name}' failed – see the log below.",
         _ => $"'{b.Config.Name}': {b.Status}",

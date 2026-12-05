@@ -155,7 +155,10 @@ public sealed class EngineBuilder
         using var _ = lockFile;
 
         var tools = new PatchTools(_home);
-        var (archive, archiveSha) = await tools.FetchBaseAsync(engine, null, ct);
+        progress?.Report(new BuildProgress("download wine source", "start"));
+        var (archive, archiveSha) = await tools.FetchBaseAsync(engine, (got, total) =>
+            progress?.Report(new BuildProgress("download wine source", "line", total is > 0 ? $"{got / 1048576} of {total / 1048576} MB" : $"{got / 1048576} MB")), ct);
+        progress?.Report(new BuildProgress("download wine source", "done"));
 
         var ran = new List<string>();
         var skipped = new List<string>();
@@ -189,7 +192,7 @@ public sealed class EngineBuilder
             progress?.Report(new BuildProgress(unit, "done"));
         }
 
-        var cache = CompilerCache(options);
+        var cache = CompilerCache(options);   // null until a ccache is there: then it switches on once the engine's own ccache tool is installed
 
         // 1. Dependencies, in the order the engine lists them. They come first in the chain because they don't depend
         //    on Wine's patches: changing a patch (the common case) keeps the ~10-minute library builds.
@@ -216,6 +219,7 @@ public sealed class EngineBuilder
                         await File.WriteAllTextAsync(ToolMarker(ToolPrefix(d)), $"{d.Name} {d.Sha256}\n", ct);
                     }
                 });
+            cache ??= CompilerCache(options);
         }
 
         // 2. Wine's source, then the patches in order.
@@ -372,10 +376,19 @@ public sealed class EngineBuilder
         return new CompilerCacheSetup(program, CompilerCacheDir, links, options.CompilerCacheSize);
     }
 
-    private static string? FindCcache() =>
+    /// <summary>A ccache on PATH, from Homebrew, or the one an engine installed as a tool into Gamey's toolchains folder.</summary>
+    private string? FindCcache() =>
         (Environment.GetEnvironmentVariable("PATH") ?? "").Split(':', StringSplitOptions.RemoveEmptyEntries)
             .Concat(["/opt/homebrew/bin", "/usr/local/bin"])
+            .Concat(Directory.Exists(ToolsDir) ? Directory.GetDirectories(ToolsDir, "ccache-*").Order().Select(d => Path.Combine(d, "bin")) : [])
             .Select(d => Path.Combine(d, "ccache")).FirstOrDefault(File.Exists);
+
+    /// <summary>
+    /// How many steps a build of this recipe's engine has (for a progress bar): the source download, every dependency's
+    /// unpack and steps, Wine's unpack, the patches and Wine's own build steps.
+    /// </summary>
+    public static int StepCount(ResolveResult resolved) => resolved.EngineDefinition is not { } e ? 0
+        : 1 + e.Dependencies.Sum(d => 1 + d.Steps.Count) + 1 + resolved.Patches.Count + e.Build.Count;
 
     private static string ResolveProgram(string program, string cwd, string path)
     {

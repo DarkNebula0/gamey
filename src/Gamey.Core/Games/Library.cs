@@ -32,6 +32,50 @@ public static class Library
         return await service.InitializeAsync(bottle.Slug, ct).ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// What building this bottle's engine needs on this Mac (empty when the engine is already built). Lines with
+    /// <see cref="Engines.Prerequisite.Blocks"/> need the person; the rest Gamey installs during the build.
+    /// </summary>
+    public static IReadOnlyList<Engines.Prerequisite> EnginePrerequisites(BottleService service, Bottle bottle)
+    {
+        var resolved = service.ResolveFor(bottle.Slug);
+        if (resolved.EngineDefinition is null) return [];
+        var built = new Engines.EngineBuilder(service.Home).Status(resolved).Built;
+        return new Engines.EngineReadiness(service.Home).Check(resolved.EngineDefinition, built);
+    }
+
+    /// <summary>
+    /// Builds the Wine engine a bottle is waiting for (with every tool it needs), then finishes setting the bottle up.
+    /// Progress counts steps; a cancelled build keeps what is done and continues there next time.
+    /// </summary>
+    public static async Task<Bottle> BuildEngineAsync(BottleService service, Bottle bottle, IProgress<EngineBuildUpdate>? progress = null, CancellationToken ct = default)
+    {
+        var resolved = service.ResolveFor(bottle.Slug);
+        if (resolved.EngineDefinition is null) throw new BottleException($"'{bottle.Config.Name}' doesn't use a Wine engine Gamey builds.");
+        if (EnginePrerequisites(service, bottle).FirstOrDefault(p => p.Blocks) is { } missing)
+            throw new BottleException($"Before the engine can be built: {missing.Title}. {missing.Detail}");
+
+        var total = Engines.EngineBuilder.StepCount(resolved);
+        var done = 0;
+        var step = "";
+        var relay = new Engines.SyncProgress<Engines.BuildProgress>(p =>
+        {
+            switch (p.Event)
+            {
+                case "start": step = p.Unit; break;
+                case "done" or "skip": done = Math.Min(total, done + 1); break;
+            }
+            progress?.Report(new EngineBuildUpdate(done, total, step, p.Event == "line" ? p.Line : null));
+        });
+        try { await new Engines.EngineBuilder(service.Home).BuildAsync(resolved, new Engines.BuildOptions(), relay, ct).ConfigureAwait(false); }
+        catch (Engines.EngineBuildException ex)
+        {
+            throw new BottleException($"Building the engine failed: {ex.Message}" + (ex.LogFile is null ? "" : $"\nDetails: {ex.LogFile}"));
+        }
+        progress?.Report(new EngineBuildUpdate(total, total, "Setting up the bottle", null));
+        return await service.InitializeAsync(bottle.Slug, ct).ConfigureAwait(false);
+    }
+
     /// <summary>Makes a bottle for the game with the chosen install (default: the first). Throws BottleException with a plain message.</summary>
     public static async Task<Bottle> InstallAsync(BottleService service, GameDefinition game, string? via, CancellationToken ct = default)
     {
@@ -46,4 +90,10 @@ public static class Library
         for (var i = 2; taken.Contains(BottleService.Slugify(name)); i++) name = $"{baseName} {i}";
         return await service.CreateAsync(name, install.Recipe, ct, game.Id).ConfigureAwait(false);
     }
+}
+
+/// <summary>How far an engine build is: steps done of all steps, the current step and its latest output line.</summary>
+public sealed record EngineBuildUpdate(int Done, int Total, string Step, string? Line)
+{
+    public double Fraction => Total == 0 ? 0 : (double)Done / Total;
 }

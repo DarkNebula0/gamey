@@ -66,6 +66,31 @@
           <Button Content="{Binding ActionLabel}" Command="{Binding ActCommand}" IsEnabled="{Binding CanAct}"
                   FontSize="18" Padding="36,10" HorizontalAlignment="Left" />
           <TextBlock Text="{Binding Message}" TextWrapping="Wrap" MaxWidth="560" Foreground="SteelBlue" HorizontalAlignment="Left" />
+          <!-- Engine build: what this Mac needs first, then progress -->
+          <StackPanel Spacing="6" IsVisible="{Binding ShowsPrerequisites}" MaxWidth="640" HorizontalAlignment="Left">
+            <TextBlock Text="To build the engine" FontWeight="SemiBold" />
+            <ItemsControl ItemsSource="{Binding Prerequisites}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:PrerequisiteItem">
+                  <Grid ColumnDefinitions="24,*,Auto" Margin="0,3">
+                    <TextBlock Grid.Column="0" Text="{Binding Mark}" Foreground="{Binding MarkBrush}" FontWeight="Bold" />
+                    <StackPanel Grid.Column="1">
+                      <TextBlock Text="{Binding Title}" />
+                      <TextBlock Text="{Binding Detail}" Opacity="0.65" FontSize="12" TextWrapping="Wrap" />
+                    </StackPanel>
+                    <Button Grid.Column="2" Content="{Binding FixLabel}" IsVisible="{Binding CanFix}" Margin="8,0,0,0" VerticalAlignment="Top"
+                            Command="{Binding $parent[ItemsControl].((vm:LibraryViewModel)DataContext).FixCommand}" CommandParameter="{Binding}" />
+                  </Grid>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+          <StackPanel Spacing="6" IsVisible="{Binding IsBuilding}" MaxWidth="640" HorizontalAlignment="Left">
+            <ProgressBar Value="{Binding BuildFraction}" Minimum="0" Maximum="1" Width="560" Height="10" HorizontalAlignment="Left" />
+            <TextBlock Text="{Binding BuildStep}" />
+            <TextBlock Text="{Binding BuildLine}" FontFamily="Menlo" FontSize="11" Opacity="0.6" TextTrimming="CharacterEllipsis" />
+            <Button Content="Stop" Command="{Binding CancelBuildCommand}" HorizontalAlignment="Left" />
+          </StackPanel>
           <views:ProgramsPanel DataContext="{Binding Programs}" MaxWidth="640" HorizontalAlignment="Left" />
         </StackPanel>
       </Grid>
