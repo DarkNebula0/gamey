@@ -40,11 +40,12 @@ process.
 
 ## Graphics
 
-Endfield offers Vulkan (its default), DirectX 12 and DirectX 11. Under plain CrossOver, DirectX 12 goes to vkd3d and
-white-screens ("Cannot load DXIL conversion library"). Gamey's `metal` feature sends DirectX 12 to D3DMetal 4 instead,
-the stack that runs Overwatch 2 well, together with `d3dmetal-pso-fix [fix, timestamps]` and `metalfx-dlss [nvidia]`.
-The launcher's Start button uses the game's own renderer setting. "Launch with DirectX 11" (next to Start) is the
-fallback.
+Up to 1.6, Endfield offered Vulkan, DirectX 12 and DirectX 11. **Since 1.7.2 it has only Vulkan and DirectX 11**:
+`UnityPlayer.dll` no longer contains a D3D12 renderer (no `-force-d3d12`, no `D3D12CreateDevice`), and the launcher's
+rendering mode (gear icon → Rendering-Modus) offers only these two. Gamey uses **DirectX 11 → D3DMetal 4 → Metal**.
+Vulkan appears greyed out because the bottle has no Vulkan driver (it would need MoltenVK, which FineWine patches heavily).
+The game ships NVIDIA's DLSS (`nvngx_dlss.dll`, Streamline `sl.*.dll`), so `metalfx-dlss [nvidia]` stays on.
+Whether Apple's MetalFX translation serves DLSS under DirectX 11 is still to be measured.
 
 ## Debugging
 

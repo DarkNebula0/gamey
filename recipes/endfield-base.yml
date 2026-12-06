@@ -1,11 +1,11 @@
 # ─────────────────────────────────────────────────────────────
 #  Arknights: Endfield – shared setup
 #  Everything both versions of the game need (GRYPHLINK and Steam): the ACE anti-cheat,
-#  its protection layer, and the DirectX 12 → D3DMetal → MetalFX stack from Overwatch 2.
+#  its protection layer, and the D3DMetal → MetalFX stack from Overwatch 2 (the game runs DirectX 11).
 #  The game recipes build on this one, so fix things here once.
 # ─────────────────────────────────────────────────────────────
 name: "Arknights: Endfield – shared setup"
-description: "ACE anti-cheat, protection layer, DirectX 12 on Metal with MetalFX, raw mouse input and Game Mode for Arknights: Endfield."
+description: "ACE anti-cheat, protection layer, DirectX 11 on Metal with MetalFX, raw mouse input and Game Mode for Arknights: Endfield."
 author: Gamey
 kind: recipe
 
@@ -22,7 +22,8 @@ uses:
   - feature: metal
     options:
       - hud
-  # DirectX 12 is the goal (Endfield offers Vulkan, DirectX 12 and 11). Same options as OW2.
+  # Since 1.7 the game has only DirectX 11 and Vulkan (no D3D12 renderer in UnityPlayer.dll); pick
+  # DirectX 11 in the launcher. The pipeline fix is for DirectX 12 and stays in case a later build brings it back.
   - feature: d3dmetal-pso-fix
     options:
       - fix
