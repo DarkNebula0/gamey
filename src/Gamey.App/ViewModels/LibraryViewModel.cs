@@ -68,7 +68,12 @@ public partial class LibraryViewModel : ViewModelBase
     [ObservableProperty] public partial bool IsWarming { get; set; }
     [ObservableProperty] public partial double WarmFraction { get; set; }
     [ObservableProperty] public partial string WarmStep { get; set; } = "";
+    /// <summary>Reading and planning have no steps to count: the bar moves on its own, with a clock, so nobody thinks it hangs.</summary>
+    [ObservableProperty] public partial bool WarmIndeterminate { get; set; }
+    [ObservableProperty] public partial string WarmElapsed { get; set; } = "";
     private CancellationTokenSource? _warmCancel;
+    private Avalonia.Threading.DispatcherTimer? _warmTimer;
+    private DateTime _warmStart;
 
     public bool ShowsPrerequisites => Prerequisites.Count > 0 && !IsBuilding;
 
@@ -243,6 +248,15 @@ public partial class LibraryViewModel : ViewModelBase
     [RelayCommand]
     public void CancelBuild() => _buildCancel?.Cancel();
 
+    private void StartWarmClock()
+    {
+        _warmStart = DateTime.UtcNow;
+        WarmElapsed = "0:00";
+        _warmTimer = new Avalonia.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+        _warmTimer.Tick += (_, _) => WarmElapsed = (DateTime.UtcNow - _warmStart).ToString(@"m\:ss");
+        _warmTimer.Start();
+    }
+
     /// <summary>Stops preparing shaders and starts the game now. What was done is kept; the next start carries on.</summary>
     [RelayCommand]
     public void SkipWarmup() => _warmCancel?.Cancel();
@@ -257,11 +271,13 @@ public partial class LibraryViewModel : ViewModelBase
         var progress = new Gamey.Core.Engines.SyncProgress<WarmupProgress>(p => Avalonia.Threading.Dispatcher.UIThread.Post(() =>
         {
             if (!p.IsWork && !IsWarming) return;
+            if (!IsWarming) StartWarmClock();
             IsWarming = true;
             WarmFraction = p.Fraction;
+            WarmIndeterminate = p.Stage is "extract" or "plan" or "helper";
             WarmStep = p.Stage switch
             {
-                "extract" => "Reading the game's shaders (once per game version)…",
+                "extract" => "Reading the game's shaders (once per game version, about 3 minutes)…",
                 "plan" => "Working out what the game can draw…",
                 "helper" => "Getting ready to compile…",
                 _ => $"Compiling the game's shaders so new scenes don't stutter ({p.Detail}). You can skip this; it continues next time.",
@@ -278,6 +294,8 @@ public partial class LibraryViewModel : ViewModelBase
         finally
         {
             IsWarming = false;
+            _warmTimer?.Stop();
+            _warmTimer = null;
             _warmCancel.Dispose();
             _warmCancel = null;
         }
