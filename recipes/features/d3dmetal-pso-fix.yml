@@ -1189,6 +1189,134 @@ native:
 
       // ── finding the entries by name ──
       // Local symbols are not exported, so read the image's symbol table (LC_SYMTAB) directly.
+      // ---- hitches (debug tag hitches): for every frame longer than GAMEY_PSO_HITCH_MS (default 30) one line with what
+      // happened in it. D3DMetal's D3D11 entries are timed: creating shaders (VS/PS/CS), textures, buffers and input layouts
+      // (split into "render thread" = the thread that calls Present, and "other threads"), the time spent in draw/dispatch
+      // calls and in Map, and how long Present itself blocked. A shader created on the render thread inside a long frame
+      // points at first-use translation; time in Present points at the GPU/queue; nothing at all points at the game's own CPU.
+      typedef int32_t (MS *mk_shader_fn)(void *self, const void *code, size_t len, void *linkage, void **out);
+      typedef int32_t (MS *mk_tex_fn)(void *self, const void *desc, const void *init, void **out);
+      typedef int32_t (MS *mk_il_fn)(void *self, const void *elems, uint32_t n, const void *code, size_t len, void **out);
+      typedef void (MS *dc_idx_fn)(void *c, uint32_t a, uint32_t b, int32_t d);
+      typedef void (MS *dc_draw_fn)(void *c, uint32_t a, uint32_t b);
+      typedef void (MS *dc_idx_inst_fn)(void *c, uint32_t a, uint32_t b, uint32_t d, int32_t e, uint32_t f);
+      typedef void (MS *dc_inst_fn)(void *c, uint32_t a, uint32_t b, uint32_t d, uint32_t e);
+      typedef void (MS *dc_dispatch_fn)(void *c, uint32_t x, uint32_t y, uint32_t z);
+      typedef int32_t (MS *dc_map_fn)(void *c, void *res, uint32_t sub, uint32_t type, uint32_t flags, void *out);
+      static mk_shader_fn orig_mk_vs, orig_mk_ps, orig_mk_cs;
+      static mk_tex_fn orig_mk_tex, orig_mk_buf;
+      static mk_il_fn orig_mk_il;
+      static dc_idx_fn orig_dc_idx; static dc_draw_fn orig_dc_draw; static dc_idx_inst_fn orig_dc_idxinst;
+      static dc_inst_fn orig_dc_inst; static dc_dispatch_fn orig_dc_dispatch; static dc_map_fn orig_dc_map;
+      static int log_hitches; static double hitch_ms = 30.0;       // GAMEY_PSO_LOG_HITCHES / GAMEY_PSO_HITCH_MS
+      enum { K_VS, K_PS, K_CS, K_TEX, K_BUF, K_IL, NK };
+      static const char *const kind_name[NK] = { "VS", "PS", "CS", "texture", "buffer", "layout" };
+      typedef struct { uint64_t n[NK], ns[NK], max_ns; } CreateAcc;
+      static CreateAcc acc_pt, acc_ot, cum_pt, cum_ot;            // this frame / since start, render thread / other threads
+      static uint64_t acc_dn, acc_dns, acc_dmax, acc_mn, acc_mns, acc_mmax;
+      static uint64_t present_tid;
+
+      static uint64_t cur_tid(void) { uint64_t t = 0; pthread_threadid_np(NULL, &t); return t; }
+      static void atomic_max(uint64_t *p, uint64_t v)
+      {
+          uint64_t o = __atomic_load_n(p, __ATOMIC_RELAXED);
+          while (v > o && !__atomic_compare_exchange_n(p, &o, v, 1, __ATOMIC_RELAXED, __ATOMIC_RELAXED)) {}
+      }
+      static void note_create(int k, uint64_t ns)
+      {
+          CreateAcc *a = cur_tid() == __atomic_load_n(&present_tid, __ATOMIC_RELAXED) ? &acc_pt : &acc_ot;
+          __atomic_add_fetch(&a->n[k], 1, __ATOMIC_RELAXED);
+          __atomic_add_fetch(&a->ns[k], ns, __ATOMIC_RELAXED);
+          atomic_max(&a->max_ns, ns);
+      }
+      #define SHADER_HOOK(nm, kind) \
+          static int32_t MS vt_mk_##nm(void *self, const void *code, size_t len, void *lk, void **out) \
+          { uint64_t t = now_ns(); int32_t hr = orig_mk_##nm(self, code, len, lk, out); note_create(kind, now_ns() - t); return hr; }
+      SHADER_HOOK(vs, K_VS)
+      SHADER_HOOK(ps, K_PS)
+      SHADER_HOOK(cs, K_CS)
+      static int32_t MS vt_mk_tex(void *self, const void *d, const void *i, void **out)
+      { uint64_t t = now_ns(); int32_t hr = orig_mk_tex(self, d, i, out); note_create(K_TEX, now_ns() - t); return hr; }
+      static int32_t MS vt_mk_buf(void *self, const void *d, const void *i, void **out)
+      { uint64_t t = now_ns(); int32_t hr = orig_mk_buf(self, d, i, out); note_create(K_BUF, now_ns() - t); return hr; }
+      static int32_t MS vt_mk_il(void *self, const void *e, uint32_t n, const void *code, size_t len, void **out)
+      { uint64_t t = now_ns(); int32_t hr = orig_mk_il(self, e, n, code, len, out); note_create(K_IL, now_ns() - t); return hr; }
+      static void note_draw(uint64_t ns)
+      { __atomic_add_fetch(&acc_dn, 1, __ATOMIC_RELAXED); __atomic_add_fetch(&acc_dns, ns, __ATOMIC_RELAXED); atomic_max(&acc_dmax, ns); }
+      static void MS vt_dc_idx(void *c, uint32_t a, uint32_t b, int32_t d)
+      { uint64_t t = now_ns(); orig_dc_idx(c, a, b, d); note_draw(now_ns() - t); }
+      static void MS vt_dc_draw(void *c, uint32_t a, uint32_t b)
+      { uint64_t t = now_ns(); orig_dc_draw(c, a, b); note_draw(now_ns() - t); }
+      static void MS vt_dc_idxinst(void *c, uint32_t a, uint32_t b, uint32_t d, int32_t e, uint32_t f)
+      { uint64_t t = now_ns(); orig_dc_idxinst(c, a, b, d, e, f); note_draw(now_ns() - t); }
+      static void MS vt_dc_inst(void *c, uint32_t a, uint32_t b, uint32_t d, uint32_t e)
+      { uint64_t t = now_ns(); orig_dc_inst(c, a, b, d, e); note_draw(now_ns() - t); }
+      static void MS vt_dc_dispatch(void *c, uint32_t x, uint32_t y, uint32_t z)
+      { uint64_t t = now_ns(); orig_dc_dispatch(c, x, y, z); note_draw(now_ns() - t); }
+      static int32_t MS vt_dc_map(void *c, void *res, uint32_t sub, uint32_t type, uint32_t flags, void *out)
+      {
+          uint64_t t = now_ns(); int32_t hr = orig_dc_map(c, res, sub, type, flags, out); uint64_t ns = now_ns() - t;
+          __atomic_add_fetch(&acc_mn, 1, __ATOMIC_RELAXED); __atomic_add_fetch(&acc_mns, ns, __ATOMIC_RELAXED); atomic_max(&acc_mmax, ns);
+          return hr;
+      }
+
+      typedef struct { double interval_ms; CreateAcc pt, ot; uint64_t dn, dns, dmax, mn, mns, mmax; } HitchSnap;
+      static uint64_t hp_last, hp_last_sc, hp_sum_t; static double hp_prev_present_ms, hp_worst_ms;
+      static unsigned long hp_frames, hp_over, hp_over2, hp_reports;
+      static uint64_t take(uint64_t *p) { return __atomic_exchange_n(p, 0, __ATOMIC_RELAXED); }
+      static void take_acc(CreateAcc *dst, CreateAcc *src, CreateAcc *cum)
+      {
+          for (int k = 0; k < NK; k++) { dst->n[k] = take(&src->n[k]); dst->ns[k] = take(&src->ns[k]); cum->n[k] += dst->n[k]; cum->ns[k] += dst->ns[k]; }
+          dst->max_ns = take(&src->max_ns);
+      }
+      static void fmt_acc(char *buf, size_t size, const CreateAcc *a)
+      {
+          size_t o = 0; buf[0] = 0;
+          for (int k = 0; k < NK && o + 40 < size; k++)
+              if (a->n[k]) o += (size_t)snprintf(buf + o, size - o, "%s%s %lu (%.1f ms)", o ? ", " : "", kind_name[k], (unsigned long)a->n[k], a->ns[k] / 1e6);
+          if (!o) snprintf(buf, size, "nothing created");
+          else snprintf(buf + o, size - o, ", slowest %.1f ms", a->max_ns / 1e6);
+      }
+      static void hitch_enter(void *sc, HitchSnap *s)
+      {
+          uint64_t t = now_ns();
+          __atomic_store_n(&present_tid, cur_tid(), __ATOMIC_RELAXED);
+          s->interval_ms = (hp_last && hp_last_sc == (uint64_t)(uintptr_t)sc) ? (double)(t - hp_last) / 1e6 : 0;
+          hp_last = t; hp_last_sc = (uint64_t)(uintptr_t)sc;
+          take_acc(&s->pt, &acc_pt, &cum_pt); take_acc(&s->ot, &acc_ot, &cum_ot);
+          s->dn = take(&acc_dn); s->dns = take(&acc_dns); s->dmax = take(&acc_dmax);
+          s->mn = take(&acc_mn); s->mns = take(&acc_mns); s->mmax = take(&acc_mmax);
+      }
+      static void hitch_exit(const HitchSnap *s, double present_ms)
+      {
+          if (s->interval_ms > 0)
+          {
+              hp_frames++;
+              if (s->interval_ms >= hitch_ms) hp_over++;
+              if (s->interval_ms >= hitch_ms * 5 / 3) hp_over2++;
+              if (s->interval_ms > hp_worst_ms) hp_worst_ms = s->interval_ms;
+              if (s->interval_ms >= hitch_ms)
+              {
+                  char a[200], b[200];
+                  fmt_acc(a, sizeof a, &s->pt); fmt_acc(b, sizeof b, &s->ot);
+                  logline("hitch #%lu t=%.2fs frame %.1f ms (previous Present %.1f ms, this Present %.1f ms) | render thread: %s | other threads: %s | draws %lu (total %.1f ms, slowest %.2f ms), Map %lu (total %.1f ms, slowest %.2f ms)",
+                          ++hp_reports, since_start(), s->interval_ms, hp_prev_present_ms, present_ms, a, b,
+                          (unsigned long)s->dn, s->dns / 1e6, s->dmax / 1e6, (unsigned long)s->mn, s->mns / 1e6, s->mmax / 1e6);
+              }
+          }
+          hp_prev_present_ms = present_ms;
+          uint64_t t = now_ns();
+          if (!hp_sum_t) hp_sum_t = t;
+          if (t - hp_sum_t >= 10000000000ull)
+          {
+              hp_sum_t = t;
+              char a[200], b[200];
+              fmt_acc(a, sizeof a, &cum_pt); fmt_acc(b, sizeof b, &cum_ot);
+              logline("hitches so far t=%.0fs: %lu frames, %lu over %.0f ms, %lu over %.0f ms, worst %.1f ms | created on the render thread: %s | on other threads: %s",
+                      since_start(), hp_frames, hp_over, hitch_ms, hp_over2, hitch_ms * 5 / 3, hp_worst_ms, a, b);
+          }
+      }
+
       // ---- frame latency (option frame-latency, debug tag latency). Swap chains made with
       // DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT: D3DMetal 4.0b3 makes the waitable object a semaphore that starts
       // at 1 and holds at most the buffer count, and SetMaximumFrameLatency above the buffer count fails. A game that waits
@@ -1211,8 +1339,9 @@ native:
       {
           uint32_t before = sc_u32(sc, 0x4c);
           int32_t hr = orig_sc_setmax(sc, n);
-          logline("latency: SetMaximumFrameLatency(%u) -> %#x (buffers %u, latency %u -> %u)%s", n, (unsigned)hr,
-                  sc_u32(sc, 0xfc), before, sc_u32(sc, 0x4c), latency_free ? "; the game waits on Gamey's semaphore" : "");
+          if (log_latency || latency_free)
+              logline("latency: SetMaximumFrameLatency(%u) -> %#x (buffers %u, latency %u -> %u)%s", n, (unsigned)hr,
+                      sc_u32(sc, 0xfc), before, sc_u32(sc, 0x4c), latency_free ? "; the game waits on Gamey's semaphore" : "");
           return hr;
       }
 
@@ -1241,7 +1370,7 @@ native:
               logline("latency: could not make a semaphore, the game keeps D3DMetal's %p", h);
               return h;
           }
-          logline("latency: GetFrameLatencyWaitableObject -> %p (buffers %u, latency %u)", h, sc_u32(sc, 0xfc), sc_u32(sc, 0x4c));
+          if (log_latency) logline("latency: GetFrameLatencyWaitableObject -> %p (buffers %u, latency %u)", h, sc_u32(sc, 0xfc), sc_u32(sc, 0x4c));
           return h;
       }
 
@@ -1251,9 +1380,23 @@ native:
           if (n <= 3 || n % 1000 == 0) logline("latency: %s #%ld (sync %u, flags %#x) -> %#x", which, n, sync, flags, (unsigned)hr);
       }
       static int32_t MS vt_sc_present(void *sc, uint32_t sync, uint32_t flags)
-      { int32_t hr = orig_sc_present(sc, sync, flags); sc_note_present("Present", sync, flags, hr); return hr; }
+      {
+          HitchSnap s; uint64_t t0 = 0;
+          if (log_hitches) { hitch_enter(sc, &s); t0 = now_ns(); }
+          int32_t hr = orig_sc_present(sc, sync, flags);
+          if (log_hitches) hitch_exit(&s, (double)(now_ns() - t0) / 1e6);
+          if (log_latency) sc_note_present("Present", sync, flags, hr);
+          return hr;
+      }
       static int32_t MS vt_sc_present1(void *sc, uint32_t sync, uint32_t flags, const void *params)
-      { int32_t hr = orig_sc_present1(sc, sync, flags, params); sc_note_present("Present1", sync, flags, hr); return hr; }
+      {
+          HitchSnap s; uint64_t t0 = 0;
+          if (log_hitches) { hitch_enter(sc, &s); t0 = now_ns(); }
+          int32_t hr = orig_sc_present1(sc, sync, flags, params);
+          if (log_hitches) hitch_exit(&s, (double)(now_ns() - t0) / 1e6);
+          if (log_latency) sc_note_present("Present1", sync, flags, hr);
+          return hr;
+      }
 
       static uintptr_t local_symbol(const struct mach_header_64 *mh, intptr_t slide, const char *suffix_match)
       {
@@ -1396,11 +1539,26 @@ native:
               { "direct viewports", log_viewports, 2, {
                   { "D3D12GraphicsCommandListMPL_GetVTable", 21, "CommandList10_RSSetViewportsP", (void *)vt_vp_mpl, &orig_vp_mpl },
                   { "D3D12GraphicsCommandListMTL_GetVTable", 21, "CommandList10_RSSetViewportsP", (void *)vt_vp_mtl, &orig_vp_mtl } } },
-              { "direct frame latency", latency_free || log_latency, 4, {
+              { "direct frame latency", latency_free || log_latency || log_hitches, 4, {
                   { "DXGISwapChain_GetVTable", -1, "IDXGISwapChain4_SetMaximumFrameLatencyP", (void *)vt_sc_setmax, &orig_sc_setmax },
                   { "DXGISwapChain_GetVTable", -1, "IDXGISwapChain4_GetFrameLatencyWaitableObjectP", (void *)vt_sc_getwait, &orig_sc_getwait },
                   { "DXGISwapChain_GetVTable", -1, "IDXGISwapChain4_PresentP", (void *)vt_sc_present, &orig_sc_present },
                   { "DXGISwapChain_GetVTable", -1, "IDXGISwapChain4_Present1P", (void *)vt_sc_present1, &orig_sc_present1 } } },
+              { "direct hitch creates", log_hitches, 6, {
+                  { "D3D11Device_GetVTable", -1, "ID3D11Device5_CreateVertexShaderP", (void *)vt_mk_vs, &orig_mk_vs },
+                  { "D3D11Device_GetVTable", -1, "ID3D11Device5_CreatePixelShaderP", (void *)vt_mk_ps, &orig_mk_ps },
+                  { "D3D11Device_GetVTable", -1, "ID3D11Device5_CreateComputeShaderP", (void *)vt_mk_cs, &orig_mk_cs },
+                  { "D3D11Device_GetVTable", -1, "ID3D11Device5_CreateTexture2DP", (void *)vt_mk_tex, &orig_mk_tex },
+                  { "D3D11Device_GetVTable", -1, "ID3D11Device5_CreateBufferP", (void *)vt_mk_buf, &orig_mk_buf },
+                  { "D3D11Device_GetVTable", -1, "ID3D11Device5_CreateInputLayoutP", (void *)vt_mk_il, &orig_mk_il } } },
+              // the context's draw entries have clones with the same name, so they are taken by slot (the name there is checked)
+              { "direct hitch draws", log_hitches, 6, {
+                  { "D3D11DeviceContext_GetVTable", 12, "ID3D11DeviceContext4_DrawIndexedP", (void *)vt_dc_idx, &orig_dc_idx },
+                  { "D3D11DeviceContext_GetVTable", 13, "ID3D11DeviceContext4_DrawP", (void *)vt_dc_draw, &orig_dc_draw },
+                  { "D3D11DeviceContext_GetVTable", 20, "ID3D11DeviceContext4_DrawIndexedInstancedP", (void *)vt_dc_idxinst, &orig_dc_idxinst },
+                  { "D3D11DeviceContext_GetVTable", 21, "ID3D11DeviceContext4_DrawInstancedP", (void *)vt_dc_inst, &orig_dc_inst },
+                  { "D3D11DeviceContext_GetVTable", 41, "ID3D11DeviceContext4_DispatchP", (void *)vt_dc_dispatch, &orig_dc_dispatch },
+                  { "D3D11DeviceContext_GetVTable", 14, "ID3D11DeviceContext4_MapP", (void *)vt_dc_map, &orig_dc_map } } },
           };
           if (h) { iid_device = dlsym(h, "IID_ID3D12Device"); iid_fence = dlsym(h, "IID_ID3D12Fence"); }
           char extras[256];
@@ -1479,6 +1637,8 @@ native:
           const char *fl = getenv("GAMEY_PSO_FRAME_LATENCY");
           latency_free = fl && strcmp(fl, "free") == 0;
           log_latency = env_on("GAMEY_PSO_LOG_LATENCY");
+          log_hitches = env_on("GAMEY_PSO_LOG_HITCHES");
+          { const char *hm = getenv("GAMEY_PSO_HITCH_MS"); if (hm && atof(hm) > 0) hitch_ms = atof(hm); }
           const char *prefix = getenv("GAMEY_PSO_LOG");
           if (prefix)
           {
@@ -1520,6 +1680,11 @@ debug:
     kind: log
     environment:
       GAMEY_PSO_LOG_QUERIES: "1"
+  hitches:
+    description: Logs every frame longer than 30 ms (GAMEY_PSO_HITCH_MS) with what happened in it – shaders, textures and buffers created (render thread vs other threads, with their time), time in draw calls and Map, how long Present blocked – plus a summary every 10 s. For DirectX 11 games.
+    kind: log
+    environment:
+      GAMEY_PSO_LOG_HITCHES: "1"
   latency:
     description: Logs the swap chain's frame latency – SetMaximumFrameLatency (result, buffer count), the waitable object the game gets, and the first Present calls.
     kind: log
