@@ -47,6 +47,20 @@ public partial class MainWindow : Window
         if (folders.Count == 1 && folders[0].TryGetLocalPath() is { } path) await vm.Bottles.SetHome(path);
     }
 
+    /// <summary>First start: the chosen folder gets a "Gamey" folder of its own inside, so a whole drive or the Desktop isn't filled with bottles and engines.</summary>
+    private async void OnChooseFirstStorage(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        if (DataContext is not MainViewModel vm) return;
+        var folders = await StorageProvider.OpenFolderPickerAsync(new Avalonia.Platform.Storage.FolderPickerOpenOptions
+        {
+            Title = "Choose the drive or folder for your games (Gamey makes a folder called Gamey in it)",
+            AllowMultiple = false,
+        });
+        if (folders.Count != 1 || folders[0].TryGetLocalPath() is not { } path) return;
+        var home = string.Equals(System.IO.Path.GetFileName(path.TrimEnd('/')), "Gamey", StringComparison.Ordinal) ? path : System.IO.Path.Combine(path, "Gamey");
+        await vm.Bottles.SetHome(home);
+    }
+
     private void Hook()
     {
         if (DataContext is not MainViewModel vm) return;

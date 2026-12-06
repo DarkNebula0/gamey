@@ -25,6 +25,7 @@
     </DataTemplate>
   </Window.DataTemplates>
 
+  <Grid>
   <TabControl>
     <TabItem Header="Library">
       <Grid DataContext="{Binding Library}" x:DataType="vm:LibraryViewModel" ColumnDefinitions="340,4,*">
@@ -259,4 +260,21 @@
           </DockPanel>
         </TabItem>
   </TabControl>
+
+  <!-- First start: nothing was ever chosen, so ask where the games go before anything else -->
+  <Border IsVisible="{Binding Bottles.NeedsStorageChoice}" Background="#E6000000">
+    <Border Background="#202020" CornerRadius="10" Padding="28" MaxWidth="620" HorizontalAlignment="Center" VerticalAlignment="Center">
+      <StackPanel Spacing="12" DataContext="{Binding Bottles}" x:DataType="vm:BottlesViewModel">
+        <TextBlock Text="Where should Gamey keep your games?" FontSize="22" FontWeight="Bold" />
+        <TextBlock TextWrapping="Wrap" Text="Games, their Wine engine and downloads take a lot of room: Arknights: Endfield alone is about 130 GB, and the engine needs more than 10 GB on top. Choose a drive with enough free space (internal or external, formatted as APFS). Gamey makes a folder called Gamey there. You can change this later in the Bottles tab." />
+        <TextBlock TextWrapping="Wrap" Opacity="0.7" Text="{Binding DefaultStorageNote, StringFormat='On this Mac: {0}'}" />
+        <StackPanel Orientation="Horizontal" Spacing="10">
+          <Button Content="Choose a drive or folder…" Click="OnChooseFirstStorage" FontWeight="SemiBold" Padding="18,8" />
+          <Button Content="Use this Mac" Command="{Binding UseDefaultStorageCommand}" Padding="18,8" />
+        </StackPanel>
+        <TextBlock Text="{Binding Message}" TextWrapping="Wrap" Foreground="IndianRed" />
+      </StackPanel>
+    </Border>
+  </Border>
+  </Grid>
 </Window>

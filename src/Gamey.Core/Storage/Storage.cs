@@ -94,6 +94,25 @@ public static class StorageLocation
         return string.IsNullOrWhiteSpace(saved) ? DefaultHome() : Path.GetFullPath(saved);
     }
 
+    /// <summary>
+    /// True on a first start: no folder was ever chosen (nothing saved, no GAMEY_HOME), so the app should ask where to keep
+    /// bottles, engines and downloads instead of quietly using the default.
+    /// </summary>
+    public static bool NeedsChoice(SettingsStore store, Func<string, string?>? env = null) =>
+        string.IsNullOrWhiteSpace((env ?? Environment.GetEnvironmentVariable)("GAMEY_HOME")) && string.IsNullOrWhiteSpace(store.Load().Home);
+
+    /// <summary>Free space on the drive holding a folder (or the nearest existing parent), or null when it can't be told.</summary>
+    public static long? FreeBytes(string path)
+    {
+        try
+        {
+            var existing = path;
+            while (!string.IsNullOrEmpty(existing) && !Directory.Exists(existing)) existing = Path.GetDirectoryName(existing);
+            return string.IsNullOrEmpty(existing) ? null : new DriveInfo(existing).AvailableFreeSpace;
+        }
+        catch (Exception ex) when (ex is IOException or ArgumentException or UnauthorizedAccessException) { return null; }
+    }
+
     /// <summary>Everything that would make this folder a bad home. Empty means fine.</summary>
     public static IReadOnlyList<string> Problems(string home, IVolumeProbe? probe = null)
     {
