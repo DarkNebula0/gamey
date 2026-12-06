@@ -64,6 +64,11 @@ public partial class LibraryViewModel : ViewModelBase
     [ObservableProperty] public partial string BuildStep { get; set; } = "";
     [ObservableProperty] public partial string BuildLine { get; set; } = "";
     private CancellationTokenSource? _buildCancel;
+    /// <summary>The game's shaders are being prepared before it starts (only shown while there is real work: the first start, a game update).</summary>
+    [ObservableProperty] public partial bool IsWarming { get; set; }
+    [ObservableProperty] public partial double WarmFraction { get; set; }
+    [ObservableProperty] public partial string WarmStep { get; set; } = "";
+    private CancellationTokenSource? _warmCancel;
 
     public bool ShowsPrerequisites => Prerequisites.Count > 0 && !IsBuilding;
 
@@ -238,6 +243,46 @@ public partial class LibraryViewModel : ViewModelBase
     [RelayCommand]
     public void CancelBuild() => _buildCancel?.Cancel();
 
+    /// <summary>Stops preparing shaders and starts the game now. What was done is kept; the next start carries on.</summary>
+    [RelayCommand]
+    public void SkipWarmup() => _warmCancel?.Cancel();
+
+    /// <summary>
+    /// Starts the game's own entry. Its shaders are prepared first (a second when nothing changed; minutes the first time,
+    /// with a bar and a Skip button). Skipping, or a failed warm-up, never keeps the game from starting.
+    /// </summary>
+    private async Task<StartResult> StartWithWarmup(BottleService service, string slug)
+    {
+        _warmCancel = new CancellationTokenSource();
+        var progress = new Gamey.Core.Engines.SyncProgress<WarmupProgress>(p => Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+        {
+            if (!p.IsWork && !IsWarming) return;
+            IsWarming = true;
+            WarmFraction = p.Fraction;
+            WarmStep = p.Stage switch
+            {
+                "extract" => "Reading the game's shaders (once per game version)…",
+                "plan" => "Working out what the game can draw…",
+                "helper" => "Getting ready to compile…",
+                _ => $"Compiling the game's shaders so new scenes don't stutter ({p.Detail}). You can skip this; it continues next time.",
+            };
+        }));
+        try
+        {
+            return await service.StartAsync(slug, options: new RunOptions { WarmupProgress = progress }, ct: _warmCancel.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            return await service.StartAsync(slug, options: new RunOptions { SkipWarmup = true });
+        }
+        finally
+        {
+            IsWarming = false;
+            _warmCancel.Dispose();
+            _warmCancel = null;
+        }
+    }
+
     /// <summary>Builds the engine with a progress bar; output lines are shown at most ten times a second.</summary>
     private async Task BuildEngine(Bottle waiting)
     {
@@ -320,8 +365,9 @@ public partial class LibraryViewModel : ViewModelBase
             if (mine.FirstOrDefault(b => b.Status == BottleStatus.Ready) is { } ready)
             {
                 // Play starts the recipe's own entry (for Battle.net: the launcher, with the flags that make it render).
-                var r = await service.StartAsync(ready.Slug);
-                Message = $"▶ Started {System.IO.Path.GetFileName(r.Program.Replace('\\', '/'))}. If nothing shows up, the program may not be installed yet: see “Programs” below. Log: {r.LogFile}";
+                var r = await StartWithWarmup(service, ready.Slug);
+                Message = $"▶ Started {System.IO.Path.GetFileName(r.Program.Replace('\\', '/'))}. If nothing shows up, the program may not be installed yet: see “Programs” below. Log: {r.LogFile}"
+                    + (r.Note is null ? "" : $" Shaders: {r.Note}");
                 await Programs.Bind(ready.Slug, keepMessage: true);
                 return;
             }

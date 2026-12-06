@@ -99,6 +99,12 @@
             <TextBlock Text="{Binding BuildLine}" FontFamily="Menlo" FontSize="11" Opacity="0.6" TextTrimming="CharacterEllipsis" />
             <Button Content="Stop" Command="{Binding CancelBuildCommand}" HorizontalAlignment="Left" />
           </StackPanel>
+          <!-- Shader warm-up before the game starts: only while there is real work to do -->
+          <StackPanel Spacing="6" IsVisible="{Binding IsWarming}" MaxWidth="640" HorizontalAlignment="Left">
+            <ProgressBar Value="{Binding WarmFraction}" Minimum="0" Maximum="1" Width="560" Height="10" HorizontalAlignment="Left" />
+            <TextBlock Text="{Binding WarmStep}" TextWrapping="Wrap" MaxWidth="560" HorizontalAlignment="Left" />
+            <Button Content="Skip" Command="{Binding SkipWarmupCommand}" HorizontalAlignment="Left" />
+          </StackPanel>
           <views:ProgramsPanel DataContext="{Binding Programs}" MaxWidth="640" HorizontalAlignment="Left" />
         </StackPanel>
       </Grid>

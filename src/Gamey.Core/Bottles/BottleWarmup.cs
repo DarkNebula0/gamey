@@ -3,7 +3,24 @@ using Gamey.Core.Warmup;
 
 namespace Gamey.Core.Bottles;
 
-public sealed record WarmupProgress(string Stage, int Done, int Total, string? Detail = null);
+/// <summary>One step of a warm-up. <see cref="Fraction"/> maps the steps onto one bar: reading the game's shaders, planning, then compiling.</summary>
+public sealed record WarmupProgress(string Stage, int Done, int Total, string? Detail = null)
+{
+    public double Fraction => Stage switch
+    {
+        "check" => 0,
+        "extract" => 0.30 * Part,
+        "plan" => 0.30,
+        "helper" => 0.32,
+        "compile" => 0.35 + 0.65 * Part,
+        _ => 1,
+    };
+
+    private double Part => Total <= 0 ? 0 : Math.Clamp((double)Done / Total, 0, 1);
+
+    /// <summary>The quick check at the start of every start is not worth a panel; reading, planning and compiling are.</summary>
+    public bool IsWork => Stage is "extract" or "plan" or "helper" or "compile";
+}
 
 public sealed record ReplaySummary(int Pipelines, int Shards, int ShardsRun, int Compiled, int Missing, int FormatUnsupported, int Failed, double Seconds);
 
