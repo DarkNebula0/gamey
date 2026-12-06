@@ -23,6 +23,8 @@ const string Usage = """
       gamey programs <bottle>                                     what can be started in a bottle (recipe entry, pinned, installed)
       gamey pin <bottle> <number|name> [--name "…"]               keep a program as a start entry;  gamey unpin <bottle> <name>
       gamey stop <bottle>                                         close everything running in a bottle
+      gamey warmup plan <bottle> --assets <folder> [--tiers learned,common] [--layouts N]   build the shader warm-up plan from extracted assets
+      gamey warmup run <bottle> --program <game.exe> [--jobs N]   compile the plan before the game starts
       gamey gpu-capture <bottle> [--in 20] [--ms 150] [--name black]   record a GPU frame capture (.gputrace for Xcode) of the running game (needs --debug gpu-capture)
       gamey gpu-log [--last 30m] [--raw] [--bottle <name>]        what Apple's D3DMetal reported per game process: failed shaders, unsupported calls (--raw: every distinct message in full; --bottle: also what the pipeline shim logged)
 
@@ -99,6 +101,7 @@ static async Task<int> Run(string[] args)
         case "pin": return Pin_(Pos(1, "bottle name"), Pos(2, "program number or name"), OptOrNull("--name"), recipes, Home);
         case "unpin": return Unpin_(Pos(1, "bottle name"), Pos(2, "pinned program name"), recipes, Home);
         case "gpu-log": return await GpuLog_(OptOrNull("--last") ?? "30m", args.Contains("--raw"), OptOrNull("--bottle"), recipes, Home);
+        case "warmup" when args.Length > 1: return await WarmupCommands.Run(args, recipes, Home, ConsoleCancel.Token);
         case "stop": return await Stop_(Pos(1, "bottle name"), recipes, Home);
         case "gpu-capture": return await GpuCapture_(Pos(1, "bottle name"), int.TryParse(OptOrNull("--in"), out var secs) ? secs : 0, int.TryParse(OptOrNull("--ms"), out var ms) ? ms : 150, OptOrNull("--name"), recipes, Home);
         case "bottle" when args.Length > 1: return await Bottle_(args, recipes, Home, Opt, Pos);
