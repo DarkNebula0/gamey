@@ -1479,7 +1479,187 @@ native:
           return hr;
       }
 
-      typedef struct { double interval_ms; CreateAcc pt, ot; uint64_t dn, dns, dmax, mn, mns, mmax; } HitchSnap;
+      // ---- stalls (debug tag stalls): which threads of the game were busy, and what they waited on, during a long frame.
+      // Read from inside the process: a thread of the shim notes every thread's CPU time (user and system) and name every 50 ms,
+      // and the process's own read/pread/semaphore/ulock calls are timed per thread (dyld interposing; no thread is ever stopped
+      // or attached to). A frame over GAMEY_PSO_STALL_MS gets one line, made a moment after it ended from the notes around it.
+      extern int __ulock_wait(uint32_t operation, void *addr, uint64_t value, uint32_t timeout);
+      extern int __ulock_wait2(uint32_t operation, void *addr, uint64_t value, uint64_t timeout, uint64_t value2);
+      #define ST_MAXTH 512
+      typedef struct { mach_port_t port; pthread_t pth; uint64_t wait_ns, wait_n, io_ns, io_bytes, io_n, srv_ns, srv_n; } ThreadStat;
+      static ThreadStat *ts_reg[ST_MAXTH]; static int ts_count;
+      static __thread ThreadStat *my_ts; static __thread int in_ts;
+      static int stalls_on; static double stall_ms = 150;
+      static mach_port_t present_port, sampler_port;
+      static ThreadStat *ts_get(void)
+      {
+          if (my_ts) return my_ts;
+          if (in_ts) return NULL;
+          in_ts = 1;
+          int i = __atomic_fetch_add(&ts_count, 1, __ATOMIC_RELAXED);
+          if (i >= ST_MAXTH) { __atomic_store_n(&ts_count, ST_MAXTH, __ATOMIC_RELAXED); in_ts = 0; return NULL; }
+          ThreadStat *t = calloc(1, sizeof *t);
+          t->pth = pthread_self(); t->port = pthread_mach_thread_np(t->pth);
+          ts_reg[i] = t; my_ts = t; in_ts = 0;
+          return t;
+      }
+      static ssize_t ip_read(int fd, void *buf, size_t n)
+      {
+          if (!stalls_on) return read(fd, buf, n);
+          int file = 0;
+          if (n >= 4096) { struct stat st; file = fstat(fd, &st) == 0 && S_ISREG(st.st_mode); }
+          uint64_t t0 = now_ns(); ssize_t r = read(fd, buf, n); uint64_t d = now_ns() - t0;
+          ThreadStat *s = ts_get();
+          if (s) { if (file) { if (r > 0) { s->io_ns += d; s->io_bytes += (uint64_t)r; s->io_n++; } } else { s->srv_ns += d; s->srv_n++; } }
+          return r;
+      }
+      static ssize_t ip_pread(int fd, void *buf, size_t n, off_t off)
+      {
+          if (!stalls_on) return pread(fd, buf, n, off);
+          uint64_t t0 = now_ns(); ssize_t r = pread(fd, buf, n, off); uint64_t d = now_ns() - t0;
+          ThreadStat *s = ts_get();
+          if (s && r > 0) { s->io_ns += d; s->io_bytes += (uint64_t)r; s->io_n++; }
+          return r;
+      }
+      #define WAITED(call) uint64_t t0 = stalls_on ? now_ns() : 0; kern_return_t r = (call); \
+          if (stalls_on) { ThreadStat *s = ts_get(); if (s) { s->wait_ns += now_ns() - t0; s->wait_n++; } } return r;
+      static kern_return_t ip_sem_wait(semaphore_t s) { WAITED(semaphore_wait(s)) }
+      static kern_return_t ip_sem_timedwait(semaphore_t s, mach_timespec_t t) { WAITED(semaphore_timedwait(s, t)) }
+      static kern_return_t ip_sem_wait_signal(semaphore_t a, semaphore_t b) { WAITED(semaphore_wait_signal(a, b)) }
+      static kern_return_t ip_sem_timedwait_signal(semaphore_t a, semaphore_t b, mach_timespec_t t) { WAITED(semaphore_timedwait_signal(a, b, t)) }
+      static int ip_ulock_wait(uint32_t op, void *addr, uint64_t value, uint32_t timeout)
+      {
+          uint64_t t0 = stalls_on ? now_ns() : 0; int r = __ulock_wait(op, addr, value, timeout);
+          if (stalls_on) { ThreadStat *s = ts_get(); if (s) { s->wait_ns += now_ns() - t0; s->wait_n++; } }
+          return r;
+      }
+      static int ip_ulock_wait2(uint32_t op, void *addr, uint64_t value, uint64_t timeout, uint64_t value2)
+      {
+          uint64_t t0 = stalls_on ? now_ns() : 0; int r = __ulock_wait2(op, addr, value, timeout, value2);
+          if (stalls_on) { ThreadStat *s = ts_get(); if (s) { s->wait_ns += now_ns() - t0; s->wait_n++; } }
+          return r;
+      }
+      #define INTERPOSE(replacement, original) { (const void *)(uintptr_t)&replacement, (const void *)(uintptr_t)&original }
+      __attribute__((used)) static const struct { const void *replacement, *original; } interposers[] __attribute__((section("__DATA,__interpose"))) = {
+          INTERPOSE(ip_read, read), INTERPOSE(ip_pread, pread), INTERPOSE(ip_sem_wait, semaphore_wait), INTERPOSE(ip_sem_timedwait, semaphore_timedwait),
+          INTERPOSE(ip_sem_wait_signal, semaphore_wait_signal), INTERPOSE(ip_sem_timedwait_signal, semaphore_timedwait_signal),
+          INTERPOSE(ip_ulock_wait, __ulock_wait), INTERPOSE(ip_ulock_wait2, __ulock_wait2),
+      };
+
+      typedef struct { mach_port_t port; uint64_t user_us, sys_us, wait_ns, wait_n, io_ns, io_bytes, io_n, srv_ns, srv_n; char name[32]; } ThreadSnap;
+      typedef struct { uint64_t t; int n; ThreadSnap th[ST_MAXTH]; } StallSnap;
+      #define ST_RING 64
+      static StallSnap st_ring[ST_RING]; static unsigned st_head;
+      typedef struct { uint64_t from, to; unsigned long id; double ms; } StallPending;
+      static StallPending st_pend[32]; static int st_pend_n; static pthread_mutex_t st_mu = PTHREAD_MUTEX_INITIALIZER;
+
+      static void stall_snapshot(StallSnap *s)
+      {
+          s->t = now_ns(); s->n = 0;
+          thread_act_array_t list; mach_msg_type_number_t cnt;
+          if (task_threads(mach_task_self(), &list, &cnt) != KERN_SUCCESS) return;
+          int known = __atomic_load_n(&ts_count, __ATOMIC_RELAXED); if (known > ST_MAXTH) known = ST_MAXTH;
+          for (mach_msg_type_number_t i = 0; i < cnt; i++)
+          {
+              thread_basic_info_data_t bi; mach_msg_type_number_t c = THREAD_BASIC_INFO_COUNT;
+              if (list[i] != sampler_port && s->n < ST_MAXTH && thread_info(list[i], THREAD_BASIC_INFO, (thread_info_t)&bi, &c) == KERN_SUCCESS)
+              {
+                  ThreadSnap *t = &s->th[s->n++]; memset(t, 0, sizeof *t);
+                  t->port = list[i];
+                  t->user_us = (uint64_t)bi.user_time.seconds * 1000000u + (uint64_t)bi.user_time.microseconds;
+                  t->sys_us = (uint64_t)bi.system_time.seconds * 1000000u + (uint64_t)bi.system_time.microseconds;
+                  pthread_t p = pthread_from_mach_thread_np(list[i]);
+                  if (p) pthread_getname_np(p, t->name, sizeof t->name);
+                  for (int j = 0; j < known; j++)
+                      if (ts_reg[j] && ts_reg[j]->port == list[i])
+                      {
+                          const ThreadStat *k = ts_reg[j];
+                          t->wait_ns = k->wait_ns; t->wait_n = k->wait_n; t->io_ns = k->io_ns; t->io_bytes = k->io_bytes; t->io_n = k->io_n; t->srv_ns = k->srv_ns; t->srv_n = k->srv_n;
+                          break;
+                      }
+              }
+              mach_port_deallocate(mach_task_self(), list[i]);
+          }
+          vm_deallocate(mach_task_self(), (vm_address_t)list, cnt * sizeof(thread_t));
+      }
+      typedef struct { const ThreadSnap *b; double cpu_ms, user_ms, sys_ms, wait_ms, io_ms, srv_ms, io_mb; uint64_t wait_n, io_n, srv_n; } StallRow;
+      static int stall_row_cmp(const void *x, const void *y) { double a = ((const StallRow *)x)->cpu_ms, b = ((const StallRow *)y)->cpu_ms; return a < b ? 1 : a > b ? -1 : 0; }
+      static void stall_report(const StallPending *p)
+      {
+          const StallSnap *a = NULL, *b = NULL;
+          for (unsigned i = 0; i < ST_RING; i++)
+          {
+              const StallSnap *s = &st_ring[i]; if (!s->t) continue;
+              if (s->t <= p->from && (!a || s->t > a->t)) a = s;
+              if (s->t >= p->to && (!b || s->t < b->t)) b = s;
+          }
+          if (!a || !b) { logline("stall #%lu frame %.0f ms: no thread notes around it", p->id, p->ms); return; }
+          StallRow rows[ST_MAXTH]; int nrows = 0; double total_cpu = 0;
+          for (int i = 0; i < b->n && nrows < ST_MAXTH; i++)
+          {
+              const ThreadSnap *t = &b->th[i], *o = NULL;
+              for (int j = 0; j < a->n; j++) if (a->th[j].port == t->port) { o = &a->th[j]; break; }
+              StallRow *r = &rows[nrows++]; memset(r, 0, sizeof *r); r->b = t;
+              r->user_ms = (double)(t->user_us - (o ? o->user_us : 0)) / 1e3; r->sys_ms = (double)(t->sys_us - (o ? o->sys_us : 0)) / 1e3;
+              r->cpu_ms = r->user_ms + r->sys_ms; total_cpu += r->cpu_ms;
+              r->wait_ms = (double)(t->wait_ns - (o ? o->wait_ns : 0)) / 1e6; r->wait_n = t->wait_n - (o ? o->wait_n : 0);
+              r->io_ms = (double)(t->io_ns - (o ? o->io_ns : 0)) / 1e6; r->io_mb = (double)(t->io_bytes - (o ? o->io_bytes : 0)) / 1048576.0; r->io_n = t->io_n - (o ? o->io_n : 0);
+              r->srv_ms = (double)(t->srv_ns - (o ? o->srv_ns : 0)) / 1e6; r->srv_n = t->srv_n - (o ? o->srv_n : 0);
+          }
+          qsort(rows, (size_t)nrows, sizeof rows[0], stall_row_cmp);
+          double window = (double)(b->t - a->t) / 1e6;
+          char line[3000]; size_t o = 0;
+          o += (size_t)snprintf(line + o, sizeof line - o, "stall #%lu frame %.0f ms (window %.0f ms): all threads %.0f ms CPU (%.1f cores)", p->id, p->ms, window, total_cpu, total_cpu / window);
+          int shown = 0;
+          for (int i = 0; i < nrows && shown < 7 && o + 260 < sizeof line; i++)
+          {
+              const StallRow *r = &rows[i];
+              double blocked = r->wait_ms + r->io_ms + r->srv_ms;
+              if (r->cpu_ms < 25 && blocked < 25) continue;
+              shown++;
+              o += (size_t)snprintf(line + o, sizeof line - o, " | %s%s[%x] cpu %.0f ms (user %.0f, sys %.0f)", r->b->port == present_port ? "RENDER " : "", r->b->name[0] ? r->b->name : "unnamed", (unsigned)r->b->port, r->cpu_ms, r->user_ms, r->sys_ms);
+              if (r->io_n) o += (size_t)snprintf(line + o, sizeof line - o, ", read %.1f MB in %.0f ms (%llu reads)", r->io_mb, r->io_ms, (unsigned long long)r->io_n);
+              if (r->wait_n) o += (size_t)snprintf(line + o, sizeof line - o, ", waited %.0f ms (%llu waits)", r->wait_ms, (unsigned long long)r->wait_n);
+              if (r->srv_n) o += (size_t)snprintf(line + o, sizeof line - o, ", wineserver/pipes %.0f ms (%llu reads)", r->srv_ms, (unsigned long long)r->srv_n);
+          }
+          if (!shown) o += (size_t)snprintf(line + o, sizeof line - o, " | no thread was busy or blocked for more than 25 ms");
+          pthread_mutex_lock(&lock); logline("%s", line); pthread_mutex_unlock(&lock);
+      }
+      static void *stall_thread(void *arg)
+      {
+          (void)arg; sampler_port = pthread_mach_thread_np(pthread_self());
+          pthread_setname_np("gamey-stalls");
+          for (;;)
+          {
+              usleep(50000);
+              stall_snapshot(&st_ring[st_head++ % ST_RING]);
+              uint64_t t = now_ns();
+              for (;;)
+              {
+                  StallPending p; int have = 0;
+                  pthread_mutex_lock(&st_mu);
+                  for (int i = 0; i < st_pend_n; i++)
+                      if (t >= st_pend[i].to + 120000000ull) { p = st_pend[i]; st_pend[i] = st_pend[--st_pend_n]; have = 1; break; }
+                  pthread_mutex_unlock(&st_mu);
+                  if (!have) break;
+                  stall_report(&p);
+              }
+          }
+          return NULL;
+      }
+      static void stall_note(uint64_t from, uint64_t to, unsigned long id, double ms)
+      {
+          pthread_mutex_lock(&st_mu);
+          if (st_pend_n < 32) st_pend[st_pend_n++] = (StallPending){ from, to, id, ms };
+          pthread_mutex_unlock(&st_mu);
+      }
+      static void stall_start(void)
+      {
+          static int started; if (started++) return;
+          pthread_t t; if (pthread_create(&t, NULL, stall_thread, NULL) == 0) pthread_detach(t);
+      }
+
+      typedef struct { double interval_ms; uint64_t prev_t; CreateAcc pt, ot; uint64_t dn, dns, dmax, mn, mns, mmax; } HitchSnap;
       static uint64_t hp_last, hp_last_sc, hp_sum_t; static double hp_prev_present_ms, hp_worst_ms;
       static unsigned long hp_frames, hp_over, hp_over2, hp_reports;
       static uint64_t take(uint64_t *p) { return __atomic_exchange_n(p, 0, __ATOMIC_RELAXED); }
@@ -1501,6 +1681,8 @@ native:
           uint64_t t = now_ns();
           __atomic_store_n(&present_tid, cur_tid(), __ATOMIC_RELAXED);
           s->interval_ms = (hp_last && hp_last_sc == (uint64_t)(uintptr_t)sc) ? (double)(t - hp_last) / 1e6 : 0;
+          s->prev_t = hp_last;
+          if (stalls_on) present_port = pthread_mach_thread_np(pthread_self());
           hp_last = t; hp_last_sc = (uint64_t)(uintptr_t)sc;
           take_acc(&s->pt, &acc_pt, &cum_pt); take_acc(&s->ot, &acc_ot, &cum_ot);
           s->dn = take(&acc_dn); s->dns = take(&acc_dns); s->dmax = take(&acc_dmax);
@@ -1518,6 +1700,7 @@ native:
               {
                   char a[200], b[200];
                   fmt_acc(a, sizeof a, &s->pt); fmt_acc(b, sizeof b, &s->ot);
+                  if (stalls_on && s->interval_ms >= stall_ms) stall_note(s->prev_t, now_ns(), hp_reports + 1, s->interval_ms);
                   logline("hitch #%lu t=%.2fs frame %.1f ms (previous Present %.1f ms, this Present %.1f ms) | render thread: %s | other threads: %s | draws %lu (total %.1f ms, slowest %.2f ms), Map %lu (total %.1f ms, slowest %.2f ms)",
                           ++hp_reports, since_start(), s->interval_ms, hp_prev_present_ms, present_ms, a, b,
                           (unsigned long)s->dn, s->dns / 1e6, s->dmax / 1e6, (unsigned long)s->mn, s->mns / 1e6, s->mmax / 1e6);
@@ -1867,6 +2050,12 @@ native:
           latency_free = fl && strcmp(fl, "free") == 0;
           log_latency = env_on("GAMEY_PSO_LOG_LATENCY");
           log_hitches = env_on("GAMEY_PSO_LOG_HITCHES");
+          if (env_on("GAMEY_PSO_STALLS"))
+          {
+              stalls_on = 1; log_hitches = 1;
+              if (getenv("GAMEY_PSO_STALL_MS") && atof(getenv("GAMEY_PSO_STALL_MS")) > 0) stall_ms = atof(getenv("GAMEY_PSO_STALL_MS"));
+              stall_start();
+          }
           { const char *rd = getenv("GAMEY_PSO_RECORD_DIR");
             if (rd && *rd && strlen(rd) < sizeof rec_dir - 40)
             {
@@ -1925,6 +2114,12 @@ debug:
     description: Logs every frame longer than 30 ms (GAMEY_PSO_HITCH_MS) with what happened in it – shaders, textures and buffers created (render thread vs other threads, with their time), time in draw calls and Map, how long Present blocked – plus a summary every 10 s. For DirectX 11 games.
     kind: log
     environment:
+      GAMEY_PSO_LOG_HITCHES: "1"
+  stalls:
+    description: Logs, for every frame longer than 150 ms (GAMEY_PSO_STALL_MS), which threads of the game were busy during it (CPU time, user and system, with the thread's name) and what they waited on – wineserver replies, semaphores, file reads with bytes and time. Everything is read from inside the game; nothing is attached to it. For DirectX 11 games. Includes the hitches log.
+    kind: log
+    environment:
+      GAMEY_PSO_STALLS: "1"
       GAMEY_PSO_LOG_HITCHES: "1"
   latency:
     description: Logs the swap chain's frame latency – SetMaximumFrameLatency (result, buffer count), the waitable object the game gets, and the first Present calls.
