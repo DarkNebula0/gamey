@@ -58,6 +58,10 @@ public sealed class BottleSettings
     public List<PatchRef> Patches { get; set; } = new();
     /// <summary>Mac libraries this bottle's features carry as source; {native:name} in settings is the built file.</summary>
     public List<NativeRef> Native { get; set; } = new();
+    /// <summary>The game's own program (e.g. Endfield.exe), from the recipe.</summary>
+    public string? GameProgram { get; set; }
+    /// <summary>How to prepare the game's shaders before it starts; null when the recipe doesn't ask for it.</summary>
+    public ShaderWarmupSpec? ShaderWarmup { get; set; }
     /// <summary>Wine DLLs under another name for this bottle (`wine_dlls:`); linked into {mods}/wine-dlls before each start.</summary>
     public List<WineDll> WineDlls { get; set; } = new();
     /// <summary>Debug tags in effect ("feature:tag"), from this bottle's own list or a single run.</summary>
@@ -90,6 +94,8 @@ public sealed class BottleSettings
             Native = r.Natives.Select(n => new NativeRef { Name = n.Name, Feature = n.Feature, Arch = n.Arch, Sha256 = n.Sha256 }).ToList(),
             WineDlls = r.WineDlls.Select(d => new WineDll { Name = d.Name, From = d.From, Unix = d.Unix, Feature = d.Feature }).ToList(),
             DebugTags = r.DebugTags.ToList(),
+            GameProgram = r.GameProgram,
+            ShaderWarmup = r.ShaderWarmup,
         };
         foreach (var e in r.Effective.OrderBy(e => e.Path, StringComparer.Ordinal))
         {

@@ -1,0 +1,19 @@
+# ─────────────────────────────────────────────────────────────
+#  Patch wine-ntoskrnl-locate-process-image-name-fix
+#  Fixup for SeLocateProcessImageName.
+#  Touches: dlls/ntoskrnl.exe
+#  From Endfield_FineWine (stoicswe), pinned by URL and sha256.
+# ─────────────────────────────────────────────────────────────
+name: "Kernel: SeLocateProcessImageName fix"
+description: The program path drivers get is allocated the way Windows does it.
+author: dw-proton (Etaash Mathamsetty), via Endfield_FineWine
+kind: patch
+target: wine
+base: crossover-26.3
+license: LGPL-2.1-or-later
+source:
+  url: https://raw.githubusercontent.com/stoicswe/Endfield_FineWine/8861a1850875a983ff77e9b64d0a90bfbcc66f22/patches/x64/stage2-dwproton/em-backports/0015-fixup-ntoskrnl-SeLocateProcessImageName.patch
+  sha256: 82f1fddef8a44219b29268f1d2e2123835a95a2a9f8542433c8aec58cd9546d4
+  strip: 1
+after:
+  - wine-ntoskrnl-process-object-fixes

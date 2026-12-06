@@ -1,0 +1,58 @@
+# ─────────────────────────────────────────────────────────────
+#  ACE anti-cheat (Tencent's Anti-Cheat Expert, ACE-BASE / ACE-CORE drivers)
+#  The kernel functions, lsass.exe, timing and Rosetta fault handling ACE's drivers
+#  need under Wine. Many engine patches (dw-proton + Endfield_FineWine), so Gamey
+#  builds a special engine. Background: docs/ace-anticheat.md
+#  Use:  - feature: ace-anticheat
+# ─────────────────────────────────────────────────────────────
+name: ACE anti-cheat
+description: Games protected by Tencent's ACE anti-cheat start its kernel drivers under Wine as they do on Windows.
+author: Gamey
+kind: feature
+
+# Order matters: the dw-proton backports first, then the ACE-CORE set on top of them.
+# Each patch also names the one before it under after:, so the order holds wherever it is used.
+patches:
+  - patch: wine-ntoskrnl-guarded-mutex-acquire
+  - patch: wine-ntoskrnl-guarded-mutex-release
+  - patch: wine-ntoskrnl-process-session-id
+  - patch: wine-ntoskrnl-process-create-time
+  - patch: wine-ntoskrnl-thread-process
+  - patch: wine-ntoskrnl-bugcheck-callback
+  - patch: wine-ntoskrnl-bugcheck-reason-callback
+  - patch: wine-ntoskrnl-bugcheck-reason-deregister
+  - patch: wine-ntoskrnl-virtual-for-physical
+  - patch: wine-ntoskrnl-process-image-file-name
+  - patch: wine-ntoskrnl-locate-process-image-name
+  - patch: wine-ntoskrnl-reference-primary-token
+  - patch: wine-ntoskrnl-get-context-thread
+  - patch: wine-ntoskrnl-process-object-fixes
+  - patch: wine-ntoskrnl-locate-process-image-name-fix
+  - patch: wine-ntoskrnl-capture-thread-state
+  - patch: wine-ntoskrnl-physical-memory-ranges
+  - patch: wine-ntdll-delay-qpc
+  - patch: wine-ntoskrnl-ace-core-imports
+  - patch: wine-ntoskrnl-security-cookie
+  - patch: wine-ntoskrnl-driverinit-kernel-address
+  - patch: wine-ntoskrnl-mm-copy-memory
+  - patch: wine-ntoskrnl-service-key-name
+  - patch: wine-ntoskrnl-process-exit-status
+  - patch: wine-lsass-stub
+  - patch: wine-server-token-kernel-objects
+  - patch: wine-server-directory-kernel-objects
+  - patch: wine-ntoskrnl-mdl-section-views
+  - patch: wine-ntoskrnl-ace-core-functions
+  - patch: wine-ntoskrnl-inbv-stubs
+  - patch: wine-ntoskrnl-upstream-align
+  - patch: wine-ntoskrnl-get-context-thread-thunk
+  - patch: wine-ntoskrnl-ob-register-callbacks
+  - patch: wine-ntoskrnl-io-thread-to-process
+  # Rosetta reports the driver's mov reg,cr3 as invalid opcode ("driver error 13" without this).
+  - patch: wine-ntdll-rosetta-nop-privinstr
+
+debug:
+  ace-log:
+    description: Logs the kernel calls of the anti-cheat drivers, exceptions and module loads (WINEDEBUG +ntoskrnl,+seh,+module); an abort names the missing function.
+    kind: log
+    environment:
+      WINEDEBUG: "+ntoskrnl,+seh,+module"

@@ -1,0 +1,19 @@
+# ─────────────────────────────────────────────────────────────
+#  Patch wine-ntoskrnl-thread-process
+#  Implements PsGetThreadProcess.
+#  Touches: dlls/ntoskrnl.exe/ntoskrnl.c, dlls/ntoskrnl.exe/ntoskrnl.exe.spec
+#  From Endfield_FineWine (stoicswe), pinned by URL and sha256.
+# ─────────────────────────────────────────────────────────────
+name: "Kernel: PsGetThreadProcess"
+description: Drivers can ask which process a thread belongs to.
+author: dw-proton (Etaash Mathamsetty), via Endfield_FineWine
+kind: patch
+target: wine
+base: crossover-26.3
+license: LGPL-2.1-or-later
+source:
+  url: https://raw.githubusercontent.com/stoicswe/Endfield_FineWine/8861a1850875a983ff77e9b64d0a90bfbcc66f22/patches/x64/stage2-dwproton/em-backports/0005-ntoskrnl-Implement-PsGetThreadProcess.patch
+  sha256: 5bff511d3c21acc4f78a136b2ed976487add0dcdb1c0f5488584c0f7fc69ed46
+  strip: 1
+after:
+  - wine-ntoskrnl-process-create-time

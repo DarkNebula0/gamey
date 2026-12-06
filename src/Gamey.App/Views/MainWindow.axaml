@@ -25,6 +25,7 @@
     </DataTemplate>
   </Window.DataTemplates>
 
+  <Grid>
   <TabControl>
     <TabItem Header="Library">
       <Grid DataContext="{Binding Library}" x:DataType="vm:LibraryViewModel" ColumnDefinitions="340,4,*">
@@ -98,6 +99,13 @@
             <TextBlock Text="{Binding BuildStep}" />
             <TextBlock Text="{Binding BuildLine}" FontFamily="Menlo" FontSize="11" Opacity="0.6" TextTrimming="CharacterEllipsis" />
             <Button Content="Stop" Command="{Binding CancelBuildCommand}" HorizontalAlignment="Left" />
+          </StackPanel>
+          <!-- Shader warm-up before the game starts: only while there is real work to do -->
+          <StackPanel Spacing="6" IsVisible="{Binding IsWarming}" MaxWidth="640" HorizontalAlignment="Left">
+            <ProgressBar Value="{Binding WarmFraction}" IsIndeterminate="{Binding WarmIndeterminate}" Minimum="0" Maximum="1" Width="560" Height="10" HorizontalAlignment="Left" />
+            <TextBlock Text="{Binding WarmStep}" TextWrapping="Wrap" MaxWidth="560" HorizontalAlignment="Left" />
+            <TextBlock Text="{Binding WarmElapsed, StringFormat='Time so far: {0}'}" Opacity="0.6" FontSize="12" HorizontalAlignment="Left" />
+            <Button Content="Skip" Command="{Binding SkipWarmupCommand}" HorizontalAlignment="Left" />
           </StackPanel>
           <views:ProgramsPanel DataContext="{Binding Programs}" MaxWidth="640" HorizontalAlignment="Left" />
         </StackPanel>
@@ -237,7 +245,8 @@
               <GridSplitter Grid.Column="1" />
               <DockPanel Grid.Column="2" Margin="8">
                 <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="8">
-                  <Button Content="Initialize" Command="{Binding InitializeCommand}" IsEnabled="{Binding HasSelection}" />
+                  <Button Content="Initialize" Command="{Binding InitializeCommand}" IsEnabled="{Binding HasSelection}" ToolTip.Tip="Sets Wine up inside the bottle. Does not install the game." />
+                  <Button Content="Run installer" Command="{Binding RunInstallerCommand}" IsEnabled="{Binding HasSelection}" ToolTip.Tip="Downloads the recipe's installer and opens it in this bottle: the step after Initialize that installs the game or its launcher." />
                   <Button Content="Recreate" Command="{Binding RecreateCommand}" IsEnabled="{Binding HasSelection}" />
                   <Button Content="{Binding DeleteLabel}" Command="{Binding DeleteCommand}" IsEnabled="{Binding HasSelection}" />
                   <Button Content="Open folder" Command="{Binding OpenFolderCommand}" IsEnabled="{Binding HasSelection}" />
@@ -251,4 +260,21 @@
           </DockPanel>
         </TabItem>
   </TabControl>
+
+  <!-- First start: nothing was ever chosen, so ask where the games go before anything else -->
+  <Border IsVisible="{Binding Bottles.NeedsStorageChoice}" Background="#E6000000">
+    <Border Background="#202020" CornerRadius="10" Padding="28" MaxWidth="620" HorizontalAlignment="Center" VerticalAlignment="Center">
+      <StackPanel Spacing="12" DataContext="{Binding Bottles}" x:DataType="vm:BottlesViewModel">
+        <TextBlock Text="Where should Gamey keep your games?" FontSize="22" FontWeight="Bold" />
+        <TextBlock TextWrapping="Wrap" Text="Games, their Wine engine and downloads take a lot of room: Arknights: Endfield alone is about 130 GB, and the engine needs more than 10 GB on top. Choose a drive with enough free space (internal or external, formatted as APFS). Gamey makes a folder called Gamey there. You can change this later in the Bottles tab." />
+        <TextBlock TextWrapping="Wrap" Opacity="0.7" Text="{Binding DefaultStorageNote, StringFormat='On this Mac: {0}'}" />
+        <StackPanel Orientation="Horizontal" Spacing="10">
+          <Button Content="Choose a drive or folder…" Click="OnChooseFirstStorage" FontWeight="SemiBold" Padding="18,8" />
+          <Button Content="Use this Mac" Command="{Binding UseDefaultStorageCommand}" Padding="18,8" />
+        </StackPanel>
+        <TextBlock Text="{Binding Message}" TextWrapping="Wrap" Foreground="IndianRed" />
+      </StackPanel>
+    </Border>
+  </Border>
+  </Grid>
 </Window>

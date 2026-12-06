@@ -32,6 +32,15 @@ mv "$APP/Contents/MacOS/Gamey.Cli" "$APP/Contents/MacOS/gamey"
 
 echo "▸ Adding the recipes snapshot…"
 cp -R recipes "$APP/Contents/Resources/recipes"
+cp THIRD-PARTY-NOTICES.md "$APP/Contents/Resources/"
+
+# The shader warm-up reads a game's shaders with AnimeStudio (MIT), built here from a pinned commit. GAMEY_SKIP_EXTRACTOR=1
+# leaves it out for a quick build (the warm-up then says its extractor is missing).
+if [ "${GAMEY_SKIP_EXTRACTOR:-}" = "1" ]; then
+  echo "▸ Skipping the shader extractor (GAMEY_SKIP_EXTRACTOR=1)"
+else
+  scripts/shader-extract/build.sh "$APP/Contents/Resources/tools/shader-extract"
+fi
 
 cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>

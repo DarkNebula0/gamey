@@ -40,6 +40,10 @@ public partial class BottlesViewModel : ViewModelBase
     public bool HasSelection => SelectedBottle is not null && !IsBusy;
     public string DeleteLabel => ConfirmingDelete ? "Really delete?" : "Delete";
     [ObservableProperty] public partial string Home { get; set; } = "";
+    /// <summary>First start: nothing was ever chosen, so the window asks where to keep the games before anything else.</summary>
+    [ObservableProperty] public partial bool NeedsStorageChoice { get; set; }
+    /// <summary>How much room this Mac's own drive has, for the question's default answer.</summary>
+    public string DefaultStorageNote { get; private set; } = "";
     /// <summary>Where recipe updates come from (a git URL; empty: Gamey's default) and the branch.</summary>
     [ObservableProperty] public partial string RecipeSource { get; set; } = "";
     [ObservableProperty] public partial string RecipeBranch { get; set; } = "";
@@ -51,6 +55,8 @@ public partial class BottlesViewModel : ViewModelBase
         _service = new BottleService(home, recipesRoot, new ProcessWineRunner());
         Programs = new ProgramsViewModel(() => _service);
         Home = home;
+        NeedsStorageChoice = StorageLocation.NeedsChoice(_settings);
+        DefaultStorageNote = DescribeFree(StorageLocation.DefaultHome());
         var saved = _settings.Load();
         RecipeSource = saved.RecipeSource ?? "";
         RecipeBranch = saved.RecipeBranch ?? "";
@@ -77,6 +83,13 @@ public partial class BottlesViewModel : ViewModelBase
         Message = settings.RecipeSource is null ? "Recipe updates use Gamey's default source." : $"Recipe updates come from {settings.RecipeSource}. Press “Update recipes” in the Library.";
     }
 
+    private static string DescribeFree(string folder) =>
+        StorageLocation.FreeBytes(folder) is { } free ? $"{folder}: {free / 1_000_000_000} GB free" : folder;
+
+    /// <summary>First start: keep everything on this Mac's own drive.</summary>
+    [RelayCommand]
+    public Task UseDefaultStorage() => SetHome(StorageLocation.DefaultHome());
+
     private async Task CheckStorageAsync(string home)
     {
         var problems = await Task.Run(() => StorageLocation.Problems(home));
@@ -96,6 +109,7 @@ public partial class BottlesViewModel : ViewModelBase
             Home = home;
             SelectedBottle = null;
             Refresh();
+            NeedsStorageChoice = false;
             Message = $"Gamey will keep everything in {home}";
         }
         catch (BottleException ex) { Message = ex.Message; }
@@ -151,6 +165,26 @@ public partial class BottlesViewModel : ViewModelBase
 
     [RelayCommand]
     public Task Initialize() => Run(async () => Describe(await _service.InitializeAsync(Slug())));
+
+    /// <summary>Downloads the recipe's installer (checking its hash) and starts it in the bottle: its window opens on the screen.</summary>
+    [RelayCommand]
+    public Task RunInstaller() => Run(async () =>
+    {
+        var slug = Slug();
+        var last = DateTime.MinValue;
+        void Say(string m) => Avalonia.Threading.Dispatcher.UIThread.Post(() => Message = m);
+        Message = "Getting the installer…";
+        var steps = await Task.Run(() => BottleSetup.RunAsync(_service, slug, Say, (d, done, total) =>
+        {
+            var now = DateTime.UtcNow;
+            if ((now - last).TotalMilliseconds < 200) return;
+            last = now;
+            Say($"Downloading {d.As}: {done / 1_000_000} MB" + (total is { } t ? $" of {t / 1_000_000} MB" : ""));
+        }));
+        return steps.Any(s => s.ExitCode is > 0)
+            ? "The installer reported a problem. Its log is in the bottle's logs folder; press “Run installer” to try again."
+            : "The installer is done. Start the program from the list below.";
+    });
 
     [RelayCommand]
     public Task Recreate() => Run(async () => Describe(await _service.RecreateAsync(Slug())));

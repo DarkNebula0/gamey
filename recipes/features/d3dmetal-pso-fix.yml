@@ -27,6 +27,8 @@ native:
       // GAMEY_PSO_SRC1 (fix only): "one" (default) treats that missing output as 1, "zero" as 0 (only for comparing).
       // GAMEY_PSO_LOG: path prefix of the log; the process id and ".log" are appended.
       #include <dlfcn.h>
+      #include <fcntl.h>
+      #include <sys/stat.h>
       #include <mach-o/dyld.h>
       #include <mach-o/loader.h>
       #include <mach-o/nlist.h>
@@ -1189,6 +1191,1013 @@ native:
 
       // ── finding the entries by name ──
       // Local symbols are not exported, so read the image's symbol table (LC_SYMTAB) directly.
+      // ---- hitches (debug tag hitches): for every frame longer than GAMEY_PSO_HITCH_MS (default 30) one line with what
+      // happened in it. D3DMetal's D3D11 entries are timed: creating shaders (VS/PS/CS), textures, buffers and input layouts
+      // (split into "render thread" = the thread that calls Present, and "other threads"), the time spent in draw/dispatch
+      // calls and in Map, and how long Present itself blocked. A shader created on the render thread inside a long frame
+      // points at first-use translation; time in Present points at the GPU/queue; nothing at all points at the game's own CPU.
+      typedef int32_t (MS *mk_shader_fn)(void *self, const void *code, size_t len, void *linkage, void **out);
+      typedef int32_t (MS *mk_tex_fn)(void *self, const void *desc, const void *init, void **out);
+      typedef int32_t (MS *mk_il_fn)(void *self, const void *elems, uint32_t n, const void *code, size_t len, void **out);
+      typedef void (MS *dc_idx_fn)(void *c, uint32_t a, uint32_t b, int32_t d);
+      typedef void (MS *dc_draw_fn)(void *c, uint32_t a, uint32_t b);
+      typedef void (MS *dc_idx_inst_fn)(void *c, uint32_t a, uint32_t b, uint32_t d, int32_t e, uint32_t f);
+      typedef void (MS *dc_inst_fn)(void *c, uint32_t a, uint32_t b, uint32_t d, uint32_t e);
+      typedef void (MS *dc_dispatch_fn)(void *c, uint32_t x, uint32_t y, uint32_t z);
+      typedef int32_t (MS *dc_map_fn)(void *c, void *res, uint32_t sub, uint32_t type, uint32_t flags, void *out);
+      static mk_shader_fn orig_mk_vs, orig_mk_ps, orig_mk_cs;
+      static mk_tex_fn orig_mk_tex, orig_mk_buf;
+      static mk_il_fn orig_mk_il;
+      static dc_idx_fn orig_dc_idx; static dc_draw_fn orig_dc_draw; static dc_idx_inst_fn orig_dc_idxinst;
+      static dc_inst_fn orig_dc_inst; static dc_dispatch_fn orig_dc_dispatch; static dc_map_fn orig_dc_map;
+      static int log_hitches; static double hitch_ms = 30.0;       // GAMEY_PSO_LOG_HITCHES / GAMEY_PSO_HITCH_MS
+      enum { K_VS, K_PS, K_CS, K_TEX, K_BUF, K_IL, NK };
+      static const char *const kind_name[NK] = { "VS", "PS", "CS", "texture", "buffer", "layout" };
+      typedef struct { uint64_t n[NK], ns[NK], max_ns; } CreateAcc;
+      static CreateAcc acc_pt, acc_ot, cum_pt, cum_ot;            // this frame / since start, render thread / other threads
+      static uint64_t acc_dn, acc_dns, acc_dmax, acc_mn, acc_mns, acc_mmax;
+      static uint64_t present_tid;
+
+      static uint64_t cur_tid(void) { uint64_t t = 0; pthread_threadid_np(NULL, &t); return t; }
+      static void atomic_max(uint64_t *p, uint64_t v)
+      {
+          uint64_t o = __atomic_load_n(p, __ATOMIC_RELAXED);
+          while (v > o && !__atomic_compare_exchange_n(p, &o, v, 1, __ATOMIC_RELAXED, __ATOMIC_RELAXED)) {}
+      }
+      static void note_create(int k, uint64_t ns)
+      {
+          CreateAcc *a = cur_tid() == __atomic_load_n(&present_tid, __ATOMIC_RELAXED) ? &acc_pt : &acc_ot;
+          __atomic_add_fetch(&a->n[k], 1, __ATOMIC_RELAXED);
+          __atomic_add_fetch(&a->ns[k], ns, __ATOMIC_RELAXED);
+          atomic_max(&a->max_ns, ns);
+      }
+      // Which shader is which: the bytecode of every vertex/pixel shader is hashed when it is created, and the hash is kept
+      // by the shader's pointer, so the pair that is bound at a draw can be named and recognised the next time.
+      static uint64_t fnv64(const void *d, size_t n)
+      { const uint8_t *p = d; uint64_t h = 1469598103934665603ull; for (size_t i = 0; i < n; i++) { h ^= p[i]; h *= 1099511628211ull; } return h ? h : 1; }
+      #define SH_SLOTS 16384
+      static struct { uintptr_t key; uint64_t hash; } sh_tab[SH_SLOTS];
+      static os_unfair_lock sh_lock = OS_UNFAIR_LOCK_INIT;
+      static size_t sh_index(uintptr_t k) { return (size_t)(((k >> 4) * 0x9E3779B97F4A7C15ull) >> 50) & (SH_SLOTS - 1); }
+      static void sh_put(void *ptr, uint64_t h)
+      {
+          uintptr_t k = (uintptr_t)ptr; if (!k) return;
+          os_unfair_lock_lock(&sh_lock);
+          size_t i = sh_index(k);
+          for (size_t n = 0; n < SH_SLOTS; n++, i = (i + 1) & (SH_SLOTS - 1))
+              if (!sh_tab[i].key || sh_tab[i].key == k) { sh_tab[i].key = k; sh_tab[i].hash = h; break; }
+          os_unfair_lock_unlock(&sh_lock);
+      }
+      static uint64_t sh_get(void *ptr)
+      {
+          uintptr_t k = (uintptr_t)ptr; uint64_t h = 0; if (!k) return 0;
+          os_unfair_lock_lock(&sh_lock);
+          size_t i = sh_index(k);
+          for (size_t n = 0; n < SH_SLOTS && sh_tab[i].key; n++, i = (i + 1) & (SH_SLOTS - 1))
+              if (sh_tab[i].key == k) { h = sh_tab[i].hash; break; }
+          os_unfair_lock_unlock(&sh_lock);
+          return h;
+      }
+      #define PAIR_SLOTS 65536
+      static uint64_t pair_tab[PAIR_SLOTS], pairs_seen, cur_vs_h, cur_ps_h;
+      static int pair_first(uint64_t vs, uint64_t ps)
+      {
+          if (!vs && !ps) return 0;
+          uint64_t k = (vs * 0x9E3779B97F4A7C15ull) ^ (ps + 0x7F4A7C15ull); if (!k) k = 1;
+          size_t i = (size_t)(k >> 20) & (PAIR_SLOTS - 1);
+          for (size_t n = 0; n < PAIR_SLOTS; n++, i = (i + 1) & (PAIR_SLOTS - 1))
+          {
+              uint64_t cur = __atomic_load_n(&pair_tab[i], __ATOMIC_RELAXED);
+              if (cur == k) return 0;
+              if (!cur)
+              {
+                  uint64_t e = 0;
+                  if (__atomic_compare_exchange_n(&pair_tab[i], &e, k, 0, __ATOMIC_RELAXED, __ATOMIC_RELAXED)) { __atomic_add_fetch(&pairs_seen, 1, __ATOMIC_RELAXED); return 1; }
+                  if (e == k) return 0;
+              }
+          }
+          return 0;
+      }
+      typedef void (MS *dc_set_fn)(void *c, void *shader, void *const *inst, uint32_t n);
+      static dc_set_fn orig_dc_vsset, orig_dc_psset;
+      static void MS vt_dc_vsset(void *c, void *sh, void *const *ci, uint32_t n) { __atomic_store_n(&cur_vs_h, sh_get(sh), __ATOMIC_RELAXED); orig_dc_vsset(c, sh, ci, n); }
+      static void MS vt_dc_psset(void *c, void *sh, void *const *ci, uint32_t n) { __atomic_store_n(&cur_ps_h, sh_get(sh), __ATOMIC_RELAXED); orig_dc_psset(c, sh, ci, n); }
+      // ---- recorder (debug tag pso-record): per first draw of a distinct pipeline key one line in <dir>/keys-<pid>.tsv with
+      // VS/PS hash, the colour formats bound, the blend state (hex of D3D11_BLEND_DESC) and the vertex layout, plus the DXBC of
+      // every vertex/pixel shader saved as <dir>/<hash>.dxbc. A warm-up helper replays these before the next start.
+      static int rec_on; static char rec_dir[900]; static FILE *rec_fp; static os_unfair_lock rec_lock = OS_UNFAIR_LOCK_INIT;
+      #define REC_SLOTS 16384
+      typedef struct { uintptr_t key; uint32_t fmt; } PtrFmt;
+      typedef struct { uintptr_t key; uint8_t desc[264]; } PtrBlend;     // D3D11_BLEND_DESC: 2 BOOL + 8 x 32 bytes
+      typedef struct { uintptr_t key; char text[400]; } PtrLayout;
+      static PtrFmt tex_fmt[REC_SLOTS], rtv_fmt[REC_SLOTS], dsv_fmt[REC_SLOTS]; static PtrBlend blend_tab[4096]; static PtrLayout il_tab[4096];
+      static os_unfair_lock rec_obj_lock = OS_UNFAIR_LOCK_INIT;
+      static uint32_t cur_rt[8], cur_ds; static void *cur_blend, *cur_il;
+      static size_t rec_slot(uintptr_t k, size_t n) { return (size_t)(((k >> 4) * 0x9E3779B97F4A7C15ull) >> 40) & (n - 1); }
+      static void fmt_put(PtrFmt *t, void *ptr, uint32_t f)
+      {
+          uintptr_t k = (uintptr_t)ptr; if (!k) return;
+          os_unfair_lock_lock(&rec_obj_lock); size_t i = rec_slot(k, REC_SLOTS);
+          for (size_t n = 0; n < REC_SLOTS; n++, i = (i + 1) & (REC_SLOTS - 1)) if (!t[i].key || t[i].key == k) { t[i].key = k; t[i].fmt = f; break; }
+          os_unfair_lock_unlock(&rec_obj_lock);
+      }
+      static uint32_t fmt_get(PtrFmt *t, void *ptr)
+      {
+          uintptr_t k = (uintptr_t)ptr; uint32_t f = 0; if (!k) return 0;
+          os_unfair_lock_lock(&rec_obj_lock); size_t i = rec_slot(k, REC_SLOTS);
+          for (size_t n = 0; n < REC_SLOTS && t[i].key; n++, i = (i + 1) & (REC_SLOTS - 1)) if (t[i].key == k) { f = t[i].fmt; break; }
+          os_unfair_lock_unlock(&rec_obj_lock); return f;
+      }
+      static void blend_put(void *ptr, const void *desc)
+      {
+          uintptr_t k = (uintptr_t)ptr; if (!k || !desc) return;
+          os_unfair_lock_lock(&rec_obj_lock); size_t i = rec_slot(k, 4096);
+          for (size_t n = 0; n < 4096; n++, i = (i + 1) & 4095) if (!blend_tab[i].key || blend_tab[i].key == k) { blend_tab[i].key = k; memcpy(blend_tab[i].desc, desc, 264); break; }
+          os_unfair_lock_unlock(&rec_obj_lock);
+      }
+      static int blend_get(void *ptr, uint8_t *out)
+      {
+          uintptr_t k = (uintptr_t)ptr; int ok = 0; if (!k) return 0;
+          os_unfair_lock_lock(&rec_obj_lock); size_t i = rec_slot(k, 4096);
+          for (size_t n = 0; n < 4096 && blend_tab[i].key; n++, i = (i + 1) & 4095) if (blend_tab[i].key == k) { memcpy(out, blend_tab[i].desc, 264); ok = 1; break; }
+          os_unfair_lock_unlock(&rec_obj_lock); return ok;
+      }
+      static void il_put(void *ptr, const void *elems, uint32_t n)
+      {
+          uintptr_t k = (uintptr_t)ptr; if (!k || !elems) return;
+          char text[400]; size_t o = 0; text[0] = 0;
+          for (uint32_t e = 0; e < n && o + 70 < sizeof text; e++)      // D3D11_INPUT_ELEMENT_DESC = 32 bytes: name*, index, format, slot, offset, class, step
+          {
+              const uint8_t *d = (const uint8_t *)elems + 32 * e; const char *name = *(const char *const *)d; const uint32_t *u = (const uint32_t *)(d + 8);
+              o += (size_t)snprintf(text + o, sizeof text - o, "%s%s:%u:%u:%u:%u:%u:%u", e ? ";" : "", name ? name : "?", u[0], u[1], u[2], u[3], u[4], u[5]);
+          }
+          os_unfair_lock_lock(&rec_obj_lock); size_t i = rec_slot(k, 4096);
+          for (size_t m = 0; m < 4096; m++, i = (i + 1) & 4095) if (!il_tab[i].key || il_tab[i].key == k) { il_tab[i].key = k; snprintf(il_tab[i].text, sizeof il_tab[i].text, "%s", text); break; }
+          os_unfair_lock_unlock(&rec_obj_lock);
+      }
+      static int il_get(void *ptr, char *out, size_t size)
+      {
+          uintptr_t k = (uintptr_t)ptr; int ok = 0; if (!k) return 0;
+          os_unfair_lock_lock(&rec_obj_lock); size_t i = rec_slot(k, 4096);
+          for (size_t n = 0; n < 4096 && il_tab[i].key; n++, i = (i + 1) & 4095) if (il_tab[i].key == k) { snprintf(out, size, "%s", il_tab[i].text); ok = 1; break; }
+          os_unfair_lock_unlock(&rec_obj_lock); return ok;
+      }
+      static void rec_dump(uint64_t h, const void *code, size_t len)
+      {
+          if (!rec_on) return;
+          char path[1000]; snprintf(path, sizeof path, "%s/%016llx.dxbc", rec_dir, (unsigned long long)h);
+          int fd = open(path, O_WRONLY | O_CREAT | O_EXCL, 0644);
+          if (fd >= 0) { const uint8_t *b = code; size_t done = 0; while (done < len) { ssize_t w = write(fd, b + done, len - done); if (w <= 0) break; done += (size_t)w; } close(fd); }
+      }
+      // two sets: the key made of pointers (cheap, checked at every draw) and the key made of contents (so equal states made
+      // as different objects are written once)
+      static uint64_t rec_ptr_seen[1 << 17], rec_line_seen[1 << 17];
+      static int set_insert(uint64_t *tab, size_t n, uint64_t k)
+      {
+          if (!k) k = 1; size_t i = (size_t)(k >> 20) & (n - 1);
+          for (size_t m = 0; m < n; m++, i = (i + 1) & (n - 1))
+          {
+              uint64_t cur = __atomic_load_n(&tab[i], __ATOMIC_RELAXED);
+              if (cur == k) return 0;
+              if (!cur) { uint64_t e = 0; if (__atomic_compare_exchange_n(&tab[i], &e, k, 0, __ATOMIC_RELAXED, __ATOMIC_RELAXED)) return 1; if (e == k) return 0; }
+          }
+          return 0;
+      }
+      static int rec_key_first(void)
+      {
+          if (!rec_on) return 0;
+          uint64_t vs = __atomic_load_n(&cur_vs_h, __ATOMIC_RELAXED), ps = __atomic_load_n(&cur_ps_h, __ATOMIC_RELAXED); if (!vs && !ps) return 0;
+          uint64_t k = vs * 0x9E3779B97F4A7C15ull ^ (ps + 0x7F4A7C15ull);
+          for (int i = 0; i < 8; i++) k = k * 1099511628211ull + cur_rt[i];
+          k = k * 1099511628211ull + cur_ds;
+          k ^= (uint64_t)(uintptr_t)cur_blend * 0xC2B2AE3D27D4EB4Full; k ^= (uint64_t)(uintptr_t)cur_il * 0x165667B19E3779F9ull;
+          return set_insert(rec_ptr_seen, 1 << 17, k);
+      }
+      static void rec_write(uint64_t ns)
+      {
+          uint8_t bd[264]; char hex[540], il[400]; int has_b = blend_get(cur_blend, bd);
+          if (has_b) { static const char *x = "0123456789abcdef"; for (int i = 0; i < 264; i++) { hex[2 * i] = x[bd[i] >> 4]; hex[2 * i + 1] = x[bd[i] & 15]; } hex[528] = 0; } else { hex[0] = '-'; hex[1] = 0; }
+          if (!il_get(cur_il, il, sizeof il)) { il[0] = '-'; il[1] = 0; }
+          char body[1400];
+          snprintf(body, sizeof body, "%016llx\t%016llx\t%u,%u,%u,%u,%u,%u,%u,%u,%u\t%s\t%s", (unsigned long long)__atomic_load_n(&cur_vs_h, __ATOMIC_RELAXED),
+                   (unsigned long long)__atomic_load_n(&cur_ps_h, __ATOMIC_RELAXED), cur_rt[0], cur_rt[1], cur_rt[2], cur_rt[3], cur_rt[4], cur_rt[5], cur_rt[6], cur_rt[7], cur_ds, hex, il);
+          if (!set_insert(rec_line_seen, 1 << 17, fnv64(body, strlen(body)))) return;
+          os_unfair_lock_lock(&rec_lock);
+          if (!rec_fp) { char path[1000]; snprintf(path, sizeof path, "%s/keys-%d.tsv", rec_dir, (int)getpid()); rec_fp = fopen(path, "a"); }
+          if (rec_fp) { fprintf(rec_fp, "%s\t%.2f\n", body, ns / 1e6); fflush(rec_fp); }
+          os_unfair_lock_unlock(&rec_lock);
+      }
+      #define REC_NOW() rec_key_first()
+      #define SHADER_HOOK(nm, kind, reg) \
+          static int32_t MS vt_mk_##nm(void *self, const void *code, size_t len, void *lk, void **out) \
+          { uint64_t t = now_ns(); int32_t hr = orig_mk_##nm(self, code, len, lk, out); note_create(kind, now_ns() - t); \
+            if (reg && hr >= 0 && out && *out && code) { uint64_t h = fnv64(code, len); sh_put(*out, h); rec_dump(h, code, len); } return hr; }
+      SHADER_HOOK(vs, K_VS, 1)
+      SHADER_HOOK(ps, K_PS, 1)
+      SHADER_HOOK(cs, K_CS, 0)
+      static int32_t MS vt_mk_tex(void *self, const void *d, const void *i, void **out)
+      { uint64_t t = now_ns(); int32_t hr = orig_mk_tex(self, d, i, out); note_create(K_TEX, now_ns() - t);
+        if (rec_on && hr >= 0 && out && *out && d) fmt_put(tex_fmt, *out, *(const uint32_t *)((const uint8_t *)d + 16)); return hr; }
+      static int32_t MS vt_mk_buf(void *self, const void *d, const void *i, void **out)
+      { uint64_t t = now_ns(); int32_t hr = orig_mk_buf(self, d, i, out); note_create(K_BUF, now_ns() - t); return hr; }
+      static int32_t MS vt_mk_il(void *self, const void *e, uint32_t n, const void *code, size_t len, void **out)
+      { uint64_t t = now_ns(); int32_t hr = orig_mk_il(self, e, n, code, len, out); note_create(K_IL, now_ns() - t);
+        if (rec_on && hr >= 0 && out && *out) il_put(*out, e, n); return hr; }
+      // render target views and blend states (their descriptions are kept by pointer), and the setters that tell what is bound
+      typedef int32_t (MS *mk_rtv_fn)(void *self, void *res, const void *desc, void **out);
+      typedef int32_t (MS *mk_blend_fn)(void *self, const void *desc, void **out);
+      typedef void (MS *dc_omrt_fn)(void *c, uint32_t n, void *const *rtvs, void *dsv);
+      typedef void (MS *dc_omrt2_fn)(void *c, uint32_t n, void *const *rtvs, void *dsv, uint32_t uavs, uint32_t nu, void *const *uav, const uint32_t *init);
+      typedef void (MS *dc_omblend_fn)(void *c, void *bs, const float *factor, uint32_t mask);
+      typedef void (MS *dc_iail_fn)(void *c, void *il);
+      typedef int32_t (MS *mk_dsv_fn)(void *self, void *res, const void *desc, void **out); static mk_dsv_fn orig_mk_dsv;
+      static mk_rtv_fn orig_mk_rtv; static mk_blend_fn orig_mk_blend; static dc_omrt_fn orig_dc_omrt; static dc_omrt2_fn orig_dc_omrt2;
+      static dc_omblend_fn orig_dc_omblend; static dc_iail_fn orig_dc_iail;
+      static int32_t MS vt_mk_rtv(void *self, void *res, const void *desc, void **out)
+      {
+          int32_t hr = orig_mk_rtv(self, res, desc, out);
+          if (rec_on && hr >= 0 && out && *out) { uint32_t f = desc ? *(const uint32_t *)desc : 0; if (!f) f = fmt_get(tex_fmt, res); fmt_put(rtv_fmt, *out, f); }
+          return hr;
+      }
+      static int32_t MS vt_mk_dsv(void *self, void *res, const void *desc, void **out)
+      {
+          int32_t hr = orig_mk_dsv(self, res, desc, out);
+          if (rec_on && hr >= 0 && out && *out) { uint32_t f = desc ? *(const uint32_t *)desc : 0; if (!f) f = fmt_get(tex_fmt, res); fmt_put(dsv_fmt, *out, f); }
+          return hr;
+      }
+      static int32_t MS vt_mk_blend(void *self, const void *desc, void **out)
+      { int32_t hr = orig_mk_blend(self, desc, out); if (rec_on && hr >= 0 && out && *out) blend_put(*out, desc); return hr; }
+      static void rec_set_rts(uint32_t n, void *const *rtvs, void *dsv)
+      {
+          if (n == 0xffffffffu) return;                                   // D3D11_KEEP_RENDER_TARGETS_AND_DEPTH_STENCIL
+          cur_ds = fmt_get(dsv_fmt, dsv);
+          for (uint32_t i = 0; i < 8; i++) cur_rt[i] = (i < n && rtvs) ? fmt_get(rtv_fmt, rtvs[i]) : 0;
+      }
+      static void MS vt_dc_omrt(void *c, uint32_t n, void *const *rtvs, void *dsv) { if (rec_on) rec_set_rts(n, rtvs, dsv); orig_dc_omrt(c, n, rtvs, dsv); }
+      static void MS vt_dc_omrt2(void *c, uint32_t n, void *const *rtvs, void *dsv, uint32_t us, uint32_t nu, void *const *uav, const uint32_t *init)
+      { if (rec_on) rec_set_rts(n, rtvs, dsv); orig_dc_omrt2(c, n, rtvs, dsv, us, nu, uav, init); }
+      static void MS vt_dc_omblend(void *c, void *bs, const float *factor, uint32_t mask) { cur_blend = bs; orig_dc_omblend(c, bs, factor, mask); }
+      static void MS vt_dc_iail(void *c, void *il) { cur_il = il; orig_dc_iail(c, il); }
+      static uint64_t cum_slow_n, cum_slow_first, cum_first_n, cum_first_ns; static unsigned slow_logged, first_logged;
+      #define SLOW_DRAW_NS 3000000ull
+      static void note_draw(uint64_t ns, int first, const char *what)
+      {
+          __atomic_add_fetch(&acc_dn, 1, __ATOMIC_RELAXED); __atomic_add_fetch(&acc_dns, ns, __ATOMIC_RELAXED); atomic_max(&acc_dmax, ns);
+          if (first)
+          {
+              __atomic_add_fetch(&cum_first_n, 1, __ATOMIC_RELAXED); __atomic_add_fetch(&cum_first_ns, ns, __ATOMIC_RELAXED);
+              // every first draw of a pair is written (slow ones below), so a later run can be compared pair by pair
+              if (log_hitches && ns < SLOW_DRAW_NS && __atomic_add_fetch(&first_logged, 1, __ATOMIC_RELAXED) <= 8000)
+                  logline("first draw t=%.2fs %.2f ms (%s) | VS %016llx PS %016llx", since_start(), ns / 1e6, what,
+                          (unsigned long long)__atomic_load_n(&cur_vs_h, __ATOMIC_RELAXED), (unsigned long long)__atomic_load_n(&cur_ps_h, __ATOMIC_RELAXED));
+          }
+          if (ns >= SLOW_DRAW_NS)
+          {
+              __atomic_add_fetch(&cum_slow_n, 1, __ATOMIC_RELAXED);
+              if (first) __atomic_add_fetch(&cum_slow_first, 1, __ATOMIC_RELAXED);
+              if (log_hitches && __atomic_add_fetch(&slow_logged, 1, __ATOMIC_RELAXED) <= 3000)
+                  logline("slow draw t=%.2fs %.1f ms (%s) first use of this VS/PS pair: %s | VS %016llx PS %016llx",
+                          since_start(), ns / 1e6, what, first ? "YES" : "no",
+                          (unsigned long long)__atomic_load_n(&cur_vs_h, __ATOMIC_RELAXED), (unsigned long long)__atomic_load_n(&cur_ps_h, __ATOMIC_RELAXED));
+          }
+      }
+      #define PAIR_NOW() pair_first(__atomic_load_n(&cur_vs_h, __ATOMIC_RELAXED), __atomic_load_n(&cur_ps_h, __ATOMIC_RELAXED))
+      static void MS vt_dc_idx(void *c, uint32_t a, uint32_t b, int32_t d)
+      { int f = PAIR_NOW(); int k = REC_NOW(); uint64_t t = now_ns(); orig_dc_idx(c, a, b, d); uint64_t ns = now_ns() - t; note_draw(ns, f, "DrawIndexed"); if (k) rec_write(ns); }
+      static void MS vt_dc_draw(void *c, uint32_t a, uint32_t b)
+      { int f = PAIR_NOW(); int k = REC_NOW(); uint64_t t = now_ns(); orig_dc_draw(c, a, b); uint64_t ns = now_ns() - t; note_draw(ns, f, "Draw"); if (k) rec_write(ns); }
+      static void MS vt_dc_idxinst(void *c, uint32_t a, uint32_t b, uint32_t d, int32_t e, uint32_t f2)
+      { int f = PAIR_NOW(); int k = REC_NOW(); uint64_t t = now_ns(); orig_dc_idxinst(c, a, b, d, e, f2); uint64_t ns = now_ns() - t; note_draw(ns, f, "DrawIndexedInstanced"); if (k) rec_write(ns); }
+      static void MS vt_dc_inst(void *c, uint32_t a, uint32_t b, uint32_t d, uint32_t e)
+      { int f = PAIR_NOW(); int k = REC_NOW(); uint64_t t = now_ns(); orig_dc_inst(c, a, b, d, e); uint64_t ns = now_ns() - t; note_draw(ns, f, "DrawInstanced"); if (k) rec_write(ns); }
+      static void MS vt_dc_dispatch(void *c, uint32_t x, uint32_t y, uint32_t z)
+      { uint64_t t = now_ns(); orig_dc_dispatch(c, x, y, z); note_draw(now_ns() - t, 0, "Dispatch"); }
+      static int32_t MS vt_dc_map(void *c, void *res, uint32_t sub, uint32_t type, uint32_t flags, void *out)
+      {
+          uint64_t t = now_ns(); int32_t hr = orig_dc_map(c, res, sub, type, flags, out); uint64_t ns = now_ns() - t;
+          __atomic_add_fetch(&acc_mn, 1, __ATOMIC_RELAXED); __atomic_add_fetch(&acc_mns, ns, __ATOMIC_RELAXED); atomic_max(&acc_mmax, ns);
+          return hr;
+      }
+
+      // ---- stalls (debug tag stalls): which threads of the game were busy, and what they waited on, during a long frame.
+      // Read from inside the process: a thread of the shim notes every thread's CPU time (user and system) and name every 50 ms,
+      // and the process's own read/pread/semaphore/ulock calls are timed per thread (dyld interposing; no thread is ever stopped
+      // or attached to). A frame over GAMEY_PSO_STALL_MS gets one line, made a moment after it ended from the notes around it.
+      #include <sys/uio.h>
+      extern int __ulock_wait(uint32_t operation, void *addr, uint64_t value, uint32_t timeout);
+      extern int __ulock_wait2(uint32_t operation, void *addr, uint64_t value, uint64_t timeout, uint64_t value2);
+      #define ST_MAXTH 512
+      // Wine's server requests by number (CrossOver 26.3, include/wine/server_protocol.h). Every request is a 64-byte write on the
+      // thread's request pipe whose first int is the number; counted here by number, named from this list.
+      #define REQ_N 306
+      static const char *const req_names[REQ_N] = {
+          "new_process",
+          "get_new_process_info",
+          "new_thread",
+          "get_startup_info",
+          "init_process_done",
+          "init_first_thread",
+          "init_thread",
+          "terminate_process",
+          "terminate_thread",
+          "get_process_info",
+          "get_process_debug_info",
+          "get_process_image_name",
+          "get_process_vm_counters",
+          "set_process_info",
+          "get_thread_info",
+          "get_thread_times",
+          "set_thread_info",
+          "suspend_thread",
+          "resume_thread",
+          "queue_apc",
+          "get_apc_result",
+          "close_handle",
+          "set_handle_info",
+          "dup_handle",
+          "allocate_reserve_object",
+          "compare_objects",
+          "set_object_permanence",
+          "open_process",
+          "open_thread",
+          "select",
+          "create_event",
+          "event_op",
+          "query_event",
+          "open_event",
+          "create_keyed_event",
+          "open_keyed_event",
+          "create_mutex",
+          "release_mutex",
+          "open_mutex",
+          "query_mutex",
+          "create_semaphore",
+          "release_semaphore",
+          "query_semaphore",
+          "open_semaphore",
+          "create_file",
+          "open_file_object",
+          "alloc_file_handle",
+          "get_handle_unix_name",
+          "get_handle_fd",
+          "get_directory_cache_entry",
+          "flush",
+          "get_file_info",
+          "get_volume_info",
+          "lock_file",
+          "unlock_file",
+          "recv_socket",
+          "send_socket",
+          "socket_get_events",
+          "socket_send_icmp_id",
+          "socket_get_icmp_id",
+          "get_next_console_request",
+          "read_directory_changes",
+          "read_change",
+          "create_mapping",
+          "open_mapping",
+          "get_mapping_info",
+          "get_image_map_address",
+          "map_view",
+          "map_image_view",
+          "map_builtin_view",
+          "get_image_view_info",
+          "unmap_view",
+          "get_mapping_committed_range",
+          "add_mapping_committed_range",
+          "is_same_mapping",
+          "get_mapping_filename",
+          "list_processes",
+          "create_debug_obj",
+          "wait_debug_event",
+          "queue_exception_event",
+          "get_exception_status",
+          "continue_debug_event",
+          "debug_process",
+          "set_debug_obj_info",
+          "read_process_memory",
+          "write_process_memory",
+          "create_key",
+          "open_key",
+          "delete_key",
+          "flush_key",
+          "enum_key",
+          "set_key_value",
+          "get_key_value",
+          "enum_key_value",
+          "delete_key_value",
+          "load_registry",
+          "unload_registry",
+          "save_registry",
+          "set_registry_notification",
+          "rename_key",
+          "create_timer",
+          "open_timer",
+          "set_timer",
+          "cancel_timer",
+          "get_timer_info",
+          "get_thread_context",
+          "set_thread_context",
+          "add_atom",
+          "delete_atom",
+          "find_atom",
+          "get_atom_information",
+          "add_user_atom",
+          "get_user_atom_name",
+          "get_msg_queue_handle",
+          "get_msg_queue",
+          "set_queue_fd",
+          "set_queue_mask",
+          "get_queue_status",
+          "get_process_idle_event",
+          "send_message",
+          "post_quit_message",
+          "send_hardware_message",
+          "get_message",
+          "reply_message",
+          "accept_hardware_message",
+          "get_message_reply",
+          "set_win_timer",
+          "kill_win_timer",
+          "is_window_hung",
+          "get_serial_info",
+          "set_serial_info",
+          "cancel_sync",
+          "register_async",
+          "cancel_async",
+          "get_async_result",
+          "set_async_direct_result",
+          "read",
+          "write",
+          "ioctl",
+          "set_irp_result",
+          "create_named_pipe",
+          "set_named_pipe_info",
+          "create_window",
+          "destroy_window",
+          "get_desktop_window",
+          "set_window_owner",
+          "get_window_info",
+          "init_window_info",
+          "set_window_info",
+          "set_parent",
+          "get_window_parents",
+          "get_window_list",
+          "get_class_windows",
+          "get_window_children_from_point",
+          "get_window_tree",
+          "set_window_pos",
+          "get_window_rectangles",
+          "get_window_text",
+          "set_window_text",
+          "get_windows_offset",
+          "get_visible_region",
+          "get_window_region",
+          "set_window_region",
+          "get_update_region",
+          "update_window_zorder",
+          "redraw_window",
+          "set_window_property",
+          "remove_window_property",
+          "get_window_property",
+          "get_window_properties",
+          "create_winstation",
+          "open_winstation",
+          "close_winstation",
+          "set_winstation_monitors",
+          "get_process_winstation",
+          "set_process_winstation",
+          "enum_winstation",
+          "create_desktop",
+          "open_desktop",
+          "open_input_desktop",
+          "set_input_desktop",
+          "close_desktop",
+          "get_thread_desktop",
+          "set_thread_desktop",
+          "set_user_object_info",
+          "register_hotkey",
+          "unregister_hotkey",
+          "attach_thread_input",
+          "get_thread_input",
+          "get_last_input_time",
+          "get_key_state",
+          "set_key_state",
+          "set_foreground_window",
+          "set_focus_window",
+          "set_active_window",
+          "set_capture_window",
+          "set_caret_window",
+          "set_caret_info",
+          "set_hook",
+          "remove_hook",
+          "start_hook_chain",
+          "finish_hook_chain",
+          "get_hook_info",
+          "create_class",
+          "destroy_class",
+          "set_class_info",
+          "get_class_info",
+          "open_clipboard",
+          "close_clipboard",
+          "empty_clipboard",
+          "set_clipboard_data",
+          "get_clipboard_data",
+          "get_clipboard_formats",
+          "enum_clipboard_formats",
+          "release_clipboard",
+          "get_clipboard_info",
+          "set_clipboard_viewer",
+          "add_clipboard_listener",
+          "remove_clipboard_listener",
+          "create_token",
+          "open_token",
+          "set_desktop_shell_windows",
+          "adjust_token_privileges",
+          "get_token_privileges",
+          "check_token_privileges",
+          "duplicate_token",
+          "filter_token",
+          "access_check",
+          "get_token_sid",
+          "get_token_groups",
+          "get_token_default_dacl",
+          "set_token_default_dacl",
+          "set_security_object",
+          "get_security_object",
+          "get_system_handles",
+          "get_tcp_connections",
+          "get_udp_endpoints",
+          "create_mailslot",
+          "set_mailslot_info",
+          "create_directory",
+          "open_directory",
+          "get_directory_entries",
+          "create_symlink",
+          "open_symlink",
+          "query_symlink",
+          "get_object_info",
+          "get_object_name",
+          "get_object_type",
+          "get_object_types",
+          "allocate_locally_unique_id",
+          "create_device_manager",
+          "create_device",
+          "delete_device",
+          "get_next_device_request",
+          "get_kernel_object_ptr",
+          "set_kernel_object_ptr",
+          "grab_kernel_object",
+          "release_kernel_object",
+          "get_kernel_object_handle",
+          "make_process_system",
+          "grant_process_admin_token",
+          "get_token_info",
+          "create_linked_token",
+          "create_completion",
+          "open_completion",
+          "add_completion",
+          "remove_completion",
+          "get_thread_completion",
+          "query_completion",
+          "set_completion_info",
+          "add_fd_completion",
+          "set_fd_completion_mode",
+          "set_fd_disp_info",
+          "set_fd_name_info",
+          "set_fd_eof_info",
+          "get_window_layered_info",
+          "set_window_layered_info",
+          "alloc_user_handle",
+          "free_user_handle",
+          "set_cursor",
+          "get_cursor_history",
+          "get_rawinput_buffer",
+          "update_rawinput_devices",
+          "create_job",
+          "open_job",
+          "assign_job",
+          "process_in_job",
+          "set_job_limits",
+          "set_job_completion_port",
+          "get_job_info",
+          "terminate_job",
+          "suspend_process",
+          "resume_process",
+          "get_next_process",
+          "get_next_thread",
+          "set_keyboard_repeat",
+          "get_inproc_sync_fd",
+          "get_inproc_alert_fd",
+          "d3dkmt_object_create",
+          "d3dkmt_object_update",
+          "d3dkmt_object_query",
+          "d3dkmt_object_open",
+          "d3dkmt_share_objects",
+          "d3dkmt_object_open_name",
+          "d3dkmt_mutex_acquire",
+          "d3dkmt_mutex_release"
+      };
+      static uint32_t req_cnt[REQ_N];
+      static int req_create_file = -1;
+      // The files the game opens: a create_file request carries the Unix path as its last piece of data. Kept as a ring of
+      // (time, folder, file hash) so a long frame can say which folders its opens went to and how many were the same file again.
+      typedef struct { uint64_t t; uint32_t dir, file; } OpenRec;
+      #define OPEN_RING 65536
+      #define DIR_MAX 2048
+      static OpenRec open_ring[OPEN_RING]; static unsigned open_head;
+      static struct { uint64_t h; char s[72]; } dir_tab[DIR_MAX]; static int dir_n; static os_unfair_lock dir_lock = OS_UNFAIR_LOCK_INIT;
+      static void note_open(const char *p, size_t n)
+      {
+          size_t slash = n; while (slash > 0 && p[slash - 1] != '/') slash--;
+          uint64_t dh = fnv(1469598103934665603ULL, p, slash), fh = fnv(1469598103934665603ULL, p + slash, n - slash);
+          int di = -1;
+          os_unfair_lock_lock(&dir_lock);
+          for (int i = 0; i < dir_n; i++) if (dir_tab[i].h == dh) { di = i; break; }
+          if (di < 0 && dir_n < DIR_MAX)
+          {
+              di = dir_n++; dir_tab[di].h = dh;
+              size_t len = slash > 0 ? slash - 1 : 0, from = len > 70 ? len - 70 : 0;
+              memcpy(dir_tab[di].s, p + from, len - from); dir_tab[di].s[len - from] = 0;
+          }
+          os_unfair_lock_unlock(&dir_lock);
+          if (di < 0) di = DIR_MAX - 1;
+          unsigned i = __atomic_fetch_add(&open_head, 1, __ATOMIC_RELAXED) % OPEN_RING;
+          open_ring[i] = (OpenRec){ now_ns(), (uint32_t)di, (uint32_t)fh };
+      }
+      typedef struct { mach_port_t port; pthread_t pth; uint64_t wait_ns, wait_n, io_ns, io_bytes, io_n, srv_ns, srv_n; } ThreadStat;
+      static ThreadStat *ts_reg[ST_MAXTH]; static int ts_count;
+      static __thread ThreadStat *my_ts; static __thread int in_ts;
+      static int stalls_on; static double stall_ms = 150;
+      static mach_port_t present_port, sampler_port;
+      static ThreadStat *ts_get(void)
+      {
+          if (my_ts) return my_ts;
+          if (in_ts) return NULL;
+          in_ts = 1;
+          int i = __atomic_fetch_add(&ts_count, 1, __ATOMIC_RELAXED);
+          if (i >= ST_MAXTH) { __atomic_store_n(&ts_count, ST_MAXTH, __ATOMIC_RELAXED); in_ts = 0; return NULL; }
+          ThreadStat *t = calloc(1, sizeof *t);
+          t->pth = pthread_self(); t->port = pthread_mach_thread_np(t->pth);
+          ts_reg[i] = t; my_ts = t; in_ts = 0;
+          return t;
+      }
+      static ssize_t ip_read(int fd, void *buf, size_t n)
+      {
+          if (!stalls_on) return read(fd, buf, n);
+          int file = 0;
+          if (n >= 4096) { struct stat st; file = fstat(fd, &st) == 0 && S_ISREG(st.st_mode); }
+          uint64_t t0 = now_ns(); ssize_t r = read(fd, buf, n); uint64_t d = now_ns() - t0;
+          ThreadStat *s = ts_get();
+          if (s) { if (file) { if (r > 0) { s->io_ns += d; s->io_bytes += (uint64_t)r; s->io_n++; } } else { s->srv_ns += d; s->srv_n++; } }
+          return r;
+      }
+      static ssize_t ip_write(int fd, const void *buf, size_t n)
+      {
+          if (stalls_on && n == 64 && buf) { unsigned r = (unsigned)*(const int *)buf; if (r < REQ_N) __atomic_add_fetch(&req_cnt[r], 1, __ATOMIC_RELAXED); }
+          return write(fd, buf, n);
+      }
+      static ssize_t ip_writev(int fd, const struct iovec *v, int cnt)
+      {
+          if (stalls_on && cnt >= 1 && v[0].iov_len == 64 && v[0].iov_base)
+          {
+              unsigned r = (unsigned)*(const int *)v[0].iov_base;
+              if (r < REQ_N) __atomic_add_fetch(&req_cnt[r], 1, __ATOMIC_RELAXED);
+              if ((int)r == req_create_file && cnt >= 3 && v[cnt - 1].iov_len > 1 && v[cnt - 1].iov_base) note_open((const char *)v[cnt - 1].iov_base, v[cnt - 1].iov_len);
+          }
+          return writev(fd, v, cnt);
+      }
+      static ssize_t ip_pread(int fd, void *buf, size_t n, off_t off)
+      {
+          if (!stalls_on) return pread(fd, buf, n, off);
+          uint64_t t0 = now_ns(); ssize_t r = pread(fd, buf, n, off); uint64_t d = now_ns() - t0;
+          ThreadStat *s = ts_get();
+          if (s && r > 0) { s->io_ns += d; s->io_bytes += (uint64_t)r; s->io_n++; }
+          return r;
+      }
+      #define WAITED(call) uint64_t t0 = stalls_on ? now_ns() : 0; kern_return_t r = (call); \
+          if (stalls_on) { ThreadStat *s = ts_get(); if (s) { s->wait_ns += now_ns() - t0; s->wait_n++; } } return r;
+      static kern_return_t ip_sem_wait(semaphore_t s) { WAITED(semaphore_wait(s)) }
+      static kern_return_t ip_sem_timedwait(semaphore_t s, mach_timespec_t t) { WAITED(semaphore_timedwait(s, t)) }
+      static kern_return_t ip_sem_wait_signal(semaphore_t a, semaphore_t b) { WAITED(semaphore_wait_signal(a, b)) }
+      static kern_return_t ip_sem_timedwait_signal(semaphore_t a, semaphore_t b, mach_timespec_t t) { WAITED(semaphore_timedwait_signal(a, b, t)) }
+      static int ip_ulock_wait(uint32_t op, void *addr, uint64_t value, uint32_t timeout)
+      {
+          uint64_t t0 = stalls_on ? now_ns() : 0; int r = __ulock_wait(op, addr, value, timeout);
+          if (stalls_on) { ThreadStat *s = ts_get(); if (s) { s->wait_ns += now_ns() - t0; s->wait_n++; } }
+          return r;
+      }
+      static int ip_ulock_wait2(uint32_t op, void *addr, uint64_t value, uint64_t timeout, uint64_t value2)
+      {
+          uint64_t t0 = stalls_on ? now_ns() : 0; int r = __ulock_wait2(op, addr, value, timeout, value2);
+          if (stalls_on) { ThreadStat *s = ts_get(); if (s) { s->wait_ns += now_ns() - t0; s->wait_n++; } }
+          return r;
+      }
+      #define INTERPOSE(replacement, original) { (const void *)(uintptr_t)&replacement, (const void *)(uintptr_t)&original }
+      __attribute__((used)) static const struct { const void *replacement, *original; } interposers[] __attribute__((section("__DATA,__interpose"))) = {
+          INTERPOSE(ip_read, read), INTERPOSE(ip_pread, pread), INTERPOSE(ip_write, write), INTERPOSE(ip_writev, writev), INTERPOSE(ip_sem_wait, semaphore_wait), INTERPOSE(ip_sem_timedwait, semaphore_timedwait),
+          INTERPOSE(ip_sem_wait_signal, semaphore_wait_signal), INTERPOSE(ip_sem_timedwait_signal, semaphore_timedwait_signal),
+          INTERPOSE(ip_ulock_wait, __ulock_wait), INTERPOSE(ip_ulock_wait2, __ulock_wait2),
+      };
+
+      typedef struct { mach_port_t port; uint64_t user_us, sys_us, wait_ns, wait_n, io_ns, io_bytes, io_n, srv_ns, srv_n; char name[32]; char qos; int base_prio, cur_prio; } ThreadSnap;
+      typedef struct { uint64_t t; int n; uint32_t req[REQ_N]; ThreadSnap th[ST_MAXTH]; } StallSnap;
+      #define ST_RING 64
+      static StallSnap st_ring[ST_RING]; static unsigned st_head;
+      typedef struct { uint64_t from, to; unsigned long id; double ms; } StallPending;
+      static StallPending st_pend[32]; static int st_pend_n; static pthread_mutex_t st_mu = PTHREAD_MUTEX_INITIALIZER;
+
+      static void stall_snapshot(StallSnap *s)
+      {
+          s->t = now_ns(); s->n = 0;
+          for (int i = 0; i < REQ_N; i++) s->req[i] = __atomic_load_n(&req_cnt[i], __ATOMIC_RELAXED);
+          thread_act_array_t list; mach_msg_type_number_t cnt;
+          if (task_threads(mach_task_self(), &list, &cnt) != KERN_SUCCESS) return;
+          int known = __atomic_load_n(&ts_count, __ATOMIC_RELAXED); if (known > ST_MAXTH) known = ST_MAXTH;
+          for (mach_msg_type_number_t i = 0; i < cnt; i++)
+          {
+              thread_basic_info_data_t bi; mach_msg_type_number_t c = THREAD_BASIC_INFO_COUNT;
+              if (list[i] != sampler_port && s->n < ST_MAXTH && thread_info(list[i], THREAD_BASIC_INFO, (thread_info_t)&bi, &c) == KERN_SUCCESS)
+              {
+                  ThreadSnap *t = &s->th[s->n++]; memset(t, 0, sizeof *t);
+                  t->port = list[i];
+                  t->user_us = (uint64_t)bi.user_time.seconds * 1000000u + (uint64_t)bi.user_time.microseconds;
+                  t->sys_us = (uint64_t)bi.system_time.seconds * 1000000u + (uint64_t)bi.system_time.microseconds;
+                  pthread_t p = pthread_from_mach_thread_np(list[i]);
+                  if (p)
+                  {
+                      pthread_getname_np(p, t->name, sizeof t->name);
+                      qos_class_t q = QOS_CLASS_UNSPECIFIED; int rel = 0; pthread_get_qos_class_np(p, &q, &rel);
+                      t->qos = q == QOS_CLASS_USER_INTERACTIVE ? 'I' : q == QOS_CLASS_USER_INITIATED ? 'U' : q == QOS_CLASS_DEFAULT ? 'D' : q == QOS_CLASS_UTILITY ? 'u' : q == QOS_CLASS_BACKGROUND ? 'b' : '-';
+                  }
+                  policy_timeshare_info_data_t si; mach_msg_type_number_t sc = POLICY_TIMESHARE_INFO_COUNT;
+                  if (thread_info(list[i], THREAD_SCHED_TIMESHARE_INFO, (thread_info_t)&si, &sc) == KERN_SUCCESS) { t->base_prio = si.base_priority; t->cur_prio = si.cur_priority; }
+                  for (int j = 0; j < known; j++)
+                      if (ts_reg[j] && ts_reg[j]->port == list[i])
+                      {
+                          const ThreadStat *k = ts_reg[j];
+                          t->wait_ns = k->wait_ns; t->wait_n = k->wait_n; t->io_ns = k->io_ns; t->io_bytes = k->io_bytes; t->io_n = k->io_n; t->srv_ns = k->srv_ns; t->srv_n = k->srv_n;
+                          break;
+                      }
+              }
+              mach_port_deallocate(mach_task_self(), list[i]);
+          }
+          vm_deallocate(mach_task_self(), (vm_address_t)list, cnt * sizeof(thread_t));
+      }
+      typedef struct { const ThreadSnap *b; double cpu_ms, user_ms, sys_ms, wait_ms, io_ms, srv_ms, io_mb; uint64_t wait_n, io_n, srv_n; } StallRow;
+      static int stall_row_cmp(const void *x, const void *y) { double a = ((const StallRow *)x)->cpu_ms, b = ((const StallRow *)y)->cpu_ms; return a < b ? 1 : a > b ? -1 : 0; }
+      static uint32_t open_dir_count[DIR_MAX], open_dir_distinct[DIR_MAX]; static uint64_t open_seen[1 << 15];
+      static size_t stall_opens(uint64_t from, uint64_t to, char *out, size_t size)
+      {
+          memset(open_dir_count, 0, sizeof open_dir_count); memset(open_dir_distinct, 0, sizeof open_dir_distinct); memset(open_seen, 0, sizeof open_seen);
+          unsigned long total = 0, distinct = 0;
+          for (unsigned i = 0; i < OPEN_RING; i++)
+          {
+              const OpenRec *e = &open_ring[i];
+              if (e->t < from || e->t > to) continue;
+              total++; open_dir_count[e->dir]++;
+              uint64_t key = ((uint64_t)e->dir << 32 | e->file) | 1; size_t k = (size_t)(key * 0x9E3779B97F4A7C15ull >> 49) & ((1 << 15) - 1); int fresh = 1;
+              for (size_t n = 0; n < (1 << 15); n++, k = (k + 1) & ((1 << 15) - 1)) { if (open_seen[k] == key) { fresh = 0; break; } if (!open_seen[k]) { open_seen[k] = key; break; } }
+              if (fresh) { distinct++; open_dir_distinct[e->dir]++; }
+          }
+          if (!total) return 0;
+          size_t o = (size_t)snprintf(out, size, " | file opens %lu (%lu different files):", total, distinct);
+          for (int k = 0; k < 4; k++)
+          {
+              int best = -1; for (int i = 0; i < DIR_MAX; i++) if (open_dir_count[i] && (best < 0 || open_dir_count[i] > open_dir_count[best])) best = i;
+              if (best < 0 || o + 140 > size) break;
+              o += (size_t)snprintf(out + o, size - o, " ...%s x%u (%u different)", dir_tab[best].s, open_dir_count[best], open_dir_distinct[best]); open_dir_count[best] = 0;
+          }
+          return o;
+      }
+      static void stall_report(const StallPending *p)
+      {
+          const StallSnap *a = NULL, *b = NULL;
+          for (unsigned i = 0; i < ST_RING; i++)
+          {
+              const StallSnap *s = &st_ring[i]; if (!s->t) continue;
+              if (s->t <= p->from && (!a || s->t > a->t)) a = s;
+              if (s->t >= p->to && (!b || s->t < b->t)) b = s;
+          }
+          if (!a || !b) { logline("stall #%lu frame %.0f ms: no thread notes around it", p->id, p->ms); return; }
+          StallRow rows[ST_MAXTH]; int nrows = 0; double total_cpu = 0;
+          for (int i = 0; i < b->n && nrows < ST_MAXTH; i++)
+          {
+              const ThreadSnap *t = &b->th[i], *o = NULL;
+              for (int j = 0; j < a->n; j++) if (a->th[j].port == t->port) { o = &a->th[j]; break; }
+              StallRow *r = &rows[nrows++]; memset(r, 0, sizeof *r); r->b = t;
+              r->user_ms = (double)(t->user_us - (o ? o->user_us : 0)) / 1e3; r->sys_ms = (double)(t->sys_us - (o ? o->sys_us : 0)) / 1e3;
+              r->cpu_ms = r->user_ms + r->sys_ms; total_cpu += r->cpu_ms;
+              r->wait_ms = (double)(t->wait_ns - (o ? o->wait_ns : 0)) / 1e6; r->wait_n = t->wait_n - (o ? o->wait_n : 0);
+              r->io_ms = (double)(t->io_ns - (o ? o->io_ns : 0)) / 1e6; r->io_mb = (double)(t->io_bytes - (o ? o->io_bytes : 0)) / 1048576.0; r->io_n = t->io_n - (o ? o->io_n : 0);
+              r->srv_ms = (double)(t->srv_ns - (o ? o->srv_ns : 0)) / 1e6; r->srv_n = t->srv_n - (o ? o->srv_n : 0);
+          }
+          qsort(rows, (size_t)nrows, sizeof rows[0], stall_row_cmp);
+          uint32_t dreq[REQ_N]; unsigned long req_total = 0;
+          for (int i = 0; i < REQ_N; i++) { dreq[i] = b->req[i] - a->req[i]; req_total += dreq[i]; }
+          double window = (double)(b->t - a->t) / 1e6;
+          char line[3000]; size_t o = 0;
+          o += (size_t)snprintf(line + o, sizeof line - o, "stall #%lu frame %.0f ms (window %.0f ms): all threads %.0f ms CPU (%.1f cores)", p->id, p->ms, window, total_cpu, total_cpu / window);
+          o += (size_t)snprintf(line + o, sizeof line - o, " | wineserver requests %lu:", req_total);
+          for (int k = 0; k < 6; k++)
+          {
+              int best = -1; for (int i = 0; i < REQ_N; i++) if (dreq[i] && (best < 0 || dreq[i] > dreq[best])) best = i;
+              if (best < 0) break;
+              o += (size_t)snprintf(line + o, sizeof line - o, " %s %u", req_names[best], dreq[best]); dreq[best] = 0;
+          }
+          o += stall_opens(p->from, p->to, line + o, sizeof line - o);
+          int shown = 0;
+          for (int i = 0; i < nrows && shown < 7 && o + 260 < sizeof line; i++)
+          {
+              const StallRow *r = &rows[i];
+              double blocked = r->wait_ms + r->io_ms + r->srv_ms;
+              if (r->cpu_ms < 25 && blocked < 25) continue;
+              shown++;
+              o += (size_t)snprintf(line + o, sizeof line - o, " | %s%s[%x] QoS %c prio %d/%d cpu %.0f ms (user %.0f, sys %.0f)", r->b->port == present_port ? "RENDER " : "", r->b->name[0] ? r->b->name : "unnamed", (unsigned)r->b->port, r->b->qos ? r->b->qos : '-', r->b->base_prio, r->b->cur_prio, r->cpu_ms, r->user_ms, r->sys_ms);
+              if (r->io_n) o += (size_t)snprintf(line + o, sizeof line - o, ", read %.1f MB in %.0f ms (%llu reads)", r->io_mb, r->io_ms, (unsigned long long)r->io_n);
+              if (r->wait_n) o += (size_t)snprintf(line + o, sizeof line - o, ", waited %.0f ms (%llu waits)", r->wait_ms, (unsigned long long)r->wait_n);
+              if (r->srv_n) o += (size_t)snprintf(line + o, sizeof line - o, ", wineserver/pipes %.0f ms (%llu reads)", r->srv_ms, (unsigned long long)r->srv_n);
+          }
+          if (!shown) o += (size_t)snprintf(line + o, sizeof line - o, " | no thread was busy or blocked for more than 25 ms");
+          pthread_mutex_lock(&lock); logline("%s", line); pthread_mutex_unlock(&lock);
+      }
+      static void *stall_thread(void *arg)
+      {
+          (void)arg; sampler_port = pthread_mach_thread_np(pthread_self());
+          pthread_setname_np("gamey-stalls");
+          for (;;)
+          {
+              usleep(50000);
+              stall_snapshot(&st_ring[st_head++ % ST_RING]);
+              uint64_t t = now_ns();
+              for (;;)
+              {
+                  StallPending p; int have = 0;
+                  pthread_mutex_lock(&st_mu);
+                  for (int i = 0; i < st_pend_n; i++)
+                      if (t >= st_pend[i].to + 120000000ull) { p = st_pend[i]; st_pend[i] = st_pend[--st_pend_n]; have = 1; break; }
+                  pthread_mutex_unlock(&st_mu);
+                  if (!have) break;
+                  stall_report(&p);
+              }
+          }
+          return NULL;
+      }
+      static void stall_note(uint64_t from, uint64_t to, unsigned long id, double ms)
+      {
+          pthread_mutex_lock(&st_mu);
+          if (st_pend_n < 32) st_pend[st_pend_n++] = (StallPending){ from, to, id, ms };
+          pthread_mutex_unlock(&st_mu);
+      }
+      static void stall_start(void)
+      {
+          static int started; if (started++) return;
+          for (int i = 0; i < REQ_N; i++) if (!strcmp(req_names[i], "create_file")) req_create_file = i;
+          pthread_t t; if (pthread_create(&t, NULL, stall_thread, NULL) == 0) pthread_detach(t);
+      }
+
+      typedef struct { double interval_ms; uint64_t prev_t; CreateAcc pt, ot; uint64_t dn, dns, dmax, mn, mns, mmax; } HitchSnap;
+      static uint64_t hp_last, hp_last_sc, hp_sum_t; static double hp_prev_present_ms, hp_worst_ms;
+      static unsigned long hp_frames, hp_over, hp_over2, hp_reports;
+      static uint64_t take(uint64_t *p) { return __atomic_exchange_n(p, 0, __ATOMIC_RELAXED); }
+      static void take_acc(CreateAcc *dst, CreateAcc *src, CreateAcc *cum)
+      {
+          for (int k = 0; k < NK; k++) { dst->n[k] = take(&src->n[k]); dst->ns[k] = take(&src->ns[k]); cum->n[k] += dst->n[k]; cum->ns[k] += dst->ns[k]; }
+          dst->max_ns = take(&src->max_ns);
+      }
+      static void fmt_acc(char *buf, size_t size, const CreateAcc *a)
+      {
+          size_t o = 0; buf[0] = 0;
+          for (int k = 0; k < NK && o + 40 < size; k++)
+              if (a->n[k]) o += (size_t)snprintf(buf + o, size - o, "%s%s %lu (%.1f ms)", o ? ", " : "", kind_name[k], (unsigned long)a->n[k], a->ns[k] / 1e6);
+          if (!o) snprintf(buf, size, "nothing created");
+          else snprintf(buf + o, size - o, ", slowest %.1f ms", a->max_ns / 1e6);
+      }
+      static void hitch_enter(void *sc, HitchSnap *s)
+      {
+          uint64_t t = now_ns();
+          __atomic_store_n(&present_tid, cur_tid(), __ATOMIC_RELAXED);
+          s->interval_ms = (hp_last && hp_last_sc == (uint64_t)(uintptr_t)sc) ? (double)(t - hp_last) / 1e6 : 0;
+          s->prev_t = hp_last;
+          if (stalls_on) present_port = pthread_mach_thread_np(pthread_self());
+          hp_last = t; hp_last_sc = (uint64_t)(uintptr_t)sc;
+          take_acc(&s->pt, &acc_pt, &cum_pt); take_acc(&s->ot, &acc_ot, &cum_ot);
+          s->dn = take(&acc_dn); s->dns = take(&acc_dns); s->dmax = take(&acc_dmax);
+          s->mn = take(&acc_mn); s->mns = take(&acc_mns); s->mmax = take(&acc_mmax);
+      }
+      static void hitch_exit(const HitchSnap *s, double present_ms)
+      {
+          if (s->interval_ms > 0)
+          {
+              hp_frames++;
+              if (s->interval_ms >= hitch_ms) hp_over++;
+              if (s->interval_ms >= hitch_ms * 5 / 3) hp_over2++;
+              if (s->interval_ms > hp_worst_ms) hp_worst_ms = s->interval_ms;
+              if (s->interval_ms >= hitch_ms)
+              {
+                  char a[200], b[200];
+                  fmt_acc(a, sizeof a, &s->pt); fmt_acc(b, sizeof b, &s->ot);
+                  if (stalls_on && s->interval_ms >= stall_ms) stall_note(s->prev_t, now_ns(), hp_reports + 1, s->interval_ms);
+                  logline("hitch #%lu t=%.2fs frame %.1f ms (previous Present %.1f ms, this Present %.1f ms) | render thread: %s | other threads: %s | draws %lu (total %.1f ms, slowest %.2f ms), Map %lu (total %.1f ms, slowest %.2f ms)",
+                          ++hp_reports, since_start(), s->interval_ms, hp_prev_present_ms, present_ms, a, b,
+                          (unsigned long)s->dn, s->dns / 1e6, s->dmax / 1e6, (unsigned long)s->mn, s->mns / 1e6, s->mmax / 1e6);
+              }
+          }
+          hp_prev_present_ms = present_ms;
+          uint64_t t = now_ns();
+          if (!hp_sum_t) hp_sum_t = t;
+          if (t - hp_sum_t >= 10000000000ull)
+          {
+              hp_sum_t = t;
+              char a[200], b[200];
+              fmt_acc(a, sizeof a, &cum_pt); fmt_acc(b, sizeof b, &cum_ot);
+              logline("hitches so far t=%.0fs: %lu frames, %lu over %.0f ms, %lu over %.0f ms, worst %.1f ms | created on the render thread: %s | on other threads: %s | VS/PS pairs seen %lu, draws that were the first of their pair %lu (%.1f ms in total), slow draws (>= 3 ms) %lu of which first use %lu",
+                      since_start(), hp_frames, hp_over, hitch_ms, hp_over2, hitch_ms * 5 / 3, hp_worst_ms, a, b,
+                      (unsigned long)pairs_seen, (unsigned long)cum_first_n, cum_first_ns / 1e6, (unsigned long)cum_slow_n, (unsigned long)cum_slow_first);
+          }
+      }
+
+      // ---- frame latency (option frame-latency, debug tag latency). Swap chains made with
+      // DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT: D3DMetal 4.0b3 makes the waitable object a semaphore that starts
+      // at 1 and holds at most the buffer count, and SetMaximumFrameLatency above the buffer count fails. A game that waits
+      // on it more often than that before its first Present waits forever (Arknights: Endfield / Unity: one buffer, black
+      // window). GAMEY_PSO_FRAME_LATENCY=free gives the game a semaphore of its own that never runs out, so it only waits
+      // in Present, as without the flag. Offsets are D3DMetal 4.0b3's: interface = object + 0x10; latency +0x4c,
+      // buffers +0xfc. The semaphore is made with D3DMetal's own GFXTOSInterface::Event (slot 0x40 create, 0x68 the handle
+      // for the game when D3DMetal's mode asks for it), as D3DMetal does for its own.
+      typedef int32_t (MS *sc_setmax_fn)(void *sc, uint32_t n);
+      typedef void *(MS *sc_getwait_fn)(void *sc);
+      typedef int32_t (MS *sc_present_fn)(void *sc, uint32_t sync, uint32_t flags);
+      typedef int32_t (MS *sc_present1_fn)(void *sc, uint32_t sync, uint32_t flags, const void *params);
+      static sc_setmax_fn orig_sc_setmax; static sc_getwait_fn orig_sc_getwait;
+      static sc_present_fn orig_sc_present; static sc_present1_fn orig_sc_present1;
+      static int latency_free, log_latency;          // GAMEY_PSO_FRAME_LATENCY=free / GAMEY_PSO_LOG_LATENCY
+      static long sc_presents;
+      static uint32_t sc_u32(void *sc, size_t off) { return *(const uint32_t *)((const uint8_t *)sc - 0x10 + off); }
+
+      static int32_t MS vt_sc_setmax(void *sc, uint32_t n)
+      {
+          uint32_t before = sc_u32(sc, 0x4c);
+          int32_t hr = orig_sc_setmax(sc, n);
+          if (log_latency || latency_free)
+              logline("latency: SetMaximumFrameLatency(%u) -> %#x (buffers %u, latency %u -> %u)%s", n, (unsigned)hr,
+                      sc_u32(sc, 0xfc), before, sc_u32(sc, 0x4c), latency_free ? "; the game waits on Gamey's semaphore" : "");
+          return hr;
+      }
+
+      static void *MS vt_sc_getwait(void *sc)
+      {
+          void *h = orig_sc_getwait(sc);
+          if (latency_free)
+          {
+              void **ev = dlsym(RTLD_DEFAULT, "_ZN15GFXTOSInterface5EventE");
+              void *obj = ev ? *ev : NULL;
+              if (obj)
+              {
+                  void **vt = *(void ***)obj;
+                  uint32_t (*mode)(void *) = (uint32_t (*)(void *))vt[0];
+                  void *(*create)(void *, uint32_t, uint32_t) = (void *(*)(void *, uint32_t, uint32_t))vt[0x40 / 8];
+                  void *(*for_game)(void *, void *) = (void *(*)(void *, void *))vt[0x68 / 8];
+                  void *mine = create(obj, 0x7fffffff, 0x7fffffff);
+                  if (mine && mine != (void *)-1)
+                  {
+                      void *give = (mode(obj) & ~1u) ? for_game(obj, mine) : mine;
+                      logline("latency: GetFrameLatencyWaitableObject: D3DMetal's %p (buffers %u, latency %u) replaced by Gamey's %p",
+                              h, sc_u32(sc, 0xfc), sc_u32(sc, 0x4c), give);
+                      return give;
+                  }
+              }
+              logline("latency: could not make a semaphore, the game keeps D3DMetal's %p", h);
+              return h;
+          }
+          if (log_latency) logline("latency: GetFrameLatencyWaitableObject -> %p (buffers %u, latency %u)", h, sc_u32(sc, 0xfc), sc_u32(sc, 0x4c));
+          return h;
+      }
+
+      static void sc_note_present(const char *which, uint32_t sync, uint32_t flags, int32_t hr)
+      {
+          long n = __atomic_add_fetch(&sc_presents, 1, __ATOMIC_RELAXED);
+          if (n <= 3 || n % 1000 == 0) logline("latency: %s #%ld (sync %u, flags %#x) -> %#x", which, n, sync, flags, (unsigned)hr);
+      }
+      static int32_t MS vt_sc_present(void *sc, uint32_t sync, uint32_t flags)
+      {
+          HitchSnap s; uint64_t t0 = 0;
+          if (log_hitches) { hitch_enter(sc, &s); t0 = now_ns(); }
+          int32_t hr = orig_sc_present(sc, sync, flags);
+          if (log_hitches) hitch_exit(&s, (double)(now_ns() - t0) / 1e6);
+          if (log_latency) sc_note_present("Present", sync, flags, hr);
+          return hr;
+      }
+      static int32_t MS vt_sc_present1(void *sc, uint32_t sync, uint32_t flags, const void *params)
+      {
+          HitchSnap s; uint64_t t0 = 0;
+          if (log_hitches) { hitch_enter(sc, &s); t0 = now_ns(); }
+          int32_t hr = orig_sc_present1(sc, sync, flags, params);
+          if (log_hitches) hitch_exit(&s, (double)(now_ns() - t0) / 1e6);
+          if (log_latency) sc_note_present("Present1", sync, flags, hr);
+          return hr;
+      }
+
       static uintptr_t local_symbol(const struct mach_header_64 *mh, intptr_t slide, const char *suffix_match)
       {
           const struct load_command *lc = (const void *)(mh + 1);
@@ -1287,7 +2296,7 @@ native:
           // symbol name is checked; each group is checked completely first and hooked all or nothing, so an unknown D3DMetal
           // is left alone.
           struct entry { const char *getter; int slot; const char *sym; void *hook; void *orig; };
-          struct group { const char *name; int wanted; int count; struct entry e[10]; } groups[] = {
+          struct group { const char *name; int wanted; int count; struct entry e[16]; } groups[] = {
               { "direct pipelines", 1, 4, {
                   { "D3D12Device_GetVTable", -1, "ID3D12Device14_CreateGraphicsPipelineStateP", (void *)vt_dev_graphics, &direct_dev_graphics },
                   { "D3D12Device_GetVTable", -1, "ID3D12Device14_CreatePipelineStateP", (void *)vt_dev_stream, &direct_dev_stream },
@@ -1330,6 +2339,35 @@ native:
               { "direct viewports", log_viewports, 2, {
                   { "D3D12GraphicsCommandListMPL_GetVTable", 21, "CommandList10_RSSetViewportsP", (void *)vt_vp_mpl, &orig_vp_mpl },
                   { "D3D12GraphicsCommandListMTL_GetVTable", 21, "CommandList10_RSSetViewportsP", (void *)vt_vp_mtl, &orig_vp_mtl } } },
+              { "direct frame latency", latency_free || log_latency || log_hitches, 4, {
+                  { "DXGISwapChain_GetVTable", -1, "IDXGISwapChain4_SetMaximumFrameLatencyP", (void *)vt_sc_setmax, &orig_sc_setmax },
+                  { "DXGISwapChain_GetVTable", -1, "IDXGISwapChain4_GetFrameLatencyWaitableObjectP", (void *)vt_sc_getwait, &orig_sc_getwait },
+                  { "DXGISwapChain_GetVTable", -1, "IDXGISwapChain4_PresentP", (void *)vt_sc_present, &orig_sc_present },
+                  { "DXGISwapChain_GetVTable", -1, "IDXGISwapChain4_Present1P", (void *)vt_sc_present1, &orig_sc_present1 } } },
+              { "direct hitch creates", log_hitches || rec_on, 9, {
+                  { "D3D11Device_GetVTable", -1, "ID3D11Device5_CreateVertexShaderP", (void *)vt_mk_vs, &orig_mk_vs },
+                  { "D3D11Device_GetVTable", -1, "ID3D11Device5_CreatePixelShaderP", (void *)vt_mk_ps, &orig_mk_ps },
+                  { "D3D11Device_GetVTable", -1, "ID3D11Device5_CreateComputeShaderP", (void *)vt_mk_cs, &orig_mk_cs },
+                  { "D3D11Device_GetVTable", -1, "ID3D11Device5_CreateTexture2DP", (void *)vt_mk_tex, &orig_mk_tex },
+                  { "D3D11Device_GetVTable", -1, "ID3D11Device5_CreateBufferP", (void *)vt_mk_buf, &orig_mk_buf },
+                  { "D3D11Device_GetVTable", -1, "ID3D11Device5_CreateInputLayoutP", (void *)vt_mk_il, &orig_mk_il },
+                  { "D3D11Device_GetVTable", -1, "ID3D11Device5_CreateRenderTargetViewP", (void *)vt_mk_rtv, &orig_mk_rtv },
+                  { "D3D11Device_GetVTable", -1, "ID3D11Device5_CreateBlendStateP", (void *)vt_mk_blend, &orig_mk_blend },
+                  { "D3D11Device_GetVTable", -1, "ID3D11Device5_CreateDepthStencilViewP", (void *)vt_mk_dsv, &orig_mk_dsv } } },
+              // the context's draw entries have clones with the same name, so they are taken by slot (the name there is checked)
+              { "direct hitch draws", log_hitches || rec_on, 12, {
+                  { "D3D11DeviceContext_GetVTable", 12, "ID3D11DeviceContext4_DrawIndexedP", (void *)vt_dc_idx, &orig_dc_idx },
+                  { "D3D11DeviceContext_GetVTable", 13, "ID3D11DeviceContext4_DrawP", (void *)vt_dc_draw, &orig_dc_draw },
+                  { "D3D11DeviceContext_GetVTable", 20, "ID3D11DeviceContext4_DrawIndexedInstancedP", (void *)vt_dc_idxinst, &orig_dc_idxinst },
+                  { "D3D11DeviceContext_GetVTable", 21, "ID3D11DeviceContext4_DrawInstancedP", (void *)vt_dc_inst, &orig_dc_inst },
+                  { "D3D11DeviceContext_GetVTable", 41, "ID3D11DeviceContext4_DispatchP", (void *)vt_dc_dispatch, &orig_dc_dispatch },
+                  { "D3D11DeviceContext_GetVTable", 14, "ID3D11DeviceContext4_MapP", (void *)vt_dc_map, &orig_dc_map },
+                  { "D3D11DeviceContext_GetVTable", 11, "ID3D11DeviceContext4_VSSetShaderP", (void *)vt_dc_vsset, &orig_dc_vsset },
+                  { "D3D11DeviceContext_GetVTable", 9, "ID3D11DeviceContext4_PSSetShaderP", (void *)vt_dc_psset, &orig_dc_psset },
+                  { "D3D11DeviceContext_GetVTable", 33, "ID3D11DeviceContext4_OMSetRenderTargetsP", (void *)vt_dc_omrt, &orig_dc_omrt },
+                  { "D3D11DeviceContext_GetVTable", 34, "ID3D11DeviceContext4_OMSetRenderTargetsAndUnorderedAccessViewsP", (void *)vt_dc_omrt2, &orig_dc_omrt2 },
+                  { "D3D11DeviceContext_GetVTable", 35, "ID3D11DeviceContext4_OMSetBlendStateP", (void *)vt_dc_omblend, &orig_dc_omblend },
+                  { "D3D11DeviceContext_GetVTable", 17, "ID3D11DeviceContext4_IASetInputLayoutP", (void *)vt_dc_iail, &orig_dc_iail } } },
           };
           if (h) { iid_device = dlsym(h, "IID_ID3D12Device"); iid_fence = dlsym(h, "IID_ID3D12Fence"); }
           char extras[256];
@@ -1342,7 +2380,7 @@ native:
           {
               struct group *gr = &groups[g];
               if (!gr->wanted) continue;
-              void **tab[10]; size_t idx[10]; int ok = h != NULL;
+              void **tab[16]; size_t idx[16]; int ok = h != NULL;
               for (int i = 0; i < gr->count && ok; i++)
               {
                   struct entry *en = &gr->e[i];
@@ -1405,6 +2443,24 @@ native:
           no_aliasing = env_on("GAMEY_PSO_NO_ALIASING");
           ts_mode = env_on("GAMEY_PSO_TIMESTAMPS");
           ts_unsupported = env_on("GAMEY_PSO_TIMESTAMPS_UNSUPPORTED");
+          const char *fl = getenv("GAMEY_PSO_FRAME_LATENCY");
+          latency_free = fl && strcmp(fl, "free") == 0;
+          log_latency = env_on("GAMEY_PSO_LOG_LATENCY");
+          log_hitches = env_on("GAMEY_PSO_LOG_HITCHES");
+          if (env_on("GAMEY_PSO_STALLS"))
+          {
+              stalls_on = 1; log_hitches = 1;
+              if (getenv("GAMEY_PSO_STALL_MS") && atof(getenv("GAMEY_PSO_STALL_MS")) > 0) stall_ms = atof(getenv("GAMEY_PSO_STALL_MS"));
+              stall_start();
+          }
+          { const char *rd = getenv("GAMEY_PSO_RECORD_DIR");
+            if (rd && *rd && strlen(rd) < sizeof rec_dir - 40)
+            {
+                snprintf(rec_dir, sizeof rec_dir, "%s", rd);
+                for (char *c = rec_dir + 1; *c; c++) if (*c == '/') { *c = 0; mkdir(rec_dir, 0755); *c = '/'; }
+                mkdir(rec_dir, 0755); rec_on = 1;
+            } }
+          { const char *hm = getenv("GAMEY_PSO_HITCH_MS"); if (hm && atof(hm) > 0) hitch_ms = atof(hm); }
           const char *prefix = getenv("GAMEY_PSO_LOG");
           if (prefix)
           {
@@ -1435,6 +2491,10 @@ options:
     description: Gives the game working GPU timestamps (real clock, measured GPU times) instead of D3DMetal's 60 Hz and empty queries – e.g. for Dynamic Render Scale.
     environment:
       GAMEY_PSO_TIMESTAMPS: "1"
+  frame-latency:
+    description: "Gives games that wait on the swap chain's frame-latency object a semaphore of their own (GAMEY_PSO_FRAME_LATENCY=free). D3DMetal's starts at 1 and refuses more than the buffer count, so e.g. Arknights: Endfield waits forever before its first frame (black window)."
+    environment:
+      GAMEY_PSO_FRAME_LATENCY: "free"
 
 debug:
   queries:
@@ -1442,6 +2502,27 @@ debug:
     kind: log
     environment:
       GAMEY_PSO_LOG_QUERIES: "1"
+  pso-record:
+    description: Saves, per DirectX 11 game, every distinct pipeline it draws with (shaders, colour formats, blend state, vertex layout) and the shader bytecode under the bottle's warmup folder, so a warm-up can compile them before the next start.
+    kind: log
+    environment:
+      GAMEY_PSO_RECORD_DIR: "{bottle}/warmup/record"
+  hitches:
+    description: Logs every frame longer than 30 ms (GAMEY_PSO_HITCH_MS) with what happened in it – shaders, textures and buffers created (render thread vs other threads, with their time), time in draw calls and Map, how long Present blocked – plus a summary every 10 s. For DirectX 11 games.
+    kind: log
+    environment:
+      GAMEY_PSO_LOG_HITCHES: "1"
+  stalls:
+    description: Logs, for every frame longer than 150 ms (GAMEY_PSO_STALL_MS), which threads of the game were busy during it (CPU time, user and system, with the thread's name and priority class) and what they waited on – wineserver replies, semaphores, file reads with bytes and time – plus which wineserver requests the game made and which folders its file opens went to. Everything is read from inside the game; nothing is attached to it. For DirectX 11 games. Includes the hitches log.
+    kind: log
+    environment:
+      GAMEY_PSO_STALLS: "1"
+      GAMEY_PSO_LOG_HITCHES: "1"
+  latency:
+    description: Logs the swap chain's frame latency – SetMaximumFrameLatency (result, buffer count), the waitable object the game gets, and the first Present calls.
+    kind: log
+    environment:
+      GAMEY_PSO_LOG_LATENCY: "1"
   viewports:
     description: Logs the viewport sizes the game renders at (most used every 2 s) – shows the real render resolution, e.g. under dynamic render scale.
     kind: log

@@ -18,11 +18,15 @@ const string Usage = """
       gamey test list                                 the measurements Gamey can run (recipes/tests)
       gamey test run <test> --bottle <name> [--runs N]   run it in a bottle and show how the arms compare (or, for a check test like "metal", the checklist with evidence)
       gamey run [--env NAME=value] [--debug tag,…] [--try feature:option,…] <bottle> <program.exe> [args]   run a Windows program in a ready bottle
-      gamey start <bottle> [program.exe] [--args "…"] [--debug tag,…] [--try feature:option,…]   start a program in the background (default: the recipe's own)
+      gamey start <bottle> [program.exe] [--args "…"] [--debug tag,…] [--try feature:option,…] [--no-warmup]   start a program in the background (default: the recipe's own)
                                                   --debug: debug tags for this run only;  --try: a feature option for this run only (-feature:option switches one off)
       gamey programs <bottle>                                     what can be started in a bottle (recipe entry, pinned, installed)
       gamey pin <bottle> <number|name> [--name "…"]               keep a program as a start entry;  gamey unpin <bottle> <name>
       gamey stop <bottle>                                         close everything running in a bottle
+      gamey warmup ensure|status|purge <bottle>                    prepare the game's shaders now, show where it stands, or start over (start does it automatically)
+      gamey warmup extract <bottle> --data <VFS folder> --game <name> [--blocks a,b]   read the game's shaders into the bottle (once per game version)
+      gamey warmup plan <bottle> [--assets <folder>] [--tiers learned,common] [--layouts N]   build the shader warm-up plan
+      gamey warmup run <bottle> --program <game.exe> [--jobs N]   compile the plan before the game starts
       gamey gpu-capture <bottle> [--in 20] [--ms 150] [--name black]   record a GPU frame capture (.gputrace for Xcode) of the running game (needs --debug gpu-capture)
       gamey gpu-log [--last 30m] [--raw] [--bottle <name>]        what Apple's D3DMetal reported per game process: failed shaders, unsupported calls (--raw: every distinct message in full; --bottle: also what the pipeline shim logged)
 
@@ -93,12 +97,13 @@ static async Task<int> Run(string[] args)
         case "games": return Games_(recipes, Home);
         case "install": return await Install_(Pos(1, "game name"), OptOrNull("--via"), recipes, Home);
         case "run": return await RunProgram_(args, recipes, Home);
-        case "start": return await Start_(Pos(1, "bottle name"), args.Length > 2 && !args[2].StartsWith("--") ? args[2] : null, OptOrNull("--args"), OptOrNull("--wine-debug"), args.Select((a, i) => a == "--env" && i + 1 < args.Length ? args[i + 1] : null).OfType<string>().ToList(), DebugTags(OptOrNull("--debug")), DebugTags(OptOrNull("--try")), recipes, Home);
+        case "start": return await Start_(Pos(1, "bottle name"), args.Length > 2 && !args[2].StartsWith("--") ? args[2] : null, OptOrNull("--args"), OptOrNull("--wine-debug"), args.Select((a, i) => a == "--env" && i + 1 < args.Length ? args[i + 1] : null).OfType<string>().ToList(), DebugTags(OptOrNull("--debug")), DebugTags(OptOrNull("--try")), args.Contains("--no-warmup"), recipes, Home);
         case "debug" when args.Length > 1 && args[1] == "list": return DebugList_(args.Length > 2 && !args[2].StartsWith("--") ? args[2] : null, recipes, Home);
         case "programs": return Programs_(Pos(1, "bottle name"), recipes, Home);
         case "pin": return Pin_(Pos(1, "bottle name"), Pos(2, "program number or name"), OptOrNull("--name"), recipes, Home);
         case "unpin": return Unpin_(Pos(1, "bottle name"), Pos(2, "pinned program name"), recipes, Home);
         case "gpu-log": return await GpuLog_(OptOrNull("--last") ?? "30m", args.Contains("--raw"), OptOrNull("--bottle"), recipes, Home);
+        case "warmup" when args.Length > 1: return await WarmupCommands.Run(args, recipes, Home, ConsoleCancel.Token);
         case "stop": return await Stop_(Pos(1, "bottle name"), recipes, Home);
         case "gpu-capture": return await GpuCapture_(Pos(1, "bottle name"), int.TryParse(OptOrNull("--in"), out var secs) ? secs : 0, int.TryParse(OptOrNull("--ms"), out var ms) ? ms : 150, OptOrNull("--name"), recipes, Home);
         case "bottle" when args.Length > 1: return await Bottle_(args, recipes, Home, Opt, Pos);
@@ -332,7 +337,7 @@ static async Task<int> GpuLog_(string last, bool raw, string? bottle, string rec
 
 static List<string> DebugTags(string? csv) => csv?.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList() ?? [];
 
-static async Task<int> Start_(string bottle, string? program, string? arguments, string? wineDebug, List<string> envPairs, List<string> debugTags, List<string> tryOptions, string recipesRoot, Func<string> home)
+static async Task<int> Start_(string bottle, string? program, string? arguments, string? wineDebug, List<string> envPairs, List<string> debugTags, List<string> tryOptions, bool noWarmup, string recipesRoot, Func<string> home)
 {
     // gamey start <bottle> [program.exe] [--args "…"]   – no program: the recipe's own entry (launch:)
     var service = new BottleService(home(), recipesRoot, new ProcessWineRunner());
@@ -352,10 +357,11 @@ static async Task<int> Start_(string bottle, string? program, string? arguments,
         if (kv.Length != 2) throw new BottleException("--env needs NAME=value.");
         extra[kv[0]] = kv[1];
     }
-    var opts = extra.Count == 0 && debugTags.Count == 0 && tryOptions.Count == 0 ? null : new RunOptions { ExtraEnvironment = extra, DebugTags = debugTags, TryOptions = tryOptions };
+    var opts = new RunOptions { ExtraEnvironment = extra, DebugTags = debugTags, TryOptions = tryOptions, SkipWarmup = noWarmup, WarmupProgress = WarmupCommands.ConsoleProgress() };
     var r = await service.StartAsync(bottle, program, list, opts, ConsoleCancel.Token);
     if (debugTags.Count > 0) Console.WriteLine($"  debug tags for this run: {string.Join(", ", debugTags)}");
     if (tryOptions.Count > 0) Console.WriteLine($"  options tried for this run: {string.Join(", ", tryOptions)}");
+    if (r.Note is not null) Console.WriteLine($"  shader warm-up: {r.Note}");
     Console.WriteLine($"▶ Started {r.Program} {string.Join(' ', r.Arguments)}".TrimEnd());
     Console.WriteLine($"  process {r.Pid}, log: {r.LogFile}");
     Console.WriteLine($"  close it again with:  gamey stop {bottle}");

@@ -1,0 +1,19 @@
+# ─────────────────────────────────────────────────────────────
+#  Patch wine-ntoskrnl-mm-copy-memory
+#  MmCopyMemory stub and MM_COPY_ADDRESS in wdm.h.
+#  Touches: dlls/ntoskrnl.exe, include/ddk
+#  From Endfield_FineWine (stoicswe), pinned by URL and sha256.
+# ─────────────────────────────────────────────────────────────
+name: "Kernel: MmCopyMemory stub"
+description: Drivers that copy memory with MmCopyMemory get an answer instead of an abort.
+author: dw-proton (shxrrydw), via Endfield_FineWine
+kind: patch
+target: wine
+base: crossover-26.3
+license: LGPL-2.1-or-later
+source:
+  url: https://raw.githubusercontent.com/stoicswe/Endfield_FineWine/8861a1850875a983ff77e9b64d0a90bfbcc66f22/patches/x64/stage2-dwproton/ace-core/0004-ntoskrnl.exe-Add-MmCopyMemory-stub.patch
+  sha256: 0023446de623ac76dadef97334623ced58b04e0b1523ea891a79a4fdbf14ccf2
+  strip: 1
+after:
+  - wine-ntoskrnl-driverinit-kernel-address

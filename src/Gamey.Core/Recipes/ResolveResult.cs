@@ -48,6 +48,25 @@ public sealed class FeatureUse
 }
 
 /// <summary>
+/// `shader_warmup:` in a game recipe: how Gamey prepares the game's shaders before it starts. Everything is local to the
+/// user's Mac; the recipe only says where the game keeps its shader assets and which files tell its version.
+/// </summary>
+public sealed class ShaderWarmupSpec
+{
+    public string Extractor { get; set; } = "animestudio";
+    /// <summary>The name the extractor knows the game by (e.g. ArknightsEndfield).</summary>
+    public string Game { get; set; } = "";
+    /// <summary>Folder in the game's install that holds its data blocks, relative to the install.</summary>
+    public string Data { get; set; } = "";
+    /// <summary>The blocks that hold shaders; empty means every small block.</summary>
+    public List<string> Blocks { get; set; } = new();
+    /// <summary>Files (globs, relative to the install) whose contents tell the game's version.</summary>
+    public List<string> Version { get; set; } = new();
+    public int Jobs { get; set; } = 8;
+    public List<string> Tiers { get; set; } = new() { "learned", "common" };
+}
+
+/// <summary>
 /// A small Mac library a feature carries as source text (`native:`), built by Gamey on this Mac. Recipes stay
 /// self-contained: the source is in the YAML, never a file next to it.
 /// </summary>
@@ -108,6 +127,8 @@ public sealed class ResolveResult
     public List<string> Tests { get; } = new();
     /// <summary>Mac libraries features carry as source (`native:`), built when the bottle is made or refreshed.</summary>
     public List<NativeLibrary> Natives { get; } = new();
+    /// <summary>`shader_warmup:` of the recipe (null when the game doesn't have one).</summary>
+    public ShaderWarmupSpec? ShaderWarmup { get; set; }
     /// <summary>Wine DLLs features make available under another name (`wine_dlls:`), linked into the bottle before each start.</summary>
     public List<WineDll> WineDlls { get; } = new();
     /// <summary>Debug tags that were switched on, as "feature:tag".</summary>

@@ -1,0 +1,19 @@
+# ─────────────────────────────────────────────────────────────
+#  Patch wine-ntoskrnl-guarded-mutex-release
+#  Implements KeReleaseGuardedMutex.
+#  Touches: dlls/ntoskrnl.exe/ntoskrnl.exe.spec, dlls/ntoskrnl.exe/sync.c
+#  From Endfield_FineWine (stoicswe), pinned by URL and sha256.
+# ─────────────────────────────────────────────────────────────
+name: "Kernel: KeReleaseGuardedMutex"
+description: Drivers can release a guarded mutex again.
+author: dw-proton (Etaash Mathamsetty), via Endfield_FineWine
+kind: patch
+target: wine
+base: crossover-26.3
+license: LGPL-2.1-or-later
+source:
+  url: https://raw.githubusercontent.com/stoicswe/Endfield_FineWine/8861a1850875a983ff77e9b64d0a90bfbcc66f22/patches/x64/stage2-dwproton/em-backports/0002-ntoskrnl.exe-Implement-KeReleaseGuardedMutex.patch
+  sha256: 9729ae27fb1353c418b1900c76ac1594e8bb88507df98bbe5840dd59a946d2d5
+  strip: 1
+after:
+  - wine-ntoskrnl-guarded-mutex-acquire

@@ -1,0 +1,17 @@
+# ─────────────────────────────────────────────────────────────
+#  Patch wine-ntdll-delay-qpc
+#  NtDelayExecution relative waits use QueryPerformanceCounter instead of the system time.
+#  Touches: dlls/ntdll/unix/sync.c
+#  From Endfield_FineWine (stoicswe), pinned by URL and sha256.
+# ─────────────────────────────────────────────────────────────
+name: "ntdll: relative sleeps timed by the performance counter"
+description: Short sleeps last as long as on Windows, which timing-sensitive anti-cheats check.
+author: dw-proton (Etaash Mathamsetty), via Endfield_FineWine
+kind: patch
+target: wine
+base: crossover-26.3
+license: LGPL-2.1-or-later
+source:
+  url: https://raw.githubusercontent.com/stoicswe/Endfield_FineWine/8861a1850875a983ff77e9b64d0a90bfbcc66f22/patches/x64/stage2-dwproton/misc/0011-ntdll-Implement-NtDelayExecution-relative-wait-using.patch
+  sha256: d60ce1b3f7f208c2382ac782c76d6b1744af896c5692c7dac32c0b6491c6331d
+  strip: 1

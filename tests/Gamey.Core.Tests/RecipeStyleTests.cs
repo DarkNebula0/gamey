@@ -15,7 +15,7 @@ public class RecipeStyleTests
     /// <summary>The order of top-level keys. Engines and tests are left out: their order follows the build and the test.</summary>
     public static readonly IReadOnlyDictionary<string, string[]> KeyOrder = new Dictionary<string, string[]>
     {
-        ["recipe"] = ["name", "description", "author", "kind", "icon", "icon_sha256", "engine", "game_program", "wine", "uses", "environment", "registry", "dll_overrides", "setup", "launch"],
+        ["recipe"] = ["name", "description", "author", "kind", "icon", "icon_sha256", "engine", "game_program", "wine", "uses", "shader_warmup", "environment", "registry", "dll_overrides", "setup", "launch"],
         ["feature"] = ["name", "description", "author", "kind", "icon", "icon_sha256", "uses", "needs_engine", "conflicts", "patches", "native", "wine_dlls", "wine", "environment", "registry", "dll_overrides", "setup", "launch", "tests", "options", "debug"],
         ["patch"] = ["name", "description", "author", "kind", "target", "base", "license", "source", "after", "provides"],
         ["game"] = ["name", "description", "author", "kind", "icon", "icon_sha256", "installs"],

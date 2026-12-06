@@ -1,0 +1,19 @@
+# ─────────────────────────────────────────────────────────────
+#  Patch wine-ntoskrnl-bugcheck-reason-deregister
+#  Stub for KeDeregisterBugCheckReasonCallback that reports success.
+#  Touches: dlls/ntoskrnl.exe/ntoskrnl.c, dlls/ntoskrnl.exe/ntoskrnl.exe.spec
+#  From Endfield_FineWine (stoicswe), pinned by URL and sha256.
+# ─────────────────────────────────────────────────────────────
+name: "Kernel: KeDeregisterBugCheckReasonCallback stub"
+description: Drivers can remove their crash-reason callback again.
+author: dw-proton (Etaash Mathamsetty), via Endfield_FineWine
+kind: patch
+target: wine
+base: crossover-26.3
+license: LGPL-2.1-or-later
+source:
+  url: https://raw.githubusercontent.com/stoicswe/Endfield_FineWine/8861a1850875a983ff77e9b64d0a90bfbcc66f22/patches/x64/stage2-dwproton/em-backports/0008-ntoskrnl-Add-stub-for-KeDeregisterBugCheckReasonCall.patch
+  sha256: 5ef253f56575d7dbc652035bc50f250aa6a3962376d77a0b382250824c0cac75
+  strip: 1
+after:
+  - wine-ntoskrnl-bugcheck-reason-callback

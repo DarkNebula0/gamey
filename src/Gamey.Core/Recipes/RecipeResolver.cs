@@ -13,7 +13,7 @@ namespace Gamey.Core.Recipes;
 /// </summary>
 public sealed class RecipeResolver
 {
-    private static readonly string[] MetaKeys = ["name", "description", "author", "kind", "uses", "engine", "game_program", "patches", "options", "needs_engine", "conflicts", "icon", "icon_sha256", "installs", "tests", "native", "wine_dlls", "debug"];
+    private static readonly string[] MetaKeys = ["name", "description", "author", "kind", "uses", "engine", "game_program", "shader_warmup", "patches", "options", "needs_engine", "conflicts", "icon", "icon_sha256", "installs", "tests", "native", "wine_dlls", "debug"];
     private readonly string _root;
 
     public RecipeResolver(string recipesRoot) => _root = recipesRoot;
@@ -189,6 +189,7 @@ public sealed class RecipeResolver
                             Report(ctx, node, Severity.Error, $"'game_program' is the file name of the game's program, like Overwatch.exe, not '{game}'.", path, LineOf(root, "game_program"));
                         else ctx.GameProgram = new SourcedValue(game, path, LineOf(root, "game_program"));
                     }
+                    CollectShaderWarmup(root, path, node, ctx);
                     break;
                 case KeyHints.Feature:
                     CollectFeatureRequests(root, featureName, path, node, ctx);
@@ -600,6 +601,48 @@ public sealed class RecipeResolver
             }
             ctx.Res.Natives.Add(lib);
         }
+    }
+
+    private static readonly System.Text.RegularExpressions.Regex BlockName = new(@"^[A-Za-z0-9_.-]{1,64}$");
+
+    /// <summary>`shader_warmup:` – where a game keeps its shaders and which files tell its version. The recipe that builds on another one wins.</summary>
+    private static void CollectShaderWarmup(YamlMappingNode root, string path, IncludeNode node, Ctx ctx)
+    {
+        if (Child(root, "shader_warmup") is not { } n) return;
+        const string Example = "Write it as:\n    shader_warmup:\n      extractor: animestudio\n      game: ArknightsEndfield\n      data: Endfield_Data/StreamingAssets/VFS\n      version:\n        - Endfield_Data/StreamingAssets/VFS/*.blc\n      jobs: 8";
+        if (n is not YamlMappingNode m) { Report(ctx, node, Severity.Error, "'shader_warmup' must be a block of settings.", path, Line(n), Example); return; }
+        CheckKeys(m, "shader-warmup", path, node, ctx);
+        var spec = new ShaderWarmupSpec { Extractor = Scalar(m, "extractor") ?? "animestudio", Game = Scalar(m, "game") ?? "", Data = (Scalar(m, "data") ?? "").Replace('\\', '/') };
+        List<string> List(string key)
+        {
+            if (Child(m, key) is not { } v) return [];
+            if (v is YamlSequenceNode seq && seq.Children.All(c => c is YamlScalarNode)) return seq.Children.Select(c => ((YamlScalarNode)c).Value ?? "").ToList();
+            Report(ctx, node, Severity.Error, $"'shader_warmup.{key}' must be a list.", path, LineOf(m, key), $"Write it as:\n      {key}:\n        - first\n        - second");
+            return [];
+        }
+        var ok = true;
+        void Fail(string msg, string key, string? hint = null) { Report(ctx, node, Severity.Error, msg, path, LineOf(m, key), hint); ok = false; }
+        if (spec.Extractor != "animestudio") Fail($"shader_warmup.extractor '{spec.Extractor}' is not known. Only 'animestudio' (Unity games) exists.", "extractor");
+        if (spec.Game.Length == 0) Fail("shader_warmup needs 'game': the name the extractor knows the game by, e.g. ArknightsEndfield.", "game");
+        if (spec.Data.Length == 0 || spec.Data.StartsWith('/') || spec.Data.Split('/').Contains("..")) Fail("shader_warmup.data is the folder of the game's data blocks, relative to the game's install, e.g. Endfield_Data/StreamingAssets/VFS.", "data");
+        spec.Blocks = List("blocks");
+        if (spec.Blocks.FirstOrDefault(b => !BlockName.IsMatch(b)) is { } bad) Fail($"shader_warmup.blocks: '{bad}' is not a block name.", "blocks", "Block names are the folder names inside the data folder, e.g. 0CE8FA57.");
+        spec.Version = List("version");
+        if (spec.Version.Count == 0) Fail("shader_warmup needs 'version': files whose contents change when the game updates.", "version", "For example:\n      version:\n        - Endfield_Data/StreamingAssets/VFS/*.blc");
+        else if (spec.Version.FirstOrDefault(v => v.StartsWith('/') || v.Replace('\\', '/').Split('/').Contains("..")) is { } outside) Fail($"shader_warmup.version: '{outside}' must stay inside the game's folder.", "version");
+        if (Scalar(m, "jobs") is { } jobs)
+        {
+            if (!int.TryParse(jobs, out var j) || j is < 1 or > 16) Fail("shader_warmup.jobs must be a number from 1 to 16.", "jobs");
+            else spec.Jobs = j;
+        }
+        if (Child(m, "tiers") is not null)
+        {
+            spec.Tiers = List("tiers");
+            if (spec.Tiers.FirstOrDefault(t => t is not ("learned" or "common")) is { } tier) Fail($"shader_warmup.tiers: '{tier}' is not a tier.", "tiers", "Tiers are 'learned' (what you played) and 'common' (everything the game's shaders can draw).");
+            if (spec.Tiers.Count == 0) Fail("shader_warmup.tiers can't be empty.", "tiers");
+        }
+        spec.Data = spec.Data.Trim('/');
+        if (ok) ctx.Res.ShaderWarmup = spec;
     }
 
     private static readonly System.Text.RegularExpressions.Regex WineDllName = new(@"^[A-Za-z0-9_.-]+\.(dll|exe|drv|sys)$");

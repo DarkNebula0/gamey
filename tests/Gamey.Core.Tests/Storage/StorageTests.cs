@@ -36,6 +36,25 @@ public class StorageTests : IDisposable
     }
 
     [Fact]
+    public void A_first_start_is_when_nothing_was_ever_chosen()
+    {
+        var store = new SettingsStore(_dir);
+        Assert.True(StorageLocation.NeedsChoice(store, _ => null));
+        Assert.False(StorageLocation.NeedsChoice(store, k => k == "GAMEY_HOME" ? "/from/env" : null));   // chosen through the environment
+        store.Save(new GameySettings { RecipeSource = "https://example.org/r.git" });                   // other settings alone don't count
+        Assert.True(StorageLocation.NeedsChoice(store, _ => null));
+        store.Save(new GameySettings { Home = "/Volumes/Games/Gamey" });
+        Assert.False(StorageLocation.NeedsChoice(store, _ => null));
+    }
+
+    [Fact]
+    public void Free_space_is_told_for_a_folder_that_does_not_exist_yet()
+    {
+        Assert.True(StorageLocation.FreeBytes(_dir) > 0);
+        Assert.True(StorageLocation.FreeBytes(Path.Combine(_dir, "not", "there", "yet")) > 0);   // the nearest existing parent's drive
+    }
+
+    [Fact]
     public void Good_folder_has_no_problems_and_is_created()
     {
         var home = Path.Combine(_dir, "Gamey");

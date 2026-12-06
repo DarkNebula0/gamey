@@ -1,0 +1,19 @@
+# ─────────────────────────────────────────────────────────────
+#  Patch wine-ntoskrnl-process-session-id
+#  Implements PsGetProcessSessionId (process objects remember their session).
+#  Touches: dlls/ntoskrnl.exe
+#  From Endfield_FineWine (stoicswe), pinned by URL and sha256.
+# ─────────────────────────────────────────────────────────────
+name: "Kernel: PsGetProcessSessionId"
+description: Drivers can ask which session a process belongs to.
+author: dw-proton (Etaash Mathamsetty), via Endfield_FineWine
+kind: patch
+target: wine
+base: crossover-26.3
+license: LGPL-2.1-or-later
+source:
+  url: https://raw.githubusercontent.com/stoicswe/Endfield_FineWine/8861a1850875a983ff77e9b64d0a90bfbcc66f22/patches/x64/stage2-dwproton/em-backports/0003-ntoskrnl-Implement-PsGetProcessSessionId.patch
+  sha256: 067c55027738274d6df5055489716318a4936c4734ea21f1e3ebbc8573faf5d9
+  strip: 1
+after:
+  - wine-ntoskrnl-guarded-mutex-release

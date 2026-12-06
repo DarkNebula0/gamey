@@ -1,0 +1,17 @@
+# ─────────────────────────────────────────────────────────────
+#  Patch wine-ntoskrnl-guarded-mutex-acquire
+#  Implements KeAcquireGuardedMutex.
+#  Touches: dlls/ntoskrnl.exe/ntoskrnl.exe.spec, dlls/ntoskrnl.exe/sync.c
+#  From Endfield_FineWine (stoicswe), pinned by URL and sha256.
+# ─────────────────────────────────────────────────────────────
+name: "Kernel: KeAcquireGuardedMutex"
+description: Drivers can take a guarded mutex, which the ACE anti-cheat driver does at start.
+author: dw-proton (Etaash Mathamsetty), via Endfield_FineWine
+kind: patch
+target: wine
+base: crossover-26.3
+license: LGPL-2.1-or-later
+source:
+  url: https://raw.githubusercontent.com/stoicswe/Endfield_FineWine/8861a1850875a983ff77e9b64d0a90bfbcc66f22/patches/x64/stage2-dwproton/em-backports/0001-ntoskrnl.exe-Implement-KeAcquireGuardedMutex.patch
+  sha256: 813511656aebf6431dc431bb05da4b0b09edc6f2c53ddc9611efcaef5d94686e
+  strip: 1

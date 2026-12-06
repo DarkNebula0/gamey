@@ -1,0 +1,19 @@
+# ─────────────────────────────────────────────────────────────
+#  Patch wine-ntoskrnl-mdl-section-views
+#  MDL implementations; section views stay mapped while a locked MDL uses them.
+#  Touches: dlls/ntoskrnl.exe/ntoskrnl.c, dlls/ntoskrnl.exe/ntoskrnl.exe.spec
+#  From Endfield_FineWine (stoicswe), pinned by URL and sha256.
+# ─────────────────────────────────────────────────────────────
+name: "Kernel: MDL functions, section views stay mapped"
+description: Drivers can lock and map memory descriptor lists the way ACE-CORE does.
+author: Endfield_FineWine (stoicswe)
+kind: patch
+target: wine
+base: crossover-26.3
+license: LGPL-2.1-or-later
+source:
+  url: https://raw.githubusercontent.com/stoicswe/Endfield_FineWine/8861a1850875a983ff77e9b64d0a90bfbcc66f22/patches/x64/stage2-dwproton/ace-core/0010-ntoskrnl-Implement-MDL-functions-and-keep-section-views-mapped.patch
+  sha256: 4ddc13fb00ad04a1d64cb5cf47bce79affcb01e6b3dc6271f17b4500e0c6fc76
+  strip: 1
+after:
+  - wine-server-directory-kernel-objects

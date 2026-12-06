@@ -1,0 +1,19 @@
+# ─────────────────────────────────────────────────────────────
+#  Patch wine-ntoskrnl-process-object-fixes
+#  Fixes create_process_object (the fields added above).
+#  Touches: dlls/ntoskrnl.exe/ntoskrnl.c
+#  From Endfield_FineWine (stoicswe), pinned by URL and sha256.
+# ─────────────────────────────────────────────────────────────
+name: "Kernel: process object fixes"
+description: Process objects that drivers see are filled in correctly.
+author: dw-proton (Etaash Mathamsetty), via Endfield_FineWine
+kind: patch
+target: wine
+base: crossover-26.3
+license: LGPL-2.1-or-later
+source:
+  url: https://raw.githubusercontent.com/stoicswe/Endfield_FineWine/8861a1850875a983ff77e9b64d0a90bfbcc66f22/patches/x64/stage2-dwproton/em-backports/0014-fixup-ntoskrnl-Fix-bugs-with-create_process_object.patch
+  sha256: 1fa3b3229c6471ea3f0955a67fa28f253a97c5b9a81de94b8d385f2812d3d994
+  strip: 1
+after:
+  - wine-ntoskrnl-get-context-thread

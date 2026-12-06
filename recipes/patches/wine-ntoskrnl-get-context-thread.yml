@@ -1,0 +1,19 @@
+# ─────────────────────────────────────────────────────────────
+#  Patch wine-ntoskrnl-get-context-thread
+#  Implements PsGetContextThread.
+#  Touches: dlls/ntoskrnl.exe/ntoskrnl.c, dlls/ntoskrnl.exe/ntoskrnl.exe.spec
+#  From Endfield_FineWine (stoicswe), pinned by URL and sha256.
+# ─────────────────────────────────────────────────────────────
+name: "Kernel: PsGetContextThread"
+description: Drivers can read a thread's registers.
+author: dw-proton (Etaash Mathamsetty), via Endfield_FineWine
+kind: patch
+target: wine
+base: crossover-26.3
+license: LGPL-2.1-or-later
+source:
+  url: https://raw.githubusercontent.com/stoicswe/Endfield_FineWine/8861a1850875a983ff77e9b64d0a90bfbcc66f22/patches/x64/stage2-dwproton/em-backports/0013-ntoskrnl-Implement-PsGetContextThread.patch
+  sha256: 14e40423e885598e97b9a87adbd9d59249d8121de62cec0621acb492fe5f560c
+  strip: 1
+after:
+  - wine-ntoskrnl-reference-primary-token

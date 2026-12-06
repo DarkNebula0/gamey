@@ -1,0 +1,59 @@
+# ─────────────────────────────────────────────────────────────
+#  Arknights: Endfield – shared setup
+#  Everything both versions of the game need (GRYPHLINK and Steam): the ACE anti-cheat,
+#  its protection layer, and the D3DMetal → MetalFX stack from Overwatch 2 (the game runs DirectX 11).
+#  The game recipes build on this one, so fix things here once.
+# ─────────────────────────────────────────────────────────────
+name: "Arknights: Endfield – shared setup"
+description: "ACE anti-cheat, protection layer, DirectX 11 on Metal with MetalFX, raw mouse input and Game Mode for Arknights: Endfield."
+author: Gamey
+kind: recipe
+
+engine: cx-wine-26.3
+
+game_program: Endfield.exe
+
+wine:
+  sync: msync
+  architecture: 64-bit
+  windows_version: Windows 10
+
+uses:
+  - feature: metal
+    options:
+      - hud
+  # Since 1.7 the game has only DirectX 11 and Vulkan (no D3D12 renderer in UnityPlayer.dll); pick DirectX 11 in the
+  # launcher. frame-latency is what Endfield needs on DirectX 11; fix and timestamps are for DirectX 12.
+  - feature: d3dmetal-pso-fix
+    options:
+      - fix
+      - timestamps
+      - frame-latency   # without it the game waits forever before its first frame (black window)
+  - feature: metalfx-dlss
+    options:
+      - nvidia
+  - feature: rosetta-compat
+  - feature: raw-mouse
+  - feature: game-mode
+  - feature: smooth-registry-save
+  - feature: object-directory-fix
+  - feature: msync-fixes
+  - feature: ace-anticheat
+  - feature: tenprotect-compat
+  - feature: shader-warmup
+
+# Before the game starts Gamey reads the shaders out of the game's own data (once per game version) and builds
+# their pipelines, so the first draw of a new effect or map part doesn't stutter. Nothing leaves this Mac.
+shader_warmup:
+  extractor: animestudio
+  game: ArknightsEndfield
+  data: Endfield_Data/StreamingAssets/VFS
+  blocks:
+    - 0CE8FA57
+  version:
+    - Endfield_Data/StreamingAssets/VFS/*/*.blc
+    - config.ini
+  jobs: 8
+  tiers:
+    - learned
+    - common

@@ -61,6 +61,10 @@ launch:
 | `macos-tts` | text read aloud through Windows SAPI uses the Mac's voices (`english` option: US English by default) | games with text-to-speech |
 | `d3dmetal-pso-fix` | repairs for D3DMetal (`fix`, `no-aliasing`, `timestamps`) | when a DX12 game draws wrongly, per bottle |
 | `diagnostics` | Wine log channels as debug tags | troubleshooting |
+| `ace-anticheat` | the kernel functions, `lsass.exe`, timing and Rosetta fault handling Tencent's ACE drivers need (`ace-log` debug tag) | games with ACE (Endfield, …) |
+| `tenprotect-compat` | int3 dispatcher stubs for the TenProtect/VMProtect shell; limited to the programs named in the patch | Endfield (add a name to the patch for others) |
+| `msync-fixes` | msync wait-for-all rollback, wineserver doesn't grow | games with many waiting threads (Unity) |
+| `blur-behind-windows` | rounded, see-through launcher windows without a black frame | launchers like GRYPHLINK |
 
 Features with patches (`raw-mouse`, `game-mode`, `battlenet-*`, `precise-mouse`, …) need an engine build; Gamey
 works out which one and shares it between bottles with the same patches.
@@ -92,3 +96,8 @@ Write a feature (`recipes/features/<name>.yml`) rather than putting settings str
 another game could use it. Settings go under `environment`/`registry`, choices under `options`, logging and
 comparisons under `debug`. Wine source changes are a patch (`recipes/patches/<name>.yml`, pinned by sha256) that the
 feature lists under `patches:`. See [recipe-schema.md](recipe-schema.md) for every key.
+
+## 6. Smooth first appearances (Unity games on DirectX 11)
+
+If the game stutters when something new appears, add `- feature: shader-warmup` and a `shader_warmup:` block so Gamey
+builds the pipelines before the game starts. See [shader-warmup.md](shader-warmup.md).

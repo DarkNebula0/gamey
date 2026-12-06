@@ -7,6 +7,17 @@ public static class BottleSetup
 {
     public sealed record Step(string Title, string? LogFile, int? ExitCode);
 
+    /// <summary>
+    /// The recipe has an installer to run and the program it starts isn't in the bottle yet (a new bottle that was only
+    /// initialised). Only programs on drive C: can be checked; for others it says no.
+    /// </summary>
+    public static bool NeedsInstaller(Bottle bottle)
+    {
+        var s = bottle.Config.Settings;
+        if (s.Installs.Count == 0 || s.Launch.Program is not { } program || !program.StartsWith("C:\\", StringComparison.OrdinalIgnoreCase)) return false;
+        return !File.Exists(Path.Combine(bottle.Layout.Prefix, "drive_c", program[3..].Replace('\\', '/')));
+    }
+
     public static async Task<IReadOnlyList<Step>> RunAsync(BottleService service, string slug,
         Action<string>? say = null, Action<DownloadStep, long, long?>? progress = null, TimeSpan? installerTimeout = null, CancellationToken ct = default)
     {

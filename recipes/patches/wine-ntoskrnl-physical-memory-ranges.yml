@@ -1,0 +1,19 @@
+# ─────────────────────────────────────────────────────────────
+#  Patch wine-ntoskrnl-physical-memory-ranges
+#  Implements MmGetPhysicalMemoryRanges (one range from the system's memory size).
+#  Touches: dlls/ntoskrnl.exe/ntoskrnl.c
+#  From Endfield_FineWine (stoicswe), pinned by URL and sha256.
+# ─────────────────────────────────────────────────────────────
+name: "Kernel: MmGetPhysicalMemoryRanges"
+description: Drivers can ask how much physical memory the machine has.
+author: dw-proton (Etaash Mathamsetty), via Endfield_FineWine
+kind: patch
+target: wine
+base: crossover-26.3
+license: LGPL-2.1-or-later
+source:
+  url: https://raw.githubusercontent.com/stoicswe/Endfield_FineWine/8861a1850875a983ff77e9b64d0a90bfbcc66f22/patches/x64/stage2-dwproton/em-backports/0017-ntoskrnl-Implement-MmGetPhysicalMemoryRanges.patch
+  sha256: 923417dd2ca5b81ab083b01c2169411cc976c2e30faf08ddcc91f762ad0b0c62
+  strip: 1
+after:
+  - wine-ntoskrnl-capture-thread-state
