@@ -55,5 +55,6 @@ gamey recipe inspect <recipe>                          # what a recipe adds up t
 - [Writing recipes](docs/recipe-schema.md): every key, features, debug tags, options and `--try`
 - [Recipe style](docs/recipe-style.md): one look for every file
 - [Setting up another game](docs/new-game.md)
+- [Shader warm-up](docs/shader-warmup.md): pipelines built before the game starts, from its own shader files
 - [Engines](docs/engines.md): build order, fingerprint, compiler cache, the Game Mode app
 - [D3DMetal logging](docs/d3dmetal-logging.md) and the [pipeline shim](docs/d3dmetal-pso-fix.md)

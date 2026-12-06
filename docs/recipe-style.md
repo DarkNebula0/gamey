@@ -37,7 +37,7 @@ Comments further down (above a block) are welcome when they explain *why* someth
 
 | Kind | Order after the first four |
 |---|---|
-| recipe | `icon`, `engine`, `game_program`, `wine`, `uses`, `environment`, `registry`, `dll_overrides`, `setup`, `launch` |
+| recipe | `icon`, `engine`, `game_program`, `wine`, `uses`, `shader_warmup`, `environment`, `registry`, `dll_overrides`, `setup`, `launch` |
 | feature | `icon`, `uses`, `needs_engine`, `conflicts`, `patches`, `native`, `wine_dlls`, `wine`, `environment`, `registry`, `dll_overrides`, `setup`, `launch`, `tests`, `options`, `debug` |
 | patch | `target`, `base`, `license`, `source`, `after`, `provides` |
 | game | `icon`, `installs` |

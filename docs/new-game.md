@@ -96,3 +96,8 @@ Write a feature (`recipes/features/<name>.yml`) rather than putting settings str
 another game could use it. Settings go under `environment`/`registry`, choices under `options`, logging and
 comparisons under `debug`. Wine source changes are a patch (`recipes/patches/<name>.yml`, pinned by sha256) that the
 feature lists under `patches:`. See [recipe-schema.md](recipe-schema.md) for every key.
+
+## 6. Smooth first appearances (Unity games on DirectX 11)
+
+If the game stutters when something new appears, add `- feature: shader-warmup` and a `shader_warmup:` block so Gamey
+builds the pipelines before the game starts. See [shader-warmup.md](shader-warmup.md).
