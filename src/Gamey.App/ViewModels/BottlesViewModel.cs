@@ -152,6 +152,26 @@ public partial class BottlesViewModel : ViewModelBase
     [RelayCommand]
     public Task Initialize() => Run(async () => Describe(await _service.InitializeAsync(Slug())));
 
+    /// <summary>Downloads the recipe's installer (checking its hash) and starts it in the bottle: its window opens on the screen.</summary>
+    [RelayCommand]
+    public Task RunInstaller() => Run(async () =>
+    {
+        var slug = Slug();
+        var last = DateTime.MinValue;
+        void Say(string m) => Avalonia.Threading.Dispatcher.UIThread.Post(() => Message = m);
+        Message = "Getting the installer…";
+        var steps = await Task.Run(() => BottleSetup.RunAsync(_service, slug, Say, (d, done, total) =>
+        {
+            var now = DateTime.UtcNow;
+            if ((now - last).TotalMilliseconds < 200) return;
+            last = now;
+            Say($"Downloading {d.As}: {done / 1_000_000} MB" + (total is { } t ? $" of {t / 1_000_000} MB" : ""));
+        }));
+        return steps.Any(s => s.ExitCode is > 0)
+            ? "The installer reported a problem. Its log is in the bottle's logs folder; press “Run installer” to try again."
+            : "The installer is done. Start the program from the list below.";
+    });
+
     [RelayCommand]
     public Task Recreate() => Run(async () => Describe(await _service.RecreateAsync(Slug())));
 

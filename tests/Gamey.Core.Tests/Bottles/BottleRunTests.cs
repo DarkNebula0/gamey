@@ -72,3 +72,30 @@ public class BottleRunTests : BottleTestBase
         Assert.Contains("isn't ready", ex.Message);
     }
 }
+
+public class BottleSetupNeedsInstallerTests : BottleTestBase
+{
+    [Fact]
+    public async Task A_new_bottle_needs_its_installer_until_the_program_it_starts_exists()
+    {
+        var s = Service();
+        await s.CreateAsync("Fresh", "overwatch-battlenet");
+        var bottle = s.Get("fresh");
+        Assert.True(BottleSetup.NeedsInstaller(bottle));
+
+        var program = bottle.Config.Settings.Launch.Program!;
+        var path = Path.Combine(bottle.Layout.Prefix, "drive_c", program[3..].Replace('\\', '/'));
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllText(path, "installed");
+        Assert.False(BottleSetup.NeedsInstaller(s.Get("fresh")));
+    }
+
+    [Fact]
+    public async Task A_recipe_without_an_installer_never_asks_for_one()
+    {
+        WriteRecipe("no-installer", "name: No installer\nkind: recipe\nengine: cx-wine-26.3\nlaunch:\n  program: C:\\Game\\Game.exe\n");
+        var s = Service();
+        await s.CreateAsync("Plain", "no-installer");
+        Assert.False(BottleSetup.NeedsInstaller(s.Get("plain")));
+    }
+}

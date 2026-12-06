@@ -244,7 +244,8 @@
               <GridSplitter Grid.Column="1" />
               <DockPanel Grid.Column="2" Margin="8">
                 <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="8">
-                  <Button Content="Initialize" Command="{Binding InitializeCommand}" IsEnabled="{Binding HasSelection}" />
+                  <Button Content="Initialize" Command="{Binding InitializeCommand}" IsEnabled="{Binding HasSelection}" ToolTip.Tip="Sets Wine up inside the bottle. Does not install the game." />
+                  <Button Content="Run installer" Command="{Binding RunInstallerCommand}" IsEnabled="{Binding HasSelection}" ToolTip.Tip="Downloads the recipe's installer and opens it in this bottle: the step after Initialize that installs the game or its launcher." />
                   <Button Content="Recreate" Command="{Binding RecreateCommand}" IsEnabled="{Binding HasSelection}" />
                   <Button Content="{Binding DeleteLabel}" Command="{Binding DeleteCommand}" IsEnabled="{Binding HasSelection}" />
                   <Button Content="Open folder" Command="{Binding OpenFolderCommand}" IsEnabled="{Binding HasSelection}" />
