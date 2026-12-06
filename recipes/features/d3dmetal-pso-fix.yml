@@ -1293,12 +1293,19 @@ native:
       { uint64_t t = now_ns(); int32_t hr = orig_mk_buf(self, d, i, out); note_create(K_BUF, now_ns() - t); return hr; }
       static int32_t MS vt_mk_il(void *self, const void *e, uint32_t n, const void *code, size_t len, void **out)
       { uint64_t t = now_ns(); int32_t hr = orig_mk_il(self, e, n, code, len, out); note_create(K_IL, now_ns() - t); return hr; }
-      static uint64_t cum_slow_n, cum_slow_first, cum_first_n, cum_first_ns; static unsigned slow_logged;
+      static uint64_t cum_slow_n, cum_slow_first, cum_first_n, cum_first_ns; static unsigned slow_logged, first_logged;
       #define SLOW_DRAW_NS 3000000ull
       static void note_draw(uint64_t ns, int first, const char *what)
       {
           __atomic_add_fetch(&acc_dn, 1, __ATOMIC_RELAXED); __atomic_add_fetch(&acc_dns, ns, __ATOMIC_RELAXED); atomic_max(&acc_dmax, ns);
-          if (first) { __atomic_add_fetch(&cum_first_n, 1, __ATOMIC_RELAXED); __atomic_add_fetch(&cum_first_ns, ns, __ATOMIC_RELAXED); }
+          if (first)
+          {
+              __atomic_add_fetch(&cum_first_n, 1, __ATOMIC_RELAXED); __atomic_add_fetch(&cum_first_ns, ns, __ATOMIC_RELAXED);
+              // every first draw of a pair is written (slow ones below), so a later run can be compared pair by pair
+              if (ns < SLOW_DRAW_NS && __atomic_add_fetch(&first_logged, 1, __ATOMIC_RELAXED) <= 8000)
+                  logline("first draw t=%.2fs %.2f ms (%s) | VS %016llx PS %016llx", since_start(), ns / 1e6, what,
+                          (unsigned long long)__atomic_load_n(&cur_vs_h, __ATOMIC_RELAXED), (unsigned long long)__atomic_load_n(&cur_ps_h, __ATOMIC_RELAXED));
+          }
           if (ns >= SLOW_DRAW_NS)
           {
               __atomic_add_fetch(&cum_slow_n, 1, __ATOMIC_RELAXED);
