@@ -40,3 +40,20 @@ uses:
   - feature: msync-fixes
   - feature: ace-anticheat
   - feature: tenprotect-compat
+  - feature: shader-warmup
+
+# Before the game starts Gamey reads the shaders out of the game's own data (once per game version) and builds
+# their pipelines, so the first draw of a new effect or map part doesn't stutter. Nothing leaves this Mac.
+shader_warmup:
+  extractor: animestudio
+  game: ArknightsEndfield
+  data: Endfield_Data/StreamingAssets/VFS
+  blocks:
+    - 0CE8FA57
+  version:
+    - Endfield_Data/StreamingAssets/VFS/*.blc
+    - config.ini
+  jobs: 8
+  tiers:
+    - learned
+    - common

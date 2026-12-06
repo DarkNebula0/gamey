@@ -1,0 +1,19 @@
+# ─────────────────────────────────────────────────────────────
+#  Shader warm-up
+#  The first time something new appears on screen, D3DMetal builds its pipeline, which costs 60–110 ms
+#  and shows up as a stutter. Gamey reads the game's shader assets once per game version and builds the
+#  pipelines in a helper before the game starts. This feature makes the game's own runs teach Gamey the
+#  formats and layouts it draws with (kept on this Mac only). The game recipe says where its assets are:
+#  see shader_warmup in recipes/endfield-base.yml and docs/shader-warmup.md.
+#  Use:  - feature: shader-warmup
+# ─────────────────────────────────────────────────────────────
+name: Shader warm-up
+description: Builds a game's shader pipelines before it starts, so new effects and scenes don't stutter the first time they appear. Needs a shader_warmup block in the game recipe.
+author: Gamey
+kind: feature
+
+uses:
+  - feature: d3dmetal-pso-fix
+
+environment:
+  GAMEY_PSO_RECORD_DIR: "{bottle}/warmup/record"

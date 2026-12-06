@@ -26,9 +26,10 @@ public static class KeyHints
 
     private static Dictionary<string, string[]> Places => new()
     {
-        ["@recipe"] = ["name", "description", "author", "kind", "engine", "game_program", "uses", "wine", "environment", "dll_overrides", "registry", "setup", "launch", "scripts"],
+        ["@recipe"] = ["name", "description", "author", "kind", "engine", "game_program", "uses", "shader_warmup", "wine", "environment", "dll_overrides", "registry", "setup", "launch", "scripts"],
         ["@feature"] = ["name", "description", "author", "kind", "uses", "needs_engine", "conflicts", "patches", "tests", "native", "wine_dlls", "debug", "options", "wine", "environment", "dll_overrides", "registry", "setup", "launch", "scripts"],
         ["native"] = ["name", "language", "output", "arch", "source"],
+        ["shader-warmup"] = ["extractor", "game", "data", "blocks", "version", "jobs", "tiers"],
         ["wine-dll"] = ["name", "from", "unix"],
         ["debug-tag"] = ["description", "kind", "environment", "dll_overrides", "launch"],
         ["@patch"] = ["name", "description", "author", "kind", "target", "base", "license", "source", "after", "provides"],
@@ -101,6 +102,7 @@ public static class KeyHints
     {
         ["uses"] = "Other recipes, features and runtimes this one builds on.",
         ["game_program"] = "The file name of the game's own program (e.g. Overwatch.exe). Features that treat the game specially (Game Mode, mouselook) use it as {game_program}.",
+        ["shader_warmup"] = "Lets Gamey compile the game's shaders before it starts, so the first time something new appears on screen it doesn't stutter. Says where the game keeps its shader assets (data), how its version is told (version) and how many threads to use (jobs). Needs the shader-warmup feature.",
         ["tests"] = "Check tests (files in recipes/tests) that prove this feature works. Run them with: gamey bottle verify <bottle>.",
         ["engine"] = "Which Wine to run the game with (a file in recipes/engines). Gamey builds it from source, including the patches your features need.",
         ["patches"] = "Changes to Wine's source code this feature needs. Gamey applies them when it builds the engine.",
