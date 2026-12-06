@@ -1229,30 +1229,97 @@ native:
           __atomic_add_fetch(&a->ns[k], ns, __ATOMIC_RELAXED);
           atomic_max(&a->max_ns, ns);
       }
-      #define SHADER_HOOK(nm, kind) \
+      // Which shader is which: the bytecode of every vertex/pixel shader is hashed when it is created, and the hash is kept
+      // by the shader's pointer, so the pair that is bound at a draw can be named and recognised the next time.
+      static uint64_t fnv64(const void *d, size_t n)
+      { const uint8_t *p = d; uint64_t h = 1469598103934665603ull; for (size_t i = 0; i < n; i++) { h ^= p[i]; h *= 1099511628211ull; } return h ? h : 1; }
+      #define SH_SLOTS 16384
+      static struct { uintptr_t key; uint64_t hash; } sh_tab[SH_SLOTS];
+      static os_unfair_lock sh_lock = OS_UNFAIR_LOCK_INIT;
+      static size_t sh_index(uintptr_t k) { return (size_t)(((k >> 4) * 0x9E3779B97F4A7C15ull) >> 50) & (SH_SLOTS - 1); }
+      static void sh_put(void *ptr, uint64_t h)
+      {
+          uintptr_t k = (uintptr_t)ptr; if (!k) return;
+          os_unfair_lock_lock(&sh_lock);
+          size_t i = sh_index(k);
+          for (size_t n = 0; n < SH_SLOTS; n++, i = (i + 1) & (SH_SLOTS - 1))
+              if (!sh_tab[i].key || sh_tab[i].key == k) { sh_tab[i].key = k; sh_tab[i].hash = h; break; }
+          os_unfair_lock_unlock(&sh_lock);
+      }
+      static uint64_t sh_get(void *ptr)
+      {
+          uintptr_t k = (uintptr_t)ptr; uint64_t h = 0; if (!k) return 0;
+          os_unfair_lock_lock(&sh_lock);
+          size_t i = sh_index(k);
+          for (size_t n = 0; n < SH_SLOTS && sh_tab[i].key; n++, i = (i + 1) & (SH_SLOTS - 1))
+              if (sh_tab[i].key == k) { h = sh_tab[i].hash; break; }
+          os_unfair_lock_unlock(&sh_lock);
+          return h;
+      }
+      #define PAIR_SLOTS 65536
+      static uint64_t pair_tab[PAIR_SLOTS], pairs_seen, cur_vs_h, cur_ps_h;
+      static int pair_first(uint64_t vs, uint64_t ps)
+      {
+          if (!vs && !ps) return 0;
+          uint64_t k = (vs * 0x9E3779B97F4A7C15ull) ^ (ps + 0x7F4A7C15ull); if (!k) k = 1;
+          size_t i = (size_t)(k >> 20) & (PAIR_SLOTS - 1);
+          for (size_t n = 0; n < PAIR_SLOTS; n++, i = (i + 1) & (PAIR_SLOTS - 1))
+          {
+              uint64_t cur = __atomic_load_n(&pair_tab[i], __ATOMIC_RELAXED);
+              if (cur == k) return 0;
+              if (!cur)
+              {
+                  uint64_t e = 0;
+                  if (__atomic_compare_exchange_n(&pair_tab[i], &e, k, 0, __ATOMIC_RELAXED, __ATOMIC_RELAXED)) { __atomic_add_fetch(&pairs_seen, 1, __ATOMIC_RELAXED); return 1; }
+                  if (e == k) return 0;
+              }
+          }
+          return 0;
+      }
+      typedef void (MS *dc_set_fn)(void *c, void *shader, void *const *inst, uint32_t n);
+      static dc_set_fn orig_dc_vsset, orig_dc_psset;
+      static void MS vt_dc_vsset(void *c, void *sh, void *const *ci, uint32_t n) { __atomic_store_n(&cur_vs_h, sh_get(sh), __ATOMIC_RELAXED); orig_dc_vsset(c, sh, ci, n); }
+      static void MS vt_dc_psset(void *c, void *sh, void *const *ci, uint32_t n) { __atomic_store_n(&cur_ps_h, sh_get(sh), __ATOMIC_RELAXED); orig_dc_psset(c, sh, ci, n); }
+      #define SHADER_HOOK(nm, kind, reg) \
           static int32_t MS vt_mk_##nm(void *self, const void *code, size_t len, void *lk, void **out) \
-          { uint64_t t = now_ns(); int32_t hr = orig_mk_##nm(self, code, len, lk, out); note_create(kind, now_ns() - t); return hr; }
-      SHADER_HOOK(vs, K_VS)
-      SHADER_HOOK(ps, K_PS)
-      SHADER_HOOK(cs, K_CS)
+          { uint64_t t = now_ns(); int32_t hr = orig_mk_##nm(self, code, len, lk, out); note_create(kind, now_ns() - t); \
+            if (reg && hr >= 0 && out && *out && code) sh_put(*out, fnv64(code, len)); return hr; }
+      SHADER_HOOK(vs, K_VS, 1)
+      SHADER_HOOK(ps, K_PS, 1)
+      SHADER_HOOK(cs, K_CS, 0)
       static int32_t MS vt_mk_tex(void *self, const void *d, const void *i, void **out)
       { uint64_t t = now_ns(); int32_t hr = orig_mk_tex(self, d, i, out); note_create(K_TEX, now_ns() - t); return hr; }
       static int32_t MS vt_mk_buf(void *self, const void *d, const void *i, void **out)
       { uint64_t t = now_ns(); int32_t hr = orig_mk_buf(self, d, i, out); note_create(K_BUF, now_ns() - t); return hr; }
       static int32_t MS vt_mk_il(void *self, const void *e, uint32_t n, const void *code, size_t len, void **out)
       { uint64_t t = now_ns(); int32_t hr = orig_mk_il(self, e, n, code, len, out); note_create(K_IL, now_ns() - t); return hr; }
-      static void note_draw(uint64_t ns)
-      { __atomic_add_fetch(&acc_dn, 1, __ATOMIC_RELAXED); __atomic_add_fetch(&acc_dns, ns, __ATOMIC_RELAXED); atomic_max(&acc_dmax, ns); }
+      static uint64_t cum_slow_n, cum_slow_first, cum_first_n, cum_first_ns; static unsigned slow_logged;
+      #define SLOW_DRAW_NS 3000000ull
+      static void note_draw(uint64_t ns, int first, const char *what)
+      {
+          __atomic_add_fetch(&acc_dn, 1, __ATOMIC_RELAXED); __atomic_add_fetch(&acc_dns, ns, __ATOMIC_RELAXED); atomic_max(&acc_dmax, ns);
+          if (first) { __atomic_add_fetch(&cum_first_n, 1, __ATOMIC_RELAXED); __atomic_add_fetch(&cum_first_ns, ns, __ATOMIC_RELAXED); }
+          if (ns >= SLOW_DRAW_NS)
+          {
+              __atomic_add_fetch(&cum_slow_n, 1, __ATOMIC_RELAXED);
+              if (first) __atomic_add_fetch(&cum_slow_first, 1, __ATOMIC_RELAXED);
+              if (__atomic_add_fetch(&slow_logged, 1, __ATOMIC_RELAXED) <= 3000)
+                  logline("slow draw t=%.2fs %.1f ms (%s) first use of this VS/PS pair: %s | VS %016llx PS %016llx",
+                          since_start(), ns / 1e6, what, first ? "YES" : "no",
+                          (unsigned long long)__atomic_load_n(&cur_vs_h, __ATOMIC_RELAXED), (unsigned long long)__atomic_load_n(&cur_ps_h, __ATOMIC_RELAXED));
+          }
+      }
+      #define PAIR_NOW() pair_first(__atomic_load_n(&cur_vs_h, __ATOMIC_RELAXED), __atomic_load_n(&cur_ps_h, __ATOMIC_RELAXED))
       static void MS vt_dc_idx(void *c, uint32_t a, uint32_t b, int32_t d)
-      { uint64_t t = now_ns(); orig_dc_idx(c, a, b, d); note_draw(now_ns() - t); }
+      { int f = PAIR_NOW(); uint64_t t = now_ns(); orig_dc_idx(c, a, b, d); note_draw(now_ns() - t, f, "DrawIndexed"); }
       static void MS vt_dc_draw(void *c, uint32_t a, uint32_t b)
-      { uint64_t t = now_ns(); orig_dc_draw(c, a, b); note_draw(now_ns() - t); }
-      static void MS vt_dc_idxinst(void *c, uint32_t a, uint32_t b, uint32_t d, int32_t e, uint32_t f)
-      { uint64_t t = now_ns(); orig_dc_idxinst(c, a, b, d, e, f); note_draw(now_ns() - t); }
+      { int f = PAIR_NOW(); uint64_t t = now_ns(); orig_dc_draw(c, a, b); note_draw(now_ns() - t, f, "Draw"); }
+      static void MS vt_dc_idxinst(void *c, uint32_t a, uint32_t b, uint32_t d, int32_t e, uint32_t f2)
+      { int f = PAIR_NOW(); uint64_t t = now_ns(); orig_dc_idxinst(c, a, b, d, e, f2); note_draw(now_ns() - t, f, "DrawIndexedInstanced"); }
       static void MS vt_dc_inst(void *c, uint32_t a, uint32_t b, uint32_t d, uint32_t e)
-      { uint64_t t = now_ns(); orig_dc_inst(c, a, b, d, e); note_draw(now_ns() - t); }
+      { int f = PAIR_NOW(); uint64_t t = now_ns(); orig_dc_inst(c, a, b, d, e); note_draw(now_ns() - t, f, "DrawInstanced"); }
       static void MS vt_dc_dispatch(void *c, uint32_t x, uint32_t y, uint32_t z)
-      { uint64_t t = now_ns(); orig_dc_dispatch(c, x, y, z); note_draw(now_ns() - t); }
+      { uint64_t t = now_ns(); orig_dc_dispatch(c, x, y, z); note_draw(now_ns() - t, 0, "Dispatch"); }
       static int32_t MS vt_dc_map(void *c, void *res, uint32_t sub, uint32_t type, uint32_t flags, void *out)
       {
           uint64_t t = now_ns(); int32_t hr = orig_dc_map(c, res, sub, type, flags, out); uint64_t ns = now_ns() - t;
@@ -1312,8 +1379,9 @@ native:
               hp_sum_t = t;
               char a[200], b[200];
               fmt_acc(a, sizeof a, &cum_pt); fmt_acc(b, sizeof b, &cum_ot);
-              logline("hitches so far t=%.0fs: %lu frames, %lu over %.0f ms, %lu over %.0f ms, worst %.1f ms | created on the render thread: %s | on other threads: %s",
-                      since_start(), hp_frames, hp_over, hitch_ms, hp_over2, hitch_ms * 5 / 3, hp_worst_ms, a, b);
+              logline("hitches so far t=%.0fs: %lu frames, %lu over %.0f ms, %lu over %.0f ms, worst %.1f ms | created on the render thread: %s | on other threads: %s | VS/PS pairs seen %lu, draws that were the first of their pair %lu (%.1f ms in total), slow draws (>= 3 ms) %lu of which first use %lu",
+                      since_start(), hp_frames, hp_over, hitch_ms, hp_over2, hitch_ms * 5 / 3, hp_worst_ms, a, b,
+                      (unsigned long)pairs_seen, (unsigned long)cum_first_n, cum_first_ns / 1e6, (unsigned long)cum_slow_n, (unsigned long)cum_slow_first);
           }
       }
 
@@ -1552,13 +1620,15 @@ native:
                   { "D3D11Device_GetVTable", -1, "ID3D11Device5_CreateBufferP", (void *)vt_mk_buf, &orig_mk_buf },
                   { "D3D11Device_GetVTable", -1, "ID3D11Device5_CreateInputLayoutP", (void *)vt_mk_il, &orig_mk_il } } },
               // the context's draw entries have clones with the same name, so they are taken by slot (the name there is checked)
-              { "direct hitch draws", log_hitches, 6, {
+              { "direct hitch draws", log_hitches, 8, {
                   { "D3D11DeviceContext_GetVTable", 12, "ID3D11DeviceContext4_DrawIndexedP", (void *)vt_dc_idx, &orig_dc_idx },
                   { "D3D11DeviceContext_GetVTable", 13, "ID3D11DeviceContext4_DrawP", (void *)vt_dc_draw, &orig_dc_draw },
                   { "D3D11DeviceContext_GetVTable", 20, "ID3D11DeviceContext4_DrawIndexedInstancedP", (void *)vt_dc_idxinst, &orig_dc_idxinst },
                   { "D3D11DeviceContext_GetVTable", 21, "ID3D11DeviceContext4_DrawInstancedP", (void *)vt_dc_inst, &orig_dc_inst },
                   { "D3D11DeviceContext_GetVTable", 41, "ID3D11DeviceContext4_DispatchP", (void *)vt_dc_dispatch, &orig_dc_dispatch },
-                  { "D3D11DeviceContext_GetVTable", 14, "ID3D11DeviceContext4_MapP", (void *)vt_dc_map, &orig_dc_map } } },
+                  { "D3D11DeviceContext_GetVTable", 14, "ID3D11DeviceContext4_MapP", (void *)vt_dc_map, &orig_dc_map },
+                  { "D3D11DeviceContext_GetVTable", 11, "ID3D11DeviceContext4_VSSetShaderP", (void *)vt_dc_vsset, &orig_dc_vsset },
+                  { "D3D11DeviceContext_GetVTable", 9, "ID3D11DeviceContext4_PSSetShaderP", (void *)vt_dc_psset, &orig_dc_psset } } },
           };
           if (h) { iid_device = dlsym(h, "IID_ID3D12Device"); iid_fence = dlsym(h, "IID_ID3D12Fence"); }
           char extras[256];
