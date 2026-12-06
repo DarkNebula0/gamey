@@ -12,6 +12,8 @@ kind: recipe
 uses:
   - recipe: endfield-base
   - feature: blur-behind-windows
+  - feature: retina           # the game renders at the display's full resolution (sharp text)
+  - feature: gryphlink-dpi    # …and the launcher scales itself up to stay readable
 
 setup:
   # Gryphline's official installer (NSIS). If Gryphline publishes a newer one the hash
