@@ -1483,9 +1483,322 @@ native:
       // Read from inside the process: a thread of the shim notes every thread's CPU time (user and system) and name every 50 ms,
       // and the process's own read/pread/semaphore/ulock calls are timed per thread (dyld interposing; no thread is ever stopped
       // or attached to). A frame over GAMEY_PSO_STALL_MS gets one line, made a moment after it ended from the notes around it.
+      #include <sys/uio.h>
       extern int __ulock_wait(uint32_t operation, void *addr, uint64_t value, uint32_t timeout);
       extern int __ulock_wait2(uint32_t operation, void *addr, uint64_t value, uint64_t timeout, uint64_t value2);
       #define ST_MAXTH 512
+      // Wine's server requests by number (CrossOver 26.3, include/wine/server_protocol.h). Every request is a 64-byte write on the
+      // thread's request pipe whose first int is the number; counted here by number, named from this list.
+      #define REQ_N 306
+      static const char *const req_names[REQ_N] = {
+          "new_process",
+          "get_new_process_info",
+          "new_thread",
+          "get_startup_info",
+          "init_process_done",
+          "init_first_thread",
+          "init_thread",
+          "terminate_process",
+          "terminate_thread",
+          "get_process_info",
+          "get_process_debug_info",
+          "get_process_image_name",
+          "get_process_vm_counters",
+          "set_process_info",
+          "get_thread_info",
+          "get_thread_times",
+          "set_thread_info",
+          "suspend_thread",
+          "resume_thread",
+          "queue_apc",
+          "get_apc_result",
+          "close_handle",
+          "set_handle_info",
+          "dup_handle",
+          "allocate_reserve_object",
+          "compare_objects",
+          "set_object_permanence",
+          "open_process",
+          "open_thread",
+          "select",
+          "create_event",
+          "event_op",
+          "query_event",
+          "open_event",
+          "create_keyed_event",
+          "open_keyed_event",
+          "create_mutex",
+          "release_mutex",
+          "open_mutex",
+          "query_mutex",
+          "create_semaphore",
+          "release_semaphore",
+          "query_semaphore",
+          "open_semaphore",
+          "create_file",
+          "open_file_object",
+          "alloc_file_handle",
+          "get_handle_unix_name",
+          "get_handle_fd",
+          "get_directory_cache_entry",
+          "flush",
+          "get_file_info",
+          "get_volume_info",
+          "lock_file",
+          "unlock_file",
+          "recv_socket",
+          "send_socket",
+          "socket_get_events",
+          "socket_send_icmp_id",
+          "socket_get_icmp_id",
+          "get_next_console_request",
+          "read_directory_changes",
+          "read_change",
+          "create_mapping",
+          "open_mapping",
+          "get_mapping_info",
+          "get_image_map_address",
+          "map_view",
+          "map_image_view",
+          "map_builtin_view",
+          "get_image_view_info",
+          "unmap_view",
+          "get_mapping_committed_range",
+          "add_mapping_committed_range",
+          "is_same_mapping",
+          "get_mapping_filename",
+          "list_processes",
+          "create_debug_obj",
+          "wait_debug_event",
+          "queue_exception_event",
+          "get_exception_status",
+          "continue_debug_event",
+          "debug_process",
+          "set_debug_obj_info",
+          "read_process_memory",
+          "write_process_memory",
+          "create_key",
+          "open_key",
+          "delete_key",
+          "flush_key",
+          "enum_key",
+          "set_key_value",
+          "get_key_value",
+          "enum_key_value",
+          "delete_key_value",
+          "load_registry",
+          "unload_registry",
+          "save_registry",
+          "set_registry_notification",
+          "rename_key",
+          "create_timer",
+          "open_timer",
+          "set_timer",
+          "cancel_timer",
+          "get_timer_info",
+          "get_thread_context",
+          "set_thread_context",
+          "add_atom",
+          "delete_atom",
+          "find_atom",
+          "get_atom_information",
+          "add_user_atom",
+          "get_user_atom_name",
+          "get_msg_queue_handle",
+          "get_msg_queue",
+          "set_queue_fd",
+          "set_queue_mask",
+          "get_queue_status",
+          "get_process_idle_event",
+          "send_message",
+          "post_quit_message",
+          "send_hardware_message",
+          "get_message",
+          "reply_message",
+          "accept_hardware_message",
+          "get_message_reply",
+          "set_win_timer",
+          "kill_win_timer",
+          "is_window_hung",
+          "get_serial_info",
+          "set_serial_info",
+          "cancel_sync",
+          "register_async",
+          "cancel_async",
+          "get_async_result",
+          "set_async_direct_result",
+          "read",
+          "write",
+          "ioctl",
+          "set_irp_result",
+          "create_named_pipe",
+          "set_named_pipe_info",
+          "create_window",
+          "destroy_window",
+          "get_desktop_window",
+          "set_window_owner",
+          "get_window_info",
+          "init_window_info",
+          "set_window_info",
+          "set_parent",
+          "get_window_parents",
+          "get_window_list",
+          "get_class_windows",
+          "get_window_children_from_point",
+          "get_window_tree",
+          "set_window_pos",
+          "get_window_rectangles",
+          "get_window_text",
+          "set_window_text",
+          "get_windows_offset",
+          "get_visible_region",
+          "get_window_region",
+          "set_window_region",
+          "get_update_region",
+          "update_window_zorder",
+          "redraw_window",
+          "set_window_property",
+          "remove_window_property",
+          "get_window_property",
+          "get_window_properties",
+          "create_winstation",
+          "open_winstation",
+          "close_winstation",
+          "set_winstation_monitors",
+          "get_process_winstation",
+          "set_process_winstation",
+          "enum_winstation",
+          "create_desktop",
+          "open_desktop",
+          "open_input_desktop",
+          "set_input_desktop",
+          "close_desktop",
+          "get_thread_desktop",
+          "set_thread_desktop",
+          "set_user_object_info",
+          "register_hotkey",
+          "unregister_hotkey",
+          "attach_thread_input",
+          "get_thread_input",
+          "get_last_input_time",
+          "get_key_state",
+          "set_key_state",
+          "set_foreground_window",
+          "set_focus_window",
+          "set_active_window",
+          "set_capture_window",
+          "set_caret_window",
+          "set_caret_info",
+          "set_hook",
+          "remove_hook",
+          "start_hook_chain",
+          "finish_hook_chain",
+          "get_hook_info",
+          "create_class",
+          "destroy_class",
+          "set_class_info",
+          "get_class_info",
+          "open_clipboard",
+          "close_clipboard",
+          "empty_clipboard",
+          "set_clipboard_data",
+          "get_clipboard_data",
+          "get_clipboard_formats",
+          "enum_clipboard_formats",
+          "release_clipboard",
+          "get_clipboard_info",
+          "set_clipboard_viewer",
+          "add_clipboard_listener",
+          "remove_clipboard_listener",
+          "create_token",
+          "open_token",
+          "set_desktop_shell_windows",
+          "adjust_token_privileges",
+          "get_token_privileges",
+          "check_token_privileges",
+          "duplicate_token",
+          "filter_token",
+          "access_check",
+          "get_token_sid",
+          "get_token_groups",
+          "get_token_default_dacl",
+          "set_token_default_dacl",
+          "set_security_object",
+          "get_security_object",
+          "get_system_handles",
+          "get_tcp_connections",
+          "get_udp_endpoints",
+          "create_mailslot",
+          "set_mailslot_info",
+          "create_directory",
+          "open_directory",
+          "get_directory_entries",
+          "create_symlink",
+          "open_symlink",
+          "query_symlink",
+          "get_object_info",
+          "get_object_name",
+          "get_object_type",
+          "get_object_types",
+          "allocate_locally_unique_id",
+          "create_device_manager",
+          "create_device",
+          "delete_device",
+          "get_next_device_request",
+          "get_kernel_object_ptr",
+          "set_kernel_object_ptr",
+          "grab_kernel_object",
+          "release_kernel_object",
+          "get_kernel_object_handle",
+          "make_process_system",
+          "grant_process_admin_token",
+          "get_token_info",
+          "create_linked_token",
+          "create_completion",
+          "open_completion",
+          "add_completion",
+          "remove_completion",
+          "get_thread_completion",
+          "query_completion",
+          "set_completion_info",
+          "add_fd_completion",
+          "set_fd_completion_mode",
+          "set_fd_disp_info",
+          "set_fd_name_info",
+          "set_fd_eof_info",
+          "get_window_layered_info",
+          "set_window_layered_info",
+          "alloc_user_handle",
+          "free_user_handle",
+          "set_cursor",
+          "get_cursor_history",
+          "get_rawinput_buffer",
+          "update_rawinput_devices",
+          "create_job",
+          "open_job",
+          "assign_job",
+          "process_in_job",
+          "set_job_limits",
+          "set_job_completion_port",
+          "get_job_info",
+          "terminate_job",
+          "suspend_process",
+          "resume_process",
+          "get_next_process",
+          "get_next_thread",
+          "set_keyboard_repeat",
+          "get_inproc_sync_fd",
+          "get_inproc_alert_fd",
+          "d3dkmt_object_create",
+          "d3dkmt_object_update",
+          "d3dkmt_object_query",
+          "d3dkmt_object_open",
+          "d3dkmt_share_objects",
+          "d3dkmt_object_open_name",
+          "d3dkmt_mutex_acquire",
+          "d3dkmt_mutex_release"
+      };
+      static uint32_t req_cnt[REQ_N];
       typedef struct { mach_port_t port; pthread_t pth; uint64_t wait_ns, wait_n, io_ns, io_bytes, io_n, srv_ns, srv_n; } ThreadStat;
       static ThreadStat *ts_reg[ST_MAXTH]; static int ts_count;
       static __thread ThreadStat *my_ts; static __thread int in_ts;
@@ -1512,6 +1825,16 @@ native:
           ThreadStat *s = ts_get();
           if (s) { if (file) { if (r > 0) { s->io_ns += d; s->io_bytes += (uint64_t)r; s->io_n++; } } else { s->srv_ns += d; s->srv_n++; } }
           return r;
+      }
+      static ssize_t ip_write(int fd, const void *buf, size_t n)
+      {
+          if (stalls_on && n == 64 && buf) { unsigned r = (unsigned)*(const int *)buf; if (r < REQ_N) __atomic_add_fetch(&req_cnt[r], 1, __ATOMIC_RELAXED); }
+          return write(fd, buf, n);
+      }
+      static ssize_t ip_writev(int fd, const struct iovec *v, int cnt)
+      {
+          if (stalls_on && cnt >= 1 && v[0].iov_len == 64 && v[0].iov_base) { unsigned r = (unsigned)*(const int *)v[0].iov_base; if (r < REQ_N) __atomic_add_fetch(&req_cnt[r], 1, __ATOMIC_RELAXED); }
+          return writev(fd, v, cnt);
       }
       static ssize_t ip_pread(int fd, void *buf, size_t n, off_t off)
       {
@@ -1541,13 +1864,13 @@ native:
       }
       #define INTERPOSE(replacement, original) { (const void *)(uintptr_t)&replacement, (const void *)(uintptr_t)&original }
       __attribute__((used)) static const struct { const void *replacement, *original; } interposers[] __attribute__((section("__DATA,__interpose"))) = {
-          INTERPOSE(ip_read, read), INTERPOSE(ip_pread, pread), INTERPOSE(ip_sem_wait, semaphore_wait), INTERPOSE(ip_sem_timedwait, semaphore_timedwait),
+          INTERPOSE(ip_read, read), INTERPOSE(ip_pread, pread), INTERPOSE(ip_write, write), INTERPOSE(ip_writev, writev), INTERPOSE(ip_sem_wait, semaphore_wait), INTERPOSE(ip_sem_timedwait, semaphore_timedwait),
           INTERPOSE(ip_sem_wait_signal, semaphore_wait_signal), INTERPOSE(ip_sem_timedwait_signal, semaphore_timedwait_signal),
           INTERPOSE(ip_ulock_wait, __ulock_wait), INTERPOSE(ip_ulock_wait2, __ulock_wait2),
       };
 
-      typedef struct { mach_port_t port; uint64_t user_us, sys_us, wait_ns, wait_n, io_ns, io_bytes, io_n, srv_ns, srv_n; char name[32]; } ThreadSnap;
-      typedef struct { uint64_t t; int n; ThreadSnap th[ST_MAXTH]; } StallSnap;
+      typedef struct { mach_port_t port; uint64_t user_us, sys_us, wait_ns, wait_n, io_ns, io_bytes, io_n, srv_ns, srv_n; char name[32]; char qos; int base_prio, cur_prio; } ThreadSnap;
+      typedef struct { uint64_t t; int n; uint32_t req[REQ_N]; ThreadSnap th[ST_MAXTH]; } StallSnap;
       #define ST_RING 64
       static StallSnap st_ring[ST_RING]; static unsigned st_head;
       typedef struct { uint64_t from, to; unsigned long id; double ms; } StallPending;
@@ -1556,6 +1879,7 @@ native:
       static void stall_snapshot(StallSnap *s)
       {
           s->t = now_ns(); s->n = 0;
+          for (int i = 0; i < REQ_N; i++) s->req[i] = __atomic_load_n(&req_cnt[i], __ATOMIC_RELAXED);
           thread_act_array_t list; mach_msg_type_number_t cnt;
           if (task_threads(mach_task_self(), &list, &cnt) != KERN_SUCCESS) return;
           int known = __atomic_load_n(&ts_count, __ATOMIC_RELAXED); if (known > ST_MAXTH) known = ST_MAXTH;
@@ -1569,7 +1893,14 @@ native:
                   t->user_us = (uint64_t)bi.user_time.seconds * 1000000u + (uint64_t)bi.user_time.microseconds;
                   t->sys_us = (uint64_t)bi.system_time.seconds * 1000000u + (uint64_t)bi.system_time.microseconds;
                   pthread_t p = pthread_from_mach_thread_np(list[i]);
-                  if (p) pthread_getname_np(p, t->name, sizeof t->name);
+                  if (p)
+                  {
+                      pthread_getname_np(p, t->name, sizeof t->name);
+                      qos_class_t q = QOS_CLASS_UNSPECIFIED; int rel = 0; pthread_get_qos_class_np(p, &q, &rel);
+                      t->qos = q == QOS_CLASS_USER_INTERACTIVE ? 'I' : q == QOS_CLASS_USER_INITIATED ? 'U' : q == QOS_CLASS_DEFAULT ? 'D' : q == QOS_CLASS_UTILITY ? 'u' : q == QOS_CLASS_BACKGROUND ? 'b' : '-';
+                  }
+                  policy_timeshare_info_data_t si; mach_msg_type_number_t sc = POLICY_TIMESHARE_INFO_COUNT;
+                  if (thread_info(list[i], THREAD_SCHED_TIMESHARE_INFO, (thread_info_t)&si, &sc) == KERN_SUCCESS) { t->base_prio = si.base_priority; t->cur_prio = si.cur_priority; }
                   for (int j = 0; j < known; j++)
                       if (ts_reg[j] && ts_reg[j]->port == list[i])
                       {
@@ -1607,9 +1938,18 @@ native:
               r->srv_ms = (double)(t->srv_ns - (o ? o->srv_ns : 0)) / 1e6; r->srv_n = t->srv_n - (o ? o->srv_n : 0);
           }
           qsort(rows, (size_t)nrows, sizeof rows[0], stall_row_cmp);
+          uint32_t dreq[REQ_N]; unsigned long req_total = 0;
+          for (int i = 0; i < REQ_N; i++) { dreq[i] = b->req[i] - a->req[i]; req_total += dreq[i]; }
           double window = (double)(b->t - a->t) / 1e6;
           char line[3000]; size_t o = 0;
           o += (size_t)snprintf(line + o, sizeof line - o, "stall #%lu frame %.0f ms (window %.0f ms): all threads %.0f ms CPU (%.1f cores)", p->id, p->ms, window, total_cpu, total_cpu / window);
+          o += (size_t)snprintf(line + o, sizeof line - o, " | wineserver requests %lu:", req_total);
+          for (int k = 0; k < 6; k++)
+          {
+              int best = -1; for (int i = 0; i < REQ_N; i++) if (dreq[i] && (best < 0 || dreq[i] > dreq[best])) best = i;
+              if (best < 0) break;
+              o += (size_t)snprintf(line + o, sizeof line - o, " %s %u", req_names[best], dreq[best]); dreq[best] = 0;
+          }
           int shown = 0;
           for (int i = 0; i < nrows && shown < 7 && o + 260 < sizeof line; i++)
           {
@@ -1617,7 +1957,7 @@ native:
               double blocked = r->wait_ms + r->io_ms + r->srv_ms;
               if (r->cpu_ms < 25 && blocked < 25) continue;
               shown++;
-              o += (size_t)snprintf(line + o, sizeof line - o, " | %s%s[%x] cpu %.0f ms (user %.0f, sys %.0f)", r->b->port == present_port ? "RENDER " : "", r->b->name[0] ? r->b->name : "unnamed", (unsigned)r->b->port, r->cpu_ms, r->user_ms, r->sys_ms);
+              o += (size_t)snprintf(line + o, sizeof line - o, " | %s%s[%x] QoS %c prio %d/%d cpu %.0f ms (user %.0f, sys %.0f)", r->b->port == present_port ? "RENDER " : "", r->b->name[0] ? r->b->name : "unnamed", (unsigned)r->b->port, r->b->qos ? r->b->qos : '-', r->b->base_prio, r->b->cur_prio, r->cpu_ms, r->user_ms, r->sys_ms);
               if (r->io_n) o += (size_t)snprintf(line + o, sizeof line - o, ", read %.1f MB in %.0f ms (%llu reads)", r->io_mb, r->io_ms, (unsigned long long)r->io_n);
               if (r->wait_n) o += (size_t)snprintf(line + o, sizeof line - o, ", waited %.0f ms (%llu waits)", r->wait_ms, (unsigned long long)r->wait_n);
               if (r->srv_n) o += (size_t)snprintf(line + o, sizeof line - o, ", wineserver/pipes %.0f ms (%llu reads)", r->srv_ms, (unsigned long long)r->srv_n);
@@ -2116,7 +2456,7 @@ debug:
     environment:
       GAMEY_PSO_LOG_HITCHES: "1"
   stalls:
-    description: Logs, for every frame longer than 150 ms (GAMEY_PSO_STALL_MS), which threads of the game were busy during it (CPU time, user and system, with the thread's name) and what they waited on – wineserver replies, semaphores, file reads with bytes and time. Everything is read from inside the game; nothing is attached to it. For DirectX 11 games. Includes the hitches log.
+    description: Logs, for every frame longer than 150 ms (GAMEY_PSO_STALL_MS), which threads of the game were busy during it (CPU time, user and system, with the thread's name and priority class) and what they waited on – wineserver replies, semaphores, file reads with bytes and time – plus which wineserver requests the game made. Everything is read from inside the game; nothing is attached to it. For DirectX 11 games. Includes the hitches log.
     kind: log
     environment:
       GAMEY_PSO_STALLS: "1"
