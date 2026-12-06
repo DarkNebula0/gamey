@@ -22,12 +22,13 @@ uses:
   - feature: metal
     options:
       - hud
-  # Since 1.7 the game has only DirectX 11 and Vulkan (no D3D12 renderer in UnityPlayer.dll); pick
-  # DirectX 11 in the launcher. The pipeline fix is for DirectX 12 and stays in case a later build brings it back.
+  # Since 1.7 the game has only DirectX 11 and Vulkan (no D3D12 renderer in UnityPlayer.dll); pick DirectX 11 in the
+  # launcher. frame-latency is what Endfield needs on DirectX 11; fix and timestamps are for DirectX 12.
   - feature: d3dmetal-pso-fix
     options:
       - fix
       - timestamps
+      - frame-latency   # without it the game waits forever before its first frame (black window)
   - feature: metalfx-dlss
     options:
       - nvidia
