@@ -1799,6 +1799,32 @@ native:
           "d3dkmt_mutex_release"
       };
       static uint32_t req_cnt[REQ_N];
+      static int req_create_file = -1;
+      // The files the game opens: a create_file request carries the Unix path as its last piece of data. Kept as a ring of
+      // (time, folder, file hash) so a long frame can say which folders its opens went to and how many were the same file again.
+      typedef struct { uint64_t t; uint32_t dir, file; } OpenRec;
+      #define OPEN_RING 65536
+      #define DIR_MAX 2048
+      static OpenRec open_ring[OPEN_RING]; static unsigned open_head;
+      static struct { uint64_t h; char s[72]; } dir_tab[DIR_MAX]; static int dir_n; static os_unfair_lock dir_lock = OS_UNFAIR_LOCK_INIT;
+      static void note_open(const char *p, size_t n)
+      {
+          size_t slash = n; while (slash > 0 && p[slash - 1] != '/') slash--;
+          uint64_t dh = fnv(1469598103934665603ULL, p, slash), fh = fnv(1469598103934665603ULL, p + slash, n - slash);
+          int di = -1;
+          os_unfair_lock_lock(&dir_lock);
+          for (int i = 0; i < dir_n; i++) if (dir_tab[i].h == dh) { di = i; break; }
+          if (di < 0 && dir_n < DIR_MAX)
+          {
+              di = dir_n++; dir_tab[di].h = dh;
+              size_t len = slash > 0 ? slash - 1 : 0, from = len > 70 ? len - 70 : 0;
+              memcpy(dir_tab[di].s, p + from, len - from); dir_tab[di].s[len - from] = 0;
+          }
+          os_unfair_lock_unlock(&dir_lock);
+          if (di < 0) di = DIR_MAX - 1;
+          unsigned i = __atomic_fetch_add(&open_head, 1, __ATOMIC_RELAXED) % OPEN_RING;
+          open_ring[i] = (OpenRec){ now_ns(), (uint32_t)di, (uint32_t)fh };
+      }
       typedef struct { mach_port_t port; pthread_t pth; uint64_t wait_ns, wait_n, io_ns, io_bytes, io_n, srv_ns, srv_n; } ThreadStat;
       static ThreadStat *ts_reg[ST_MAXTH]; static int ts_count;
       static __thread ThreadStat *my_ts; static __thread int in_ts;
@@ -1833,7 +1859,12 @@ native:
       }
       static ssize_t ip_writev(int fd, const struct iovec *v, int cnt)
       {
-          if (stalls_on && cnt >= 1 && v[0].iov_len == 64 && v[0].iov_base) { unsigned r = (unsigned)*(const int *)v[0].iov_base; if (r < REQ_N) __atomic_add_fetch(&req_cnt[r], 1, __ATOMIC_RELAXED); }
+          if (stalls_on && cnt >= 1 && v[0].iov_len == 64 && v[0].iov_base)
+          {
+              unsigned r = (unsigned)*(const int *)v[0].iov_base;
+              if (r < REQ_N) __atomic_add_fetch(&req_cnt[r], 1, __ATOMIC_RELAXED);
+              if ((int)r == req_create_file && cnt >= 3 && v[cnt - 1].iov_len > 1 && v[cnt - 1].iov_base) note_open((const char *)v[cnt - 1].iov_base, v[cnt - 1].iov_len);
+          }
           return writev(fd, v, cnt);
       }
       static ssize_t ip_pread(int fd, void *buf, size_t n, off_t off)
@@ -1915,6 +1946,30 @@ native:
       }
       typedef struct { const ThreadSnap *b; double cpu_ms, user_ms, sys_ms, wait_ms, io_ms, srv_ms, io_mb; uint64_t wait_n, io_n, srv_n; } StallRow;
       static int stall_row_cmp(const void *x, const void *y) { double a = ((const StallRow *)x)->cpu_ms, b = ((const StallRow *)y)->cpu_ms; return a < b ? 1 : a > b ? -1 : 0; }
+      static uint32_t open_dir_count[DIR_MAX], open_dir_distinct[DIR_MAX]; static uint64_t open_seen[1 << 15];
+      static size_t stall_opens(uint64_t from, uint64_t to, char *out, size_t size)
+      {
+          memset(open_dir_count, 0, sizeof open_dir_count); memset(open_dir_distinct, 0, sizeof open_dir_distinct); memset(open_seen, 0, sizeof open_seen);
+          unsigned long total = 0, distinct = 0;
+          for (unsigned i = 0; i < OPEN_RING; i++)
+          {
+              const OpenRec *e = &open_ring[i];
+              if (e->t < from || e->t > to) continue;
+              total++; open_dir_count[e->dir]++;
+              uint64_t key = ((uint64_t)e->dir << 32 | e->file) | 1; size_t k = (size_t)(key * 0x9E3779B97F4A7C15ull >> 49) & ((1 << 15) - 1); int fresh = 1;
+              for (size_t n = 0; n < (1 << 15); n++, k = (k + 1) & ((1 << 15) - 1)) { if (open_seen[k] == key) { fresh = 0; break; } if (!open_seen[k]) { open_seen[k] = key; break; } }
+              if (fresh) { distinct++; open_dir_distinct[e->dir]++; }
+          }
+          if (!total) return 0;
+          size_t o = (size_t)snprintf(out, size, " | file opens %lu (%lu different files):", total, distinct);
+          for (int k = 0; k < 4; k++)
+          {
+              int best = -1; for (int i = 0; i < DIR_MAX; i++) if (open_dir_count[i] && (best < 0 || open_dir_count[i] > open_dir_count[best])) best = i;
+              if (best < 0 || o + 140 > size) break;
+              o += (size_t)snprintf(out + o, size - o, " ...%s x%u (%u different)", dir_tab[best].s, open_dir_count[best], open_dir_distinct[best]); open_dir_count[best] = 0;
+          }
+          return o;
+      }
       static void stall_report(const StallPending *p)
       {
           const StallSnap *a = NULL, *b = NULL;
@@ -1950,6 +2005,7 @@ native:
               if (best < 0) break;
               o += (size_t)snprintf(line + o, sizeof line - o, " %s %u", req_names[best], dreq[best]); dreq[best] = 0;
           }
+          o += stall_opens(p->from, p->to, line + o, sizeof line - o);
           int shown = 0;
           for (int i = 0; i < nrows && shown < 7 && o + 260 < sizeof line; i++)
           {
@@ -1996,6 +2052,7 @@ native:
       static void stall_start(void)
       {
           static int started; if (started++) return;
+          for (int i = 0; i < REQ_N; i++) if (!strcmp(req_names[i], "create_file")) req_create_file = i;
           pthread_t t; if (pthread_create(&t, NULL, stall_thread, NULL) == 0) pthread_detach(t);
       }
 
@@ -2456,7 +2513,7 @@ debug:
     environment:
       GAMEY_PSO_LOG_HITCHES: "1"
   stalls:
-    description: Logs, for every frame longer than 150 ms (GAMEY_PSO_STALL_MS), which threads of the game were busy during it (CPU time, user and system, with the thread's name and priority class) and what they waited on – wineserver replies, semaphores, file reads with bytes and time – plus which wineserver requests the game made. Everything is read from inside the game; nothing is attached to it. For DirectX 11 games. Includes the hitches log.
+    description: Logs, for every frame longer than 150 ms (GAMEY_PSO_STALL_MS), which threads of the game were busy during it (CPU time, user and system, with the thread's name and priority class) and what they waited on – wineserver replies, semaphores, file reads with bytes and time – plus which wineserver requests the game made and which folders its file opens went to. Everything is read from inside the game; nothing is attached to it. For DirectX 11 games. Includes the hitches log.
     kind: log
     environment:
       GAMEY_PSO_STALLS: "1"
