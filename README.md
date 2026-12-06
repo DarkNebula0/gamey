@@ -10,13 +10,21 @@ features on for itself, and logging or comparison switches can be used for a sin
 
 ## For players
 
+You need an Apple Silicon Mac with macOS 15 or newer, and a free Apple Developer account (for Apple's graphics
+translation layer, below).
+
 1. Download `Gamey-<version>.zip`, unzip it and move **Gamey.app** to Applications. The first time, open it with
    right-click › Open (the app isn't notarized yet).
-2. **Update recipes** (Library, top left) gets the latest game setups. Search for your game.
-3. **Install**, then **Build engine**: Gamey checks what your Mac needs. For Apple's Command Line Tools and Rosetta it
-   shows a button that opens macOS's own installer; everything else it installs itself. The first build takes 20 to
-   40 minutes and can be stopped and continued.
-4. **Play**.
+2. **First start:** Gamey asks where to keep the games. Games, their Wine engine and downloads are big (Arknights: Endfield
+   is about 130 GB, the engine more than 10 GB), so pick a drive with room; an external one formatted as APFS is fine.
+   Gamey makes a folder called Gamey there. Changing it later: Bottles tab.
+3. Pick your game in the Library and press **Install**. The button then walks you through what is missing, one step at a
+   time: **Get D3DMetal** (opens Apple's download page for the Game Porting Toolkit 4.0 beta 3; sign in, download, and
+   Gamey picks the file up from your Downloads folder), **Build engine** (for Apple's Command Line Tools and Rosetta it shows
+   a button that opens macOS's own installer; the rest Gamey does itself; the first build takes 20 to 40 minutes and can be
+   stopped and continued), then **Run installer** (the game's own installer or launcher opens in a window).
+4. **Play.** For games with a shader warm-up (Arknights: Endfield) the first start prepares the game's shaders first: a bar
+   shows the progress, it takes about 10 minutes once and you can Skip it. See [docs/shader-warmup.md](docs/shader-warmup.md).
 
 ## Make the app
 
