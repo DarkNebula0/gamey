@@ -1189,6 +1189,72 @@ native:
 
       // ── finding the entries by name ──
       // Local symbols are not exported, so read the image's symbol table (LC_SYMTAB) directly.
+      // ---- frame latency (option frame-latency, debug tag latency). Swap chains made with
+      // DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT: D3DMetal 4.0b3 makes the waitable object a semaphore that starts
+      // at 1 and holds at most the buffer count, and SetMaximumFrameLatency above the buffer count fails. A game that waits
+      // on it more often than that before its first Present waits forever (Arknights: Endfield / Unity: one buffer, black
+      // window). GAMEY_PSO_FRAME_LATENCY=free gives the game a semaphore of its own that never runs out, so it only waits
+      // in Present, as without the flag. Offsets are D3DMetal 4.0b3's: interface = object + 0x10; latency +0x4c,
+      // buffers +0xfc. The semaphore is made with D3DMetal's own GFXTOSInterface::Event (slot 0x40 create, 0x68 the handle
+      // for the game when D3DMetal's mode asks for it), as D3DMetal does for its own.
+      typedef int32_t (MS *sc_setmax_fn)(void *sc, uint32_t n);
+      typedef void *(MS *sc_getwait_fn)(void *sc);
+      typedef int32_t (MS *sc_present_fn)(void *sc, uint32_t sync, uint32_t flags);
+      typedef int32_t (MS *sc_present1_fn)(void *sc, uint32_t sync, uint32_t flags, const void *params);
+      static sc_setmax_fn orig_sc_setmax; static sc_getwait_fn orig_sc_getwait;
+      static sc_present_fn orig_sc_present; static sc_present1_fn orig_sc_present1;
+      static int latency_free, log_latency;          // GAMEY_PSO_FRAME_LATENCY=free / GAMEY_PSO_LOG_LATENCY
+      static long sc_presents;
+      static uint32_t sc_u32(void *sc, size_t off) { return *(const uint32_t *)((const uint8_t *)sc - 0x10 + off); }
+
+      static int32_t MS vt_sc_setmax(void *sc, uint32_t n)
+      {
+          uint32_t before = sc_u32(sc, 0x4c);
+          int32_t hr = orig_sc_setmax(sc, n);
+          logline("latency: SetMaximumFrameLatency(%u) -> %#x (buffers %u, latency %u -> %u)%s", n, (unsigned)hr,
+                  sc_u32(sc, 0xfc), before, sc_u32(sc, 0x4c), latency_free ? "; the game waits on Gamey's semaphore" : "");
+          return hr;
+      }
+
+      static void *MS vt_sc_getwait(void *sc)
+      {
+          void *h = orig_sc_getwait(sc);
+          if (latency_free)
+          {
+              void **ev = dlsym(RTLD_DEFAULT, "_ZN15GFXTOSInterface5EventE");
+              void *obj = ev ? *ev : NULL;
+              if (obj)
+              {
+                  void **vt = *(void ***)obj;
+                  uint32_t (*mode)(void *) = (uint32_t (*)(void *))vt[0];
+                  void *(*create)(void *, uint32_t, uint32_t) = (void *(*)(void *, uint32_t, uint32_t))vt[0x40 / 8];
+                  void *(*for_game)(void *, void *) = (void *(*)(void *, void *))vt[0x68 / 8];
+                  void *mine = create(obj, 0x7fffffff, 0x7fffffff);
+                  if (mine && mine != (void *)-1)
+                  {
+                      void *give = (mode(obj) & ~1u) ? for_game(obj, mine) : mine;
+                      logline("latency: GetFrameLatencyWaitableObject: D3DMetal's %p (buffers %u, latency %u) replaced by Gamey's %p",
+                              h, sc_u32(sc, 0xfc), sc_u32(sc, 0x4c), give);
+                      return give;
+                  }
+              }
+              logline("latency: could not make a semaphore, the game keeps D3DMetal's %p", h);
+              return h;
+          }
+          logline("latency: GetFrameLatencyWaitableObject -> %p (buffers %u, latency %u)", h, sc_u32(sc, 0xfc), sc_u32(sc, 0x4c));
+          return h;
+      }
+
+      static void sc_note_present(const char *which, uint32_t sync, uint32_t flags, int32_t hr)
+      {
+          long n = __atomic_add_fetch(&sc_presents, 1, __ATOMIC_RELAXED);
+          if (n <= 3 || n % 1000 == 0) logline("latency: %s #%ld (sync %u, flags %#x) -> %#x", which, n, sync, flags, (unsigned)hr);
+      }
+      static int32_t MS vt_sc_present(void *sc, uint32_t sync, uint32_t flags)
+      { int32_t hr = orig_sc_present(sc, sync, flags); sc_note_present("Present", sync, flags, hr); return hr; }
+      static int32_t MS vt_sc_present1(void *sc, uint32_t sync, uint32_t flags, const void *params)
+      { int32_t hr = orig_sc_present1(sc, sync, flags, params); sc_note_present("Present1", sync, flags, hr); return hr; }
+
       static uintptr_t local_symbol(const struct mach_header_64 *mh, intptr_t slide, const char *suffix_match)
       {
           const struct load_command *lc = (const void *)(mh + 1);
@@ -1330,6 +1396,11 @@ native:
               { "direct viewports", log_viewports, 2, {
                   { "D3D12GraphicsCommandListMPL_GetVTable", 21, "CommandList10_RSSetViewportsP", (void *)vt_vp_mpl, &orig_vp_mpl },
                   { "D3D12GraphicsCommandListMTL_GetVTable", 21, "CommandList10_RSSetViewportsP", (void *)vt_vp_mtl, &orig_vp_mtl } } },
+              { "direct frame latency", latency_free || log_latency, 4, {
+                  { "DXGISwapChain_GetVTable", -1, "IDXGISwapChain4_SetMaximumFrameLatencyP", (void *)vt_sc_setmax, &orig_sc_setmax },
+                  { "DXGISwapChain_GetVTable", -1, "IDXGISwapChain4_GetFrameLatencyWaitableObjectP", (void *)vt_sc_getwait, &orig_sc_getwait },
+                  { "DXGISwapChain_GetVTable", -1, "IDXGISwapChain4_PresentP", (void *)vt_sc_present, &orig_sc_present },
+                  { "DXGISwapChain_GetVTable", -1, "IDXGISwapChain4_Present1P", (void *)vt_sc_present1, &orig_sc_present1 } } },
           };
           if (h) { iid_device = dlsym(h, "IID_ID3D12Device"); iid_fence = dlsym(h, "IID_ID3D12Fence"); }
           char extras[256];
@@ -1405,6 +1476,9 @@ native:
           no_aliasing = env_on("GAMEY_PSO_NO_ALIASING");
           ts_mode = env_on("GAMEY_PSO_TIMESTAMPS");
           ts_unsupported = env_on("GAMEY_PSO_TIMESTAMPS_UNSUPPORTED");
+          const char *fl = getenv("GAMEY_PSO_FRAME_LATENCY");
+          latency_free = fl && strcmp(fl, "free") == 0;
+          log_latency = env_on("GAMEY_PSO_LOG_LATENCY");
           const char *prefix = getenv("GAMEY_PSO_LOG");
           if (prefix)
           {
@@ -1435,6 +1509,10 @@ options:
     description: Gives the game working GPU timestamps (real clock, measured GPU times) instead of D3DMetal's 60 Hz and empty queries – e.g. for Dynamic Render Scale.
     environment:
       GAMEY_PSO_TIMESTAMPS: "1"
+  frame-latency:
+    description: "Gives games that wait on the swap chain's frame-latency object a semaphore of their own (GAMEY_PSO_FRAME_LATENCY=free). D3DMetal's starts at 1 and refuses more than the buffer count, so e.g. Arknights: Endfield waits forever before its first frame (black window)."
+    environment:
+      GAMEY_PSO_FRAME_LATENCY: "free"
 
 debug:
   queries:
@@ -1442,6 +1520,11 @@ debug:
     kind: log
     environment:
       GAMEY_PSO_LOG_QUERIES: "1"
+  latency:
+    description: Logs the swap chain's frame latency – SetMaximumFrameLatency (result, buffer count), the waitable object the game gets, and the first Present calls.
+    kind: log
+    environment:
+      GAMEY_PSO_LOG_LATENCY: "1"
   viewports:
     description: Logs the viewport sizes the game renders at (most used every 2 s) – shows the real render resolution, e.g. under dynamic render scale.
     kind: log
