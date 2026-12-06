@@ -116,23 +116,24 @@ struct Worker
     }
 
     // true: a draw was issued and finished; false: the key could not be replayed
+    const char *why = "";                                        // what stopped the last replay
     bool replay(const Key &k, bool &missing, bool &rtfail)
     {
         std::vector<unsigned char> vc, pc; missing = rtfail = false;
         if (!loadCode(k.vs, vc) || !loadCode(k.ps, pc)) { missing = true; return false; }
-        ID3D11VertexShader *&v = vs[k.vs]; if (!v && FAILED(dev->CreateVertexShader(vc.data(), vc.size(), NULL, &v))) { v = NULL; return false; }
-        ID3D11PixelShader *&p = ps[k.ps]; if (!p && FAILED(dev->CreatePixelShader(pc.data(), pc.size(), NULL, &p))) { p = NULL; return false; }
-        if (!v || !p) return false;
+        ID3D11VertexShader *&v = vs[k.vs]; if (!v && FAILED(dev->CreateVertexShader(vc.data(), vc.size(), NULL, &v))) { v = NULL; why = "vertex shader rejected"; return false; }
+        ID3D11PixelShader *&p = ps[k.ps]; if (!p && FAILED(dev->CreatePixelShader(pc.data(), pc.size(), NULL, &p))) { p = NULL; why = "pixel shader rejected"; return false; }
+        if (!v || !p) { why = "shader rejected earlier"; return false; }
 
         ID3D11InputLayout *il = NULL; unsigned maxSlot = 0;
-        if (k.layout != "-")
+        if (k.layout != "-" && !k.layout.empty())      // an empty layout (vertex id only) is a valid pipeline
         {
             std::string id = k.vs + "/" + k.layout; auto it = layouts.find(id);
             std::vector<std::string> names; std::vector<D3D11_INPUT_ELEMENT_DESC> el;
             std::vector<std::string> parts = split(k.layout, ';'); names.reserve(parts.size());
             for (auto &part : parts)
             {
-                std::vector<std::string> f = split(part, ':'); if (f.size() < 7) return false;
+                std::vector<std::string> f = split(part, ':'); if (f.size() < 7) { why = "layout text"; return false; }
                 names.push_back(f[0]);
                 D3D11_INPUT_ELEMENT_DESC e = {}; e.SemanticIndex = (UINT)strtoul(f[1].c_str(), NULL, 10); e.Format = (DXGI_FORMAT)strtoul(f[2].c_str(), NULL, 10);
                 e.InputSlot = (UINT)strtoul(f[3].c_str(), NULL, 10); e.AlignedByteOffset = (UINT)strtoul(f[4].c_str(), NULL, 10);
@@ -143,7 +144,7 @@ struct Worker
             for (size_t i = 0; i < el.size(); i++) el[i].SemanticName = names[i].c_str();
             if (it != layouts.end()) il = it->second;
             else { if (FAILED(dev->CreateInputLayout(el.data(), (UINT)el.size(), vc.data(), vc.size(), &il))) il = NULL; layouts[id] = il; }
-            if (!il) return false;
+            if (!il) { why = "input layout rejected"; return false; }
         }
 
         ID3D11BlendState *bs = NULL;
@@ -157,13 +158,13 @@ struct Worker
                 for (int i = 0; i < 264; i++) b[i] = (unsigned char)(hexv(k.blend[2 * i]) * 16 + hexv(k.blend[2 * i + 1]));
                 if (FAILED(dev->CreateBlendState(&bd, &bs))) bs = NULL; blends[k.blend] = bs;
             }
-            if (!bs) return false;
+            if (!bs) { why = "blend state rejected"; return false; }
         }
 
         ID3D11RenderTargetView *rts[8] = {}; int n = 0;
-        for (int i = 0; i < 8; i++) if (k.rt[i]) { rts[i] = target(k.rt[i]); if (!rts[i]) { rtfail = true; return false; } n = i + 1; }
+        for (int i = 0; i < 8; i++) if (k.rt[i]) { rts[i] = target(k.rt[i]); if (!rts[i]) { rtfail = true; why = "colour format"; return false; } n = i + 1; }
 
-        ID3D11DepthStencilView *ds = NULL; if (k.ds) { ds = depth(k.ds); if (!ds) { rtfail = true; return false; } }
+        ID3D11DepthStencilView *ds = NULL; if (k.ds) { ds = depth(k.ds); if (!ds) { rtfail = true; why = "depth format"; return false; } }
         ctx->IASetInputLayout(il); ctx->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
         for (unsigned s = 0; s <= maxSlot && s < 16; s++) { UINT stride = 64, off = 0; ctx->IASetVertexBuffers(s, 1, &vb, &stride, &off); }
         ctx->VSSetShader(v, NULL, 0); ctx->PSSetShader(p, NULL, 0);
@@ -187,7 +188,7 @@ static DWORD WINAPI threadMain(LPVOID arg)
         if ((int)(i % (size_t)shards) != shard) continue;
         if (deadline > 0 && nowSec() > deadline) break;
         bool missing, rtfail;
-        if (w.replay(keys[i], missing, rtfail)) okCount += 1; else if (missing) missingCount += 1; else if (rtfail) rtFailCount += 1; else failCount += 1;
+        if (w.replay(keys[i], missing, rtfail)) okCount += 1; else if (!missing && getenv("WARMUP_WHY")) printf("fail %s | VS %s PS %s rt %u,%u ds %u layout %s\n", w.why, keys[i].vs.c_str(), keys[i].ps.c_str(), keys[i].rt[0], keys[i].rt[1], keys[i].ds, keys[i].layout.c_str()), (void)(failCount += 1); else if (missing) missingCount += 1; else if (rtfail) rtFailCount += 1; else failCount += 1;
     }
     return 0;
 }
