@@ -23,6 +23,12 @@ checks in about a second and compiles nothing.
 For Endfield the first run takes about 10 minutes (reading 3 min, compiling 6.5 min) and leaves a 1.5 GB cache of
 the driver; the next starts take a second.
 
+## In the app
+
+Pressing **Play** does the same as `gamey start`. While there is real work (the first start, or after a game update)
+a bar shows what Gamey is doing: reading the game's shaders, working out what the game can draw, compiling. **Skip** starts
+the game now; what was finished is kept and the next start carries on. A start with nothing to do shows no panel.
+
 ## It learns on this Mac
 
 With the `shader-warmup` feature the D3DMetal shim records, for every pipeline the game draws with, its shaders,
@@ -92,3 +98,13 @@ For a build from source without the app, point `GAMEY_SHADER_EXTRACT` at a folde
 
 The stalls left after this (loading a scene, a zip line over the map) are not shaders: the render thread is idle
 while the game loads and unpacks data.
+
+## Limits
+
+- **A game update installed by the game's own launcher** is noticed at the next start from Gamey, not at the moment the
+  launcher starts the game: that first run after the update is cold for whatever is new in the update (everything unchanged
+  is still cached). Holding the game's own start back for minutes inside the launcher was judged worse than one cold run.
+- **Anything the game does on its own thread** is outside this: loading a scene, an open world streaming in. Measured
+  on Endfield (see the vault): one thread of the game spends one to three seconds in user mode, translated by Rosetta,
+  while the disk, the graphics side and the Wine file layer take a small part of it.
+- The helper and the recorder work for DirectX 11 through D3DMetal.
