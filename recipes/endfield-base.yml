@@ -51,7 +51,7 @@ shader_warmup:
   blocks:
     - 0CE8FA57
   version:
-    - Endfield_Data/StreamingAssets/VFS/*.blc
+    - Endfield_Data/StreamingAssets/VFS/*/*.blc
     - config.ini
   jobs: 8
   tiers:

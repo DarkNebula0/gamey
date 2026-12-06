@@ -20,6 +20,10 @@ public sealed record RunOptions
     public IReadOnlyList<string> DebugTags { get; init; } = [];
     /// <summary>Feature options to try for this run only: "feature:option" switches one on, "-feature:option" off.</summary>
     public IReadOnlyList<string> TryOptions { get; init; } = [];
+    /// <summary>Where a shader warm-up before a start reports its progress (a start with a warm-up can take minutes the first time).</summary>
+    public IProgress<WarmupProgress>? WarmupProgress { get; init; }
+    /// <summary>Start without preparing the game's shaders first.</summary>
+    public bool SkipWarmup { get; init; }
 }
 
 /// <summary>Everything needed to start something in a bottle: which Wine, and with what environment.</summary>
@@ -29,7 +33,7 @@ public sealed record LaunchPlan(Bottle Bottle, string Wine, string? BuiltWine, D
 public sealed record RunResult(int ExitCode, string Output, string LogFile);
 
 /// <summary>A program started in the background: its process id (0 if unknown), the log it writes to, and what was started.</summary>
-public sealed record StartResult(int Pid, string LogFile, string Program, IReadOnlyList<string> Arguments);
+public sealed record StartResult(int Pid, string LogFile, string Program, IReadOnlyList<string> Arguments, string? Note = null);
 
 public sealed partial class BottleService
 {
@@ -115,18 +119,25 @@ public sealed partial class BottleService
         if (string.IsNullOrWhiteSpace(program))
             throw new BottleException($"'{bottle.Config.Name}' has no program to start. Name one:  gamey start {bottle.Slug} <program.exe>");
         arguments ??= program == settings.Launch.Program ? settings.Launch.ArgumentList : [];
+        // Before the game's own launcher starts, its shaders are prepared (fast when nothing changed). Never blocks the start.
+        string? note = null;
+        if (!options.SkipWarmup && settings.ShaderWarmup is not null && program == settings.Launch.Program)
+        {
+            var outcome = await EnsureShaderWarmupAsync(slug, options.WarmupProgress, ct).ConfigureAwait(false);
+            if (outcome.Status is not (WarmupStatus.NotConfigured or WarmupStatus.Off or WarmupStatus.Ready)) note = outcome.Message;
+        }
         await Engines.RuntimeOverlay.ApplyAsync(Home, _recipesRoot, bottle.Layout, settings.Runtimes, ct).ConfigureAwait(false);
         WineDllLinks.Apply(bottle.Layout, plan.Wine, settings, Home);
 
         Directory.CreateDirectory(bottle.Layout.Logs);
         var logFile = Path.Combine(bottle.Layout.Logs, (options.LogName ?? $"start-{DateTime.Now:yyyyMMdd-HHmmss}") + ".log");
-        File.WriteAllText(logFile, $"$ {program} {string.Join(' ', arguments)}\n");
+        File.WriteAllText(logFile, $"$ {program} {string.Join(' ', arguments)}\n" + (note is null ? "" : $"(shader warm-up: {note})\n"));
         var args = new List<string> { program };
         args.AddRange(arguments);
         var result = await _runner.RunAsync(new WineCommand(plan.Wine, args, plan.Env, options.WorkDir ?? bottle.Layout.Root, logFile), ct).ConfigureAwait(false);
         if (result.ExitCode != 0) throw new BottleException(result.Output);
         var pid = result.Output.StartsWith("pid ") && int.TryParse(result.Output[4..], out var n) ? n : 0;
-        return new StartResult(pid, logFile, program, arguments);
+        return new StartResult(pid, logFile, program, arguments, note);
     }
 
     /// <summary>Closes everything running in the bottle (wineserver -k for its prefix). Safe when nothing is running.</summary>

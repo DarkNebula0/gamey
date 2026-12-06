@@ -5,27 +5,6 @@ namespace Gamey.Core.Tests.Bottles;
 
 public class BottleWarmupTests : BottleTestBase
 {
-    /// <summary>Plays the helper: reads its arguments the way the real one does and writes the result file for its shard.</summary>
-    private sealed class HelperRunner(FakeWineRunner inner, bool writeResults = true) : IWineRunner
-    {
-        public List<WineCommand> HelperRuns { get; } = new();
-        public Task<WineResult> RunAsync(WineCommand command, CancellationToken ct = default)
-        {
-            if (command.Args.Count == 7 && command.Args[0].EndsWith("Endfield.exe"))
-            {
-                HelperRuns.Add(command);
-                if (writeResults)
-                {
-                    int shard = int.Parse(command.Args[3]), shards = int.Parse(command.Args[4]);
-                    var lines = File.ReadLines(Path.Combine(WarmupHelper.UnixPath(command.Args[1]), WarmupPlanner.PlanFile)).Count();
-                    var mine = Enumerable.Range(0, lines).Count(i => i % shards == shard);
-                    File.WriteAllText(WarmupHelper.UnixPath(command.Args[6]), $"ok={mine}\nmissing=0\nrtfail=0\nfailed=0\nrecorded={lines}\nshard={mine}\nseconds=2.5\n");
-                }
-            }
-            return inner.RunAsync(command, ct);
-        }
-    }
-
     /// <summary>A mingw compiler that "builds" by creating the output file, so the test needs neither a toolchain nor Wine.</summary>
     private void FakeMingw()
     {
@@ -39,10 +18,10 @@ public class BottleWarmupTests : BottleTestBase
         }
     }
 
-    private async Task<(BottleService Service, HelperRunner Runner, string PlanDir)> ReadyBottle(int pipelines)
+    private async Task<(BottleService Service, FakeHelperRunner Runner, string PlanDir)> ReadyBottle(int pipelines)
     {
         FakeMingw();
-        var runner = new HelperRunner(Wine);
+        var runner = new FakeHelperRunner(Wine, "Endfield.exe");
         var s = Service(runner: runner);
         await s.CreateAsync("Warm test", "overwatch-battlenet");
         var planDir = Path.Combine(BottleService.WarmupDir(s.Get("warm-test")), "plan");
@@ -95,7 +74,7 @@ public class BottleWarmupTests : BottleTestBase
     public async Task A_helper_that_leaves_no_result_is_reported_with_its_log()
     {
         FakeMingw();
-        var s = Service(runner: new HelperRunner(Wine, writeResults: false));
+        var s = Service(runner: new FakeHelperRunner(Wine, "Endfield.exe", writeResults: false));
         await s.CreateAsync("Warm test", "overwatch-battlenet");
         var planDir = Path.Combine(BottleService.WarmupDir(s.Get("warm-test")), "plan");
         Directory.CreateDirectory(planDir);

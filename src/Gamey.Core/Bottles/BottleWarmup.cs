@@ -57,3 +57,151 @@ public sealed partial class BottleService
         return new ReplaySummary(pipelines, shards, ran, compiled, missing, unsupported, failed, seconds);
     }
 }
+
+public enum WarmupStatus { NotConfigured, Off, NotInstalled, Unavailable, GameRunning, Ready, Prepared }
+
+/// <summary>What a warm-up check did, in words a player can read. Never an error: the game starts either way.</summary>
+public sealed record WarmupOutcome(WarmupStatus Status, string Message, ReplaySummary? Replay = null);
+
+public sealed partial class BottleService
+{
+    public const int WarmupPlannerFormat = 1;
+
+    /// <summary>The driver, macOS build and GPU a replay was made for; a different one makes the cache stale. Replaceable for tests.</summary>
+    public Func<CancellationToken, Task<string>> WarmupSystemStamp { get; set; } = DefaultSystemStamp;
+    /// <summary>The folder where D3DMetal keeps its pipeline cache for a program (null when unknown).</summary>
+    public Func<string, CancellationToken, Task<string?>> WarmupCacheDir { get; set; } = DefaultCacheDir;
+    /// <summary>Whether the game is running now (the helper must not run then: the game would overwrite its cache when it ends).</summary>
+    public Func<string, CancellationToken, Task<bool>> WarmupGameRunning { get; set; } = DefaultGameRunning;
+    /// <summary>Finds the shader extractor; replaceable for tests.</summary>
+    public Func<ShaderExtractor?> WarmupExtractor { get; set; } = () => ShaderExtractor.Locate();
+
+    private static async Task<string> DefaultSystemStamp(CancellationToken ct)
+    {
+        var os = await Util.Proc.RunAsync("/usr/bin/sw_vers", ["-buildVersion"], ct: ct).ConfigureAwait(false);
+        var cpu = await Util.Proc.RunAsync("/usr/sbin/sysctl", ["-n", "machdep.cpu.brand_string"], ct: ct).ConfigureAwait(false);
+        return $"macOS {os.Stdout.Trim()}; {cpu.Stdout.Trim()}";
+    }
+
+    private static async Task<string?> DefaultCacheDir(string program, CancellationToken ct)
+    {
+        var r = await Util.Proc.RunAsync("/usr/bin/getconf", ["DARWIN_USER_CACHE_DIR"], ct: ct).ConfigureAwait(false);
+        return r.ExitCode == 0 && r.Stdout.Trim() is { Length: > 0 } root ? Path.Combine(root, "d3dm", program) : null;
+    }
+
+    private static async Task<bool> DefaultGameRunning(string program, CancellationToken ct)
+    {
+        var r = await Util.Proc.RunAsync("/bin/ps", ["-Ao", "command"], ct: ct).ConfigureAwait(false);
+        return r.Stdout.Split('\n').Any(l => l.Contains(program, StringComparison.OrdinalIgnoreCase) && !l.Contains("/warmup/run/", StringComparison.Ordinal) && !l.Contains("warmup ", StringComparison.Ordinal));
+    }
+
+    private static long DirectoryBytes(string? dir) => dir is not null && Directory.Exists(dir) ? Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories).Sum(f => new FileInfo(f).Length) : 0;
+
+    /// <summary>
+    /// Makes sure the game's shaders are prepared: reads them out of the game's data when the game's version changed, makes the
+    /// plan (what the assets contain, shaped by what play has taught), and has the helper compile what the driver doesn't have.
+    /// Fast when nothing changed. Failures to prepare are reported as an outcome, never thrown: the game must start anyway.
+    /// </summary>
+    public async Task<WarmupOutcome> EnsureShaderWarmupAsync(string slug, IProgress<WarmupProgress>? progress = null, CancellationToken ct = default)
+    {
+        var bottle = Get(slug);
+        var settings = bottle.Config.Settings;
+        if (settings.ShaderWarmup is not { } spec || settings.GameProgram is not { } program) return new(WarmupStatus.NotConfigured, "This game has no shader warm-up.");
+        if (string.Equals(Environment.GetEnvironmentVariable("GAMEY_WARMUP"), "off", StringComparison.OrdinalIgnoreCase)) return new(WarmupStatus.Off, "Shader warm-up is switched off (GAMEY_WARMUP=off).");
+
+        var dir = WarmupDir(bottle);
+        var statePath = Path.Combine(dir, "state.json");
+        var state = WarmupState.Load(statePath);
+        var install = GameInstall.Find(Path.Combine(bottle.Layout.Prefix, "drive_c"), program, Path.Combine(dir, "install.txt"));
+        if (install is null) return new(WarmupStatus.NotInstalled, $"{program} isn't installed in this bottle yet. Shaders are prepared the first time it is started after installing.");
+        if (await WarmupGameRunning(program, ct).ConfigureAwait(false)) return new(WarmupStatus.GameRunning, "The game is running; its shaders are prepared the next time it is started.");
+
+        try
+        {
+            progress?.Report(new WarmupProgress("check", 0, 1, "checking the game's version"));
+            var fingerprint = GameInstall.VersionFingerprint(install, spec.Version, out var versionFiles);
+            if (versionFiles == 0) return new(WarmupStatus.Unavailable, "None of the files that tell the game's version were found, so its shaders can't be prepared.");
+
+            // 1. the game's shaders, once per version of each block
+            var extractor = WarmupExtractor();
+            var dataDir = Path.Combine(install, spec.Data);
+            var blocks = AssetStore.BlocksToRead(dataDir, spec.Blocks);
+            var assetsDir = Path.Combine(dir, "assets");
+            var store = new AssetStore(assetsDir, Path.Combine(Home, "warmup", "scratch", bottle.Slug));
+            var stamps = new Dictionary<string, string>();
+            var extractorNote = "";
+            for (var i = 0; i < blocks.Count; i++)
+            {
+                var block = blocks[i];
+                var stamp = AssetStore.StampOf(Path.Combine(dataDir, block), extractor?.Version ?? "none");
+                if (store.IsCurrent(block, stamp)) { stamps[block] = stamp; continue; }
+                if (extractor is null)
+                {
+                    if (File.Exists(Path.Combine(store.BlockDir(block), AssetCatalog.CatalogFile))) { stamps[block] = File.ReadAllText(Path.Combine(store.BlockDir(block), "stamp")).Trim(); extractorNote = " (the shader extractor wasn't found, using the shaders read earlier)"; }
+                    continue;
+                }
+                progress?.Report(new WarmupProgress("extract", i, blocks.Count, $"reading the game's shaders ({block}); once per game version"));
+                try { await store.IngestAsync(extractor, dataDir, block, spec.Game, stamp, ct).ConfigureAwait(false); stamps[block] = stamp; }
+                catch (BottleException ex) { extractorNote = $" (reading {block} failed: {ex.Message.Split('\n')[0]})"; }
+            }
+            store.Forget(blocks);
+            if (stamps.Count == 0) return new(WarmupStatus.Unavailable, extractor is null ? $"The shader extractor wasn't found, so this game's shaders can't be prepared. It ships inside Gamey.app (for a build from source set {ShaderExtractor.FolderEnv})." : "The game's shaders couldn't be read" + extractorNote + ".");
+
+            // 2. the plan, made again only when the assets or what play taught changed
+            var record = Path.Combine(dir, "record");
+            var planDir = Path.Combine(dir, "plan");
+            var replayedFile = Path.Combine(dir, "replayed.tsv");
+            var profile = ProfileStore.Load(record);
+            var inputs = Hash(string.Join('\n', stamps.OrderBy(s => s.Key, StringComparer.Ordinal).Select(s => s.Key + "=" + s.Value)), profile.Digest(), string.Join(',', spec.Tiers), WarmupPlannerFormat.ToString());
+            if (state.PlanInputs != inputs || !File.Exists(Path.Combine(planDir, WarmupPlanner.FullFile)))
+            {
+                progress?.Report(new WarmupProgress("plan", 0, 1, "working out what the game can draw"));
+                var plan = WarmupPlanner.Build(AssetCatalog.Load(assetsDir), profile, record, planDir, new PlanOptions { Tiers = spec.Tiers });
+                var (all, todo) = WarmupPlanner.SplitDelta(planDir, replayedFile);
+                state.PlanInputs = inputs; state.PlanPipelines = all; state.ReplayDone = todo == 0; state.Blocks = stamps;
+                state.Note = $"{plan.Pipelines} pipelines from {plan.PairsInAssets} shader pairs";
+                state.Save(statePath);
+            }
+
+            // 3. is the driver's cache still the one the plan was replayed into?
+            var system = Hash(await WarmupSystemStamp(ct).ConfigureAwait(false), settings.EngineFingerprint ?? "", string.Join(',', settings.Runtimes.Select(r => r.Name + " " + r.Version)));
+            var cacheDir = await WarmupCacheDir(program, ct).ConfigureAwait(false);
+            var cacheBytes = DirectoryBytes(cacheDir);
+            if (state.ReplayedPipelines > 0 && (state.SystemStamp != system || cacheBytes == 0 || cacheBytes < state.CacheBytes * 6 / 10))
+            {
+                WarmupPlanner.ResetDelta(planDir, replayedFile);
+                state.ReplayDone = false;
+                state.Note = state.SystemStamp != system ? "the driver or system changed" : "the driver's cache was cleaned";
+                progress?.Report(new WarmupProgress("check", 0, 1, state.Note));
+            }
+
+            if (state.ReplayDone)
+            {
+                state.GameFingerprint = fingerprint; state.Save(statePath);
+                return new(WarmupStatus.Ready, state.PlanPipelines == 0 ? "Nothing to prepare yet: play the game once so Gamey learns how it draws." + extractorNote : $"Shaders are prepared ({state.ReplayedPipelines} pipelines).{extractorNote}");
+            }
+
+            // 4. compile what the driver doesn't have yet
+            if (!File.Exists(Path.Combine(planDir, WarmupPlanner.PlanFile)) || new FileInfo(Path.Combine(planDir, WarmupPlanner.PlanFile)).Length == 0)
+            {
+                state.ReplayDone = true; state.Save(statePath);
+                return new(WarmupStatus.Ready, "Nothing to prepare yet: play the game once so Gamey learns how it draws." + extractorNote);
+            }
+            var summary = await ReplayPlanAsync(slug, program, spec.Jobs, progress, ct).ConfigureAwait(false);
+            WarmupPlanner.MarkReplayed(planDir, replayedFile);
+            state.ReplayDone = true; state.SystemStamp = system; state.GameFingerprint = fingerprint;
+            state.ReplayedPipelines = File.ReadLines(replayedFile).Count(); state.Failed = summary.Failed; state.ReplaySeconds = summary.Seconds;
+            state.CacheBytes = DirectoryBytes(cacheDir); state.LastRunUtc = DateTime.UtcNow.ToString("o");
+            state.Save(statePath);
+            return new(WarmupStatus.Prepared, $"Prepared {summary.Compiled} pipelines in {summary.Seconds / 60:0.#} min." + extractorNote, summary);
+        }
+        catch (OperationCanceledException) { throw; }
+        catch (Exception ex) when (ex is BottleException or IOException or UnauthorizedAccessException)
+        {
+            return new(WarmupStatus.Unavailable, "Shaders couldn't be prepared this time: " + ex.Message.Split('\n')[0]);
+        }
+    }
+
+    private static string Hash(params string[] parts) =>
+        Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(string.Join('\u001f', parts)))).ToLowerInvariant();
+}

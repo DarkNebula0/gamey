@@ -15,6 +15,43 @@ public static class WarmupPlanner
 {
     public const string PlanFile = "keys-plan.tsv";
 
+    public const string FullFile = "full.tsv";
+
+    /// <summary>
+    /// After a plan was built: keeps the whole list as full.tsv and leaves in keys-plan.tsv only the pipelines that were not replayed
+    /// before (the ones in <paramref name="replayedFile"/>), which is all the helper has to do. Returns (all, still to do).
+    /// </summary>
+    public static (int All, int ToDo) SplitDelta(string planDir, string replayedFile)
+    {
+        var plan = Path.Combine(planDir, PlanFile);
+        var lines = File.ReadAllLines(plan);
+        File.Copy(plan, Path.Combine(planDir, FullFile), overwrite: true);
+        var done = File.Exists(replayedFile) ? File.ReadLines(replayedFile).ToHashSet(StringComparer.Ordinal) : [];
+        var todo = lines.Where(l => !done.Contains(l)).ToList();
+        WriteAtomic(plan, todo);
+        return (lines.Length, todo.Count);
+    }
+
+    /// <summary>Everything is to do again (the driver's cache was cleaned, or the system changed).</summary>
+    public static int ResetDelta(string planDir, string replayedFile)
+    {
+        if (File.Exists(replayedFile)) File.Delete(replayedFile);
+        var full = Path.Combine(planDir, FullFile);
+        if (!File.Exists(full)) return 0;
+        File.Copy(full, Path.Combine(planDir, PlanFile), overwrite: true);
+        return File.ReadLines(full).Count();
+    }
+
+    /// <summary>The plan has been replayed completely: remember it, so the next plan only costs what is new.</summary>
+    public static void MarkReplayed(string planDir, string replayedFile) => File.Copy(Path.Combine(planDir, FullFile), replayedFile, overwrite: true);
+
+    private static void WriteAtomic(string file, IEnumerable<string> lines)
+    {
+        var tmp = file + ".tmp";
+        File.WriteAllLines(tmp, lines);
+        File.Move(tmp, file, overwrite: true);
+    }
+
     public static PlanStats Build(AssetCatalog assets, ProfileStore profile, string recordDir, string planDir, PlanOptions? options = null)
     {
         options ??= new PlanOptions();

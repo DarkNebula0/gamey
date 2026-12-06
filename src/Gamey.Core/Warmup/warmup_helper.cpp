@@ -27,7 +27,8 @@ static std::string dir;
 static CRITICAL_SECTION codeLock;
 static std::map<std::string, std::vector<unsigned char>> code;
 static std::atomic<size_t> nextKey{0};
-static std::atomic<int> okCount{0}, failCount{0}, missingCount{0}, rtFailCount{0};
+static std::atomic<int> okCount{0}, failCount{0}, missingCount{0}, rtFailCount{0}, slowCount{0};
+static std::atomic<long> maxMicros{0};
 static double deadline = 0;
 
 static double nowSec() { LARGE_INTEGER f, c; QueryPerformanceFrequency(&f); QueryPerformanceCounter(&c); return (double)c.QuadPart / (double)f.QuadPart; }
@@ -187,8 +188,17 @@ static DWORD WINAPI threadMain(LPVOID arg)
         if (i >= keys.size()) break;
         if ((int)(i % (size_t)shards) != shard) continue;
         if (deadline > 0 && nowSec() > deadline) break;
-        bool missing, rtfail;
-        if (w.replay(keys[i], missing, rtfail)) okCount += 1; else if (!missing && getenv("WARMUP_WHY")) printf("fail %s | VS %s PS %s rt %u,%u ds %u layout %s\n", w.why, keys[i].vs.c_str(), keys[i].ps.c_str(), keys[i].rt[0], keys[i].rt[1], keys[i].ds, keys[i].layout.c_str()), (void)(failCount += 1); else if (missing) missingCount += 1; else if (rtfail) rtFailCount += 1; else failCount += 1;
+        bool missing, rtfail; double t1 = nowSec();
+        bool done = w.replay(keys[i], missing, rtfail);
+        long us = (long)((nowSec() - t1) * 1e6); if (done) { if (us > 20000) slowCount += 1; long m = maxMicros.load(); while (us > m && !maxMicros.compare_exchange_weak(m, us)) {} }
+        if (done) okCount += 1;
+        else if (missing) missingCount += 1;
+        else if (rtfail) rtFailCount += 1;
+        else
+        {
+            if (getenv("WARMUP_WHY")) printf("fail %s | VS %s PS %s rt %u,%u ds %u layout %s\n", w.why, keys[i].vs.c_str(), keys[i].ps.c_str(), keys[i].rt[0], keys[i].rt[1], keys[i].ds, keys[i].layout.c_str());
+            failCount += 1;
+        }
     }
     return 0;
 }
@@ -208,7 +218,7 @@ int main(int argc, char **argv)
     for (int t = 0; t < threads; t++) th[t] = CreateThread(NULL, 0, threadMain, shard, 0, NULL);
     WaitForMultipleObjects(threads, th, TRUE, INFINITE);
     double secs = nowSec() - t0;
-    printf("warm-up: compiled %d, shaders missing %d, render target format unsupported %d, failed %d in %.1f s\n", okCount.load(), missingCount.load(), rtFailCount.load(), failCount.load(), secs);
-    if (result) { FILE *f = fopen(result, "w"); if (f) { fprintf(f, "ok=%d\nmissing=%d\nrtfail=%d\nfailed=%d\nrecorded=%zu\nshard=%zu\nseconds=%.1f\n", okCount.load(), missingCount.load(), rtFailCount.load(), failCount.load(), keys.size(), mine, secs); fclose(f); } }
+    printf("warm-up: compiled %d, shaders missing %d, render target format unsupported %d, failed %d in %.1f s (%d took over 20 ms, slowest %.0f ms)\n", okCount.load(), missingCount.load(), rtFailCount.load(), failCount.load(), secs, slowCount.load(), maxMicros.load() / 1000.0);
+    if (result) { FILE *f = fopen(result, "w"); if (f) { fprintf(f, "ok=%d\nmissing=%d\nrtfail=%d\nfailed=%d\nrecorded=%zu\nshard=%zu\nseconds=%.1f\nslow=%d\nmaxms=%.0f\n", okCount.load(), missingCount.load(), rtFailCount.load(), failCount.load(), keys.size(), mine, secs, slowCount.load(), maxMicros.load() / 1000.0); fclose(f); } }
     return 0;
 }

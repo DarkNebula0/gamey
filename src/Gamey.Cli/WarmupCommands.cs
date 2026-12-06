@@ -4,6 +4,17 @@ using Gamey.Core.Warmup;
 /// <summary>gamey warmup …: build the shader warm-up plan from extracted assets and replay it in a bottle.</summary>
 internal static class WarmupCommands
 {
+    /// <summary>Prints each new step of a warm-up on its own line.</summary>
+    public static IProgress<WarmupProgress> ConsoleProgress()
+    {
+        var last = "";
+        return new Progress<WarmupProgress>(p =>
+        {
+            var line = $"  shader warm-up – {p.Detail ?? p.Stage}" + (p.Total > 1 ? $" ({p.Done}/{p.Total})" : "");
+            if (line != last) { Console.WriteLine(line); last = line; }
+        });
+    }
+
     public static async Task<int> Run(string[] args, string recipesRoot, Func<string> home, CancellationToken ct)
     {
         string? Opt(string name) { var i = Array.IndexOf(args, name); return i >= 0 && i + 1 < args.Length ? args[i + 1] : null; }
@@ -53,17 +64,41 @@ internal static class WarmupCommands
             case "run":
             {
                 var program = Opt("--program") ?? throw new BottleException("Give the game's program name:  --program Endfield.exe");
-                var last = "";
-                var progress = new Progress<WarmupProgress>(p =>
-                {
-                    var line = $"  {p.Stage}: {p.Detail ?? ""} ({p.Done}/{p.Total})";
-                    if (line != last) { Console.WriteLine(line); last = line; }
-                });
-                var r = await service.ReplayPlanAsync(slug, program, int.Parse(Opt("--jobs") ?? "8"), progress, ct);
+                var r = await service.ReplayPlanAsync(slug, program, int.Parse(Opt("--jobs") ?? "8"), ConsoleProgress(), ct);
                 Console.WriteLine($"Compiled {r.Compiled} of {r.Pipelines} pipelines in {r.Seconds:0} s ({r.ShardsRun} of {r.Shards} parts run); shaders missing {r.Missing}, formats unsupported {r.FormatUnsupported}, failed {r.Failed}.");
                 return r.Failed == 0 ? 0 : 2;
             }
-            default: throw new BottleException("gamey warmup extract|plan|run <bottle>");
+            case "ensure":
+            {
+                var o = await service.EnsureShaderWarmupAsync(slug, ConsoleProgress(), ct);
+                Console.WriteLine(o.Message);
+                return o.Status is WarmupStatus.Ready or WarmupStatus.Prepared or WarmupStatus.NotConfigured or WarmupStatus.Off ? 0 : 1;
+            }
+            case "status":
+            {
+                var settings = bottle.Config.Settings;
+                if (settings.ShaderWarmup is null) { Console.WriteLine("This game has no shader warm-up."); return 0; }
+                var st = WarmupState.Load(Path.Combine(dir, "state.json"));
+                var profile = ProfileStore.Load(Path.Combine(dir, "record"));
+                var install = settings.GameProgram is { } gp ? GameInstall.Find(Path.Combine(bottle.Layout.Prefix, "drive_c"), gp, Path.Combine(dir, "install.txt")) : null;
+                Console.WriteLine($"Game install:  {install ?? "not found"}");
+                Console.WriteLine($"Shaders read:  {st.Blocks.Count} block(s) {(st.Blocks.Count == 0 ? "(not yet)" : "")}");
+                Console.WriteLine($"Learned:       {profile.Keys.Count} pipelines from {profile.Files} recorded process(es)");
+                Console.WriteLine($"Plan:          {st.PlanPipelines} pipelines{(string.IsNullOrEmpty(st.Note) ? "" : " – " + st.Note)}");
+                Console.WriteLine($"Compiled:      {st.ReplayedPipelines} pipelines{(st.ReplayDone ? "" : " (a replay is still due)")}, {st.Failed} failed, {st.ReplaySeconds / 60:0.#} min last time{(st.LastRunUtc is null ? "" : ", " + st.LastRunUtc)}");
+                Console.WriteLine($"Driver cache:  {st.CacheBytes / 1_000_000} MB when last compiled");
+                return 0;
+            }
+            case "purge":
+            {
+                // Gamey's own warm-up data (read shaders, plan, state). What play taught (record/) stays unless --all.
+                foreach (var d in new[] { "assets", "plan" }) if (Directory.Exists(Path.Combine(dir, d))) Directory.Delete(Path.Combine(dir, d), true);
+                foreach (var f in new[] { "state.json", "replayed.tsv", "install.txt" }) if (File.Exists(Path.Combine(dir, f))) File.Delete(Path.Combine(dir, f));
+                if (args.Contains("--all") && Directory.Exists(Path.Combine(dir, "record"))) Directory.Delete(Path.Combine(dir, "record"), true);
+                Console.WriteLine(args.Contains("--all") ? "Removed the warm-up data, including what play taught." : "Removed the warm-up data; what play taught was kept (--all removes it too).");
+                return 0;
+            }
+            default: throw new BottleException("gamey warmup ensure|status|purge|extract|plan|run <bottle>");
         }
     }
 }

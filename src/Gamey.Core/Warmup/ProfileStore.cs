@@ -26,6 +26,15 @@ public sealed class ProfileStore
         return store;
     }
 
+    /// <summary>A fingerprint of what has been learned (which pipelines, how often): the plan is made again when it changes.</summary>
+    public string Digest()
+    {
+        using var h = System.Security.Cryptography.IncrementalHash.CreateHash(System.Security.Cryptography.HashAlgorithmName.SHA256);
+        foreach (var (k, n) in _seen.OrderBy(x => x.Key.ToLine(), StringComparer.Ordinal))
+            h.AppendData(System.Text.Encoding.UTF8.GetBytes(k.ToLine() + "#" + n + "\n"));
+        return Convert.ToHexString(h.GetHashAndReset()).ToLowerInvariant();
+    }
+
     /// <summary>The formats and blend states seen with each pass, most used first. <paramref name="passOf"/> says which pass a shader pair belongs to.</summary>
     public Dictionary<string, List<(string Formats, string Blend)>> StatesByPass(Func<string, string, string?> passOf)
     {

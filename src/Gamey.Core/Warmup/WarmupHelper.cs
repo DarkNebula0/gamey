@@ -5,7 +5,7 @@ using Gamey.Core.Testing;
 namespace Gamey.Core.Warmup;
 
 /// <summary>What one helper process reported when it finished its shard.</summary>
-public sealed record ShardResult(int Compiled, int Missing, int FormatUnsupported, int Failed, int Recorded, int InShard, double Seconds)
+public sealed record ShardResult(int Compiled, int Missing, int FormatUnsupported, int Failed, int Recorded, int InShard, double Seconds, int Slow = 0)
 {
     public static ShardResult? Read(string file)
     {
@@ -13,7 +13,7 @@ public sealed record ShardResult(int Compiled, int Missing, int FormatUnsupporte
         var v = File.ReadAllLines(file).Select(l => l.Split('=', 2)).Where(p => p.Length == 2).ToDictionary(p => p[0], p => p[1]);
         int I(string k) => v.TryGetValue(k, out var s) && int.TryParse(s, out var n) ? n : 0;
         return new ShardResult(I("ok"), I("missing"), I("rtfail"), I("failed"), I("recorded"), I("shard"),
-            v.TryGetValue("seconds", out var sec) && double.TryParse(sec, System.Globalization.CultureInfo.InvariantCulture, out var d) ? d : 0);
+            v.TryGetValue("seconds", out var sec) && double.TryParse(sec, System.Globalization.CultureInfo.InvariantCulture, out var d) ? d : 0, I("slow"));
     }
 }
 
