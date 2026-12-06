@@ -23,7 +23,8 @@ const string Usage = """
       gamey programs <bottle>                                     what can be started in a bottle (recipe entry, pinned, installed)
       gamey pin <bottle> <number|name> [--name "…"]               keep a program as a start entry;  gamey unpin <bottle> <name>
       gamey stop <bottle>                                         close everything running in a bottle
-      gamey warmup plan <bottle> --assets <folder> [--tiers learned,common] [--layouts N]   build the shader warm-up plan from extracted assets
+      gamey warmup extract <bottle> --data <VFS folder> --game <name> [--blocks a,b]   read the game's shaders into the bottle (once per game version)
+      gamey warmup plan <bottle> [--assets <folder>] [--tiers learned,common] [--layouts N]   build the shader warm-up plan
       gamey warmup run <bottle> --program <game.exe> [--jobs N]   compile the plan before the game starts
       gamey gpu-capture <bottle> [--in 20] [--ms 150] [--name black]   record a GPU frame capture (.gputrace for Xcode) of the running game (needs --debug gpu-capture)
       gamey gpu-log [--last 30m] [--raw] [--bottle <name>]        what Apple's D3DMetal reported per game process: failed shaders, unsupported calls (--raw: every distinct message in full; --bottle: also what the pipeline shim logged)
