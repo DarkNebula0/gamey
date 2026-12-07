@@ -8,6 +8,8 @@ name: "dwmapi: tell the Mac driver about blur-behind"
 description: Windows that ask for blur-behind are marked so the Mac driver draws them see-through.
 author: Endfield_FineWine (stoicswe)
 kind: patch
+version: 1
+scope: generic
 target: wine
 base: crossover-26.3
 license: LGPL-2.1-or-later

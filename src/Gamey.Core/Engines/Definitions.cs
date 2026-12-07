@@ -34,6 +34,10 @@ public sealed class PatchDefinition
     public string? Name { get; set; }
     public string? Description { get; set; }
     public string? Author { get; set; }
+    /// <summary>Raised when what the patch does changes; locks compare it (see RecipeLock). Not part of the engine fingerprint.</summary>
+    public int? Version { get; set; }
+    /// <summary>`scope:` as written – "generic" or a mapping (see FixScope). Not part of the engine fingerprint.</summary>
+    public object? Scope { get; set; }
     public string? Target { get; set; } = "wine";
     public string? Base { get; set; }
     public string? License { get; set; }
@@ -68,6 +72,13 @@ public sealed class PatchDefinition
                 "Get it with:  shasum -a 256 the-file.patch"));
         if (Source is { Strip: < 0 }) p.Add(new(true, "'strip' can't be negative."));
         if (string.IsNullOrWhiteSpace(License)) p.Add(new(false, "No license is named for this patch.", "Add a line like:  license: LGPL-2.1-or-later"));
+        if (Version is < 1) p.Add(new(true, "'version' is a whole number from 1 up.", "Write it as:  version: 1"));
+        if (Scope is not null)
+        {
+            var problems = new List<(string Message, int Line)>();
+            Gamey.Core.Recipes.FixScope.FromObject(Scope, problems);
+            foreach (var (msg, _) in problems) p.Add(new(false, msg));
+        }
         return p;
     }
 }

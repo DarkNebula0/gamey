@@ -8,6 +8,9 @@ name: "Kernel: SeLocateProcessImageName"
 description: Drivers can read a process's full program path.
 author: dw-proton (Etaash Mathamsetty), via Endfield_FineWine
 kind: patch
+version: 1
+scope:
+  anticheat: ace
 target: wine
 base: crossover-26.3
 license: LGPL-2.1-or-later

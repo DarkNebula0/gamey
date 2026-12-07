@@ -12,6 +12,9 @@ kind: recipe
 engine: cx-wine-26.3
 
 game_program: Endfield.exe
+# What the game is, so features made for something else are flagged (their scope).
+game_engine: unity
+graphics_api: dx11
 
 wine:
   sync: msync
@@ -23,11 +26,9 @@ uses:
     options:
       - hud
   # Since 1.7 the game has only DirectX 11 and Vulkan (no D3D12 renderer in UnityPlayer.dll); pick DirectX 11 in the
-  # launcher. frame-latency is what Endfield needs on DirectX 11; fix and timestamps are for DirectX 12.
+  # launcher. The shim's DirectX 12 options (fix, timestamps) only hook D3D12 and did nothing here, so they are left out.
   - feature: d3dmetal-pso-fix
     options:
-      - fix
-      - timestamps
       - frame-latency   # without it the game waits forever before its first frame (black window)
   - feature: metalfx-dlss
     options:
@@ -41,6 +42,7 @@ uses:
   - feature: ace-anticheat
   - feature: tenprotect-compat
   - feature: shader-warmup
+  - feature: command-q        # Command-Q quits; off until switched on per bottle (gamey bottle feature add <b> command-q --option on)
 
 # Before the game starts Gamey reads the shaders out of the game's own data (once per game version) and builds
 # their pipelines, so the first draw of a new effect or map part doesn't stutter. Nothing leaves this Mac.

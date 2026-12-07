@@ -7,6 +7,8 @@ name: Raw mouse input
 description: Reads the mouse directly for aiming, up to the mouse's full report rate. Never drops movement when a game re-centres its cursor.
 author: Gamey
 kind: feature
+version: 1
+scope: generic
 
 patches:
   - patch: wine-mouselook

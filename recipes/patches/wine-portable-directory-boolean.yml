@@ -8,6 +8,8 @@ name: Object directory restart flag
 description: Wine reads a BOOLEAN argument of NtQueryDirectoryObject as a whole register, but Windows leaves its upper bytes undefined. Recall ships this fix.
 author: AsherJN (Recall project)
 kind: patch
+version: 1
+scope: generic
 target: wine
 base: crossover-26.3
 license: LGPL-2.1-or-later

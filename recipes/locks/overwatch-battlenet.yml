@@ -1,0 +1,40 @@
+# ─────────────────────────────────────────────────────────────
+#  Tested: overwatch-battlenet
+#  What overwatch-battlenet was last tested with. Written by Gamey, don't edit it by hand.
+#  After testing the game again:  gamey recipe lock overwatch-battlenet --note "…"
+# ─────────────────────────────────────────────────────────────
+name: "Tested: overwatch-battlenet"
+description: The engine, runtimes, features and patches overwatch-battlenet was last tested with.
+author: Gamey
+kind: lock
+recipe: overwatch-battlenet
+tested: "2026-12-07"
+note: "command-q v2 (forced quit), switched off. New engines passed the Metal check (battlenet-test, endfield bottles); no play test"
+engine: "cx-wine-26.3 35efbf45"
+
+runtimes:
+  d3dmetal: "4.0-beta3 slim"
+
+features:
+  battlenet-client: "v1 efeff0530734"
+  battlenet-dpi: "v1 0f1512bdaad4"
+  command-q: "v2 dccee8702d80"
+  game-mode: "v1 dd2729881d37"
+  macos-tts: "v1 9899fa847789"
+  metal: "v1 bde781688d2c hud"
+  object-directory-fix: "v1 b5e8e883b1ca"
+  raw-mouse: "v1 ed9f98d0a792"
+  retina: "v1 e182be7e499e"
+  rosetta-compat: "v1 9247cb6a6e94"
+  smooth-registry-save: "v1 005701ecea43"
+
+patches:
+  wine-mouselook: "v1 4e9d4ab2aff6"
+  wine-msttsengine-macos: "v1 185eee347887"
+  wine-ntdll-syscall-log: "v1 6954daf1e960"
+  wine-portable-directory-boolean: "v1 9c7f811b1eb8"
+  wine-sapi-voice-status: "v1 837929e8ddc6"
+  wine-server-registry-save: "v1 8f89556d5daf"
+  wine-v1-canvas: "v1 33d57c155761"
+  wine-win32u-display-log: "v1 802740252933"
+  wine-winemac-command-q: "v2 704d20b1f03c"

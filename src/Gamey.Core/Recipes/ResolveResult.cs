@@ -107,6 +107,27 @@ public sealed record DebugTagInfo(string Feature, string Tag, string Kind, strin
     public string FullName => $"{Feature}:{Tag}";
 }
 
+/// <summary>
+/// A feature as found in its file: its version and scope, and its body in a stable form (see RecipeLock.Canonical), so a
+/// lock can tell whether what it does changed. Options are kept apart: only the ones a setup switches on count for it.
+/// </summary>
+public sealed class FixInfo
+{
+    public string Kind { get; init; } = KeyHints.Feature;
+    public string Name { get; init; } = "";
+    public string File { get; init; } = "";
+    public int? Version { get; init; }
+    public FixScope? Scope { get; init; }
+    public string Body { get; init; } = "";
+    public Dictionary<string, string> OptionBodies { get; } = new();
+    public Dictionary<string, FixScope> OptionScopes { get; } = new();
+}
+
+/// <summary>A feature and whether it fits a recipe's game (Mismatch is null when it fits or nothing can be compared).</summary>
+public sealed record FeatureFit(string Name, int? Version, string? Scope, string? Mismatch, bool Used, string Description, IReadOnlyList<OptionFit> Options);
+
+public sealed record OptionFit(string Name, string Scope, string? Mismatch, bool Used);
+
 /// <summary>A runtime a recipe asked for (exactly as written).</summary>
 public sealed class RuntimeUse
 {
@@ -131,6 +152,15 @@ public sealed class ResolveResult
     public ShaderWarmupSpec? ShaderWarmup { get; set; }
     /// <summary>Wine DLLs features make available under another name (`wine_dlls:`), linked into the bottle before each start.</summary>
     public List<WineDll> WineDlls { get; } = new();
+    /// <summary>Version, scope and body of every feature used, by "feature:name" (patches carry theirs in their definition).</summary>
+    public Dictionary<string, FixInfo> FixInfo { get; } = new();
+    /// <summary>What the recipe says about its game (game_engine, graphics_api), for checking scopes.</summary>
+    public List<string> GameEngine { get; } = new();
+    public List<string> GraphicsApi { get; } = new();
+    /// <summary>The setup's lock (recipes/locks/&lt;setup&gt;.yml), if it has one: when it was tested, and what changed since.</summary>
+    public string? LockTested { get; set; }
+    public List<string> UntestedChanges { get; } = new();
+    public bool ChangedSinceTested => UntestedChanges.Count > 0;
     /// <summary>Debug tags that were switched on, as "feature:tag".</summary>
     public List<string> DebugTags { get; } = new();
 

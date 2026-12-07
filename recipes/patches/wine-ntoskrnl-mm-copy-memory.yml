@@ -8,6 +8,9 @@ name: "Kernel: MmCopyMemory stub"
 description: Drivers that copy memory with MmCopyMemory get an answer instead of an abort.
 author: dw-proton (shxrrydw), via Endfield_FineWine
 kind: patch
+version: 1
+scope:
+  anticheat: ace
 target: wine
 base: crossover-26.3
 license: LGPL-2.1-or-later

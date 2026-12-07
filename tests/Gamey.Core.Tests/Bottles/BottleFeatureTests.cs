@@ -88,6 +88,27 @@ public class BottleFeatureTests : BottleTestBase
     }
 
     [Fact]
+    public async Task Command_q_is_switched_per_bottle_without_a_new_engine()
+    {
+        // The recipe carries command-q switched off (its patch is in the engine); a bottle only adds options.
+        var svc = Service();
+        var b = await svc.CreateAsync("mine", "overwatch-steam");
+        var engine = b.Config.Settings.EngineFingerprint;
+        Assert.False(b.Config.Settings.Environment.ContainsKey("WINEMAC_COMMAND_Q"));
+
+        var on = await svc.AddFeatureAsync("mine", "command-q", ["on", "not-in-game"]);
+        Assert.Equal(engine, on.Bottle.Config.Settings.EngineFingerprint);
+        Assert.Equal("1", on.Bottle.Config.Settings.Environment["WINEMAC_COMMAND_Q"]);
+        Assert.Equal("Overwatch.exe", on.Bottle.Config.Settings.Environment["WINEMAC_COMMAND_Q_EXCEPT"]);   // {game_program}, filled in
+        Assert.False(on.NeedsInit);
+
+        var off = await svc.RemoveFeatureAsync("mine", "command-q");
+        Assert.Equal(engine, off.Bottle.Config.Settings.EngineFingerprint);
+        Assert.False(off.Bottle.Config.Settings.Environment.ContainsKey("WINEMAC_COMMAND_Q"));
+        Assert.Contains(off.Bottle.Config.Settings.Features, f => f.Name == "command-q" && f.Options.Count == 0);
+    }
+
+    [Fact]
     public async Task Unknown_features_and_recipe_features_are_refused_without_saving_anything()
     {
         var svc = Service();

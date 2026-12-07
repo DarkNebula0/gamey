@@ -10,6 +10,8 @@ name: Precise mouse
 description: Recall's precise mouse timing on top of raw mouse input – every report, real timestamps, clicks in order with motion; options for HID reading and the AppKit event loop.
 author: Gamey
 kind: feature
+version: 1
+scope: generic
 
 uses:
   - feature: raw-mouse

@@ -15,10 +15,11 @@ public class RecipeStyleTests
     /// <summary>The order of top-level keys. Engines and tests are left out: their order follows the build and the test.</summary>
     public static readonly IReadOnlyDictionary<string, string[]> KeyOrder = new Dictionary<string, string[]>
     {
-        ["recipe"] = ["name", "description", "author", "kind", "icon", "icon_sha256", "engine", "game_program", "wine", "uses", "shader_warmup", "environment", "registry", "dll_overrides", "setup", "launch"],
-        ["feature"] = ["name", "description", "author", "kind", "icon", "icon_sha256", "uses", "needs_engine", "conflicts", "patches", "native", "wine_dlls", "wine", "environment", "registry", "dll_overrides", "setup", "launch", "tests", "options", "debug"],
-        ["patch"] = ["name", "description", "author", "kind", "target", "base", "license", "source", "after", "provides"],
+        ["recipe"] = ["name", "description", "author", "kind", "icon", "icon_sha256", "engine", "game_program", "game_engine", "graphics_api", "wine", "uses", "shader_warmup", "environment", "registry", "dll_overrides", "setup", "launch"],
+        ["feature"] = ["name", "description", "author", "kind", "version", "scope", "icon", "icon_sha256", "uses", "needs_engine", "conflicts", "patches", "native", "wine_dlls", "wine", "environment", "registry", "dll_overrides", "setup", "launch", "tests", "options", "debug"],
+        ["patch"] = ["name", "description", "author", "kind", "version", "scope", "target", "base", "license", "source", "after", "provides"],
         ["game"] = ["name", "description", "author", "kind", "icon", "icon_sha256", "installs"],
+        ["lock"] = ["name", "description", "author", "kind", "recipe", "tested", "note", "engine", "runtimes", "features", "patches"],
     };
 
     public static IEnumerable<object[]> Files() =>
@@ -50,6 +51,17 @@ public class RecipeStyleTests
         var keys = lines.Select(l => TopKey.Match(l)).Where(m => m.Success).Select(m => m.Groups[1].Value).ToList();
         var expected = order.Where(keys.Contains).ToList();
         Assert.Equal(expected, keys.Where(order.Contains).ToList());
+    }
+
+    /// <summary>Shared building blocks say which version they are (locks compare it) and what they are for (scope).</summary>
+    [Theory]
+    [MemberData(nameof(Files))]
+    public void Features_and_patches_have_a_version_and_a_scope(string rel)
+    {
+        var lines = Lines(rel);
+        if (KindOf(lines) is not ("feature" or "patch")) return;
+        Assert.True(lines.Any(l => Regex.IsMatch(l, @"^version: [1-9][0-9]*\s*$")), $"{rel}: add  version: 1  under kind (raise it whenever what it does changes)");
+        Assert.True(lines.Any(l => l.StartsWith("scope:")), $"{rel}: add  scope: generic  or say what it is for (game, game_engine, graphics_api, launcher, anticheat, protection, sync)");
     }
 
     [Theory]

@@ -40,9 +40,10 @@ Lines starting with `#` are notes for people. Indent with **spaces** (never tabs
 | Setting | Meaning |
 |---|---|
 | `name`, `description`, `author` | Who and what |
-| `kind` | `recipe` (default), `feature`, `patch`, `engine`, `runtime`, `test` or `game` |
+| `kind` | `recipe` (default), `feature`, `patch`, `engine`, `runtime`, `test`, `game` or `lock` (written by Gamey) |
 | `engine` | Recipes only: the engine (`recipes/engines/<name>.yml`) Gamey builds and runs the bottle with |
 | `game_program` | Recipes only: the file name of the game's program, e.g. `Overwatch.exe`. Features that treat the game specially use it as `{game_program}` (Game Mode, mouselook) |
+| `game_engine`, `graphics_api` | Recipes only, optional: what the game is (`unity`, `unreal`, …) and which DirectX it draws with here (`dx11`, `dx12`, or a list). Features whose `scope` says otherwise get a warning (see "Reusing fixes") |
 | `shader_warmup` | Recipes only: lets Gamey build the game's graphics pipelines before it starts (`extractor`, `game`, `data`, `blocks`, `version`, `jobs`, `tiers`); needs the `shader-warmup` feature. See [shader-warmup.md](shader-warmup.md) |
 | `uses` | Recipes (`recipe:`), features (`feature:` + `options:`) and runtimes (`runtime:` + `version:` + `options:`) this builds on |
 | `wine` | `version` (optional with an `engine`), `sync` (msync is fastest on macOS), `architecture` (64-bit / 32-bit), `windows_version` (Windows 11/10/8.1/8/7/XP), `program` (optional path to a Wine program) – these are what Gamey uses to set up the bottle's Wine |
@@ -53,7 +54,7 @@ Lines starting with `#` are notes for people. Indent with **spaces** (never tabs
 | `launch` | `program` and `arguments` |
 | `scripts` | **Not supported yet**: reported as an error, because Gamey doesn't run them |
 
-Features also take `needs_engine`, `conflicts`, `patches`, `native`, `wine_dlls`, `tests`, `options` and `debug`
+Features also take `version`, `scope`, `needs_engine`, `conflicts`, `patches`, `native`, `wine_dlls`, `tests`, `options` and `debug`
 (below). Patches, engines, tests and games have their own keys; `recipe-style.md` lists every kind's keys in order.
 
 ## How recipes combine
@@ -166,6 +167,44 @@ Before each start Gamey links them into `{mods}/wine-dlls/x86_64-windows` and `x
 ### Features for one bottle only, and refreshing a bottle
 - `gamey bottle feature add <bottle> <feature> [--option x]` switches a feature on for **that bottle only**. It is saved in the bottle's `bottle.yml` (`extra_features`), applied after the recipe (so it wins), and kept across refresh and recreate. Other bottles made from the same recipe don't get it. `gamey bottle feature remove <bottle> <feature>` switches it off again.
 - `gamey bottle refresh <bottle>` takes the recipe as it is now (plus the bottle's own features) into the bottle and builds its `native:` libraries. It **keeps the Wine prefix** (installed games), logs and pinned programs, and lists what changed. `recreate` instead wipes the prefix. If a change only applies when Wine is set up (registry, Windows version, runtimes, engine), refresh says to run `gamey bottle init`.
+
+## Reusing fixes: `version`, `scope` and locks
+
+Features and patches are shared: a fix written for one game is meant to be picked up by the next. Three things keep
+that safe.
+
+**`scope:` says what a fix is for.** `scope: generic` works for any game. Otherwise name what it depends on:
+```yaml
+scope:
+  game:                    # the programs it acts on (checked against game_program)
+    - Endfield.exe
+  game_engine: unity       # checked against the recipe's game_engine
+  graphics_api: dx11       # one or a list; checked against the recipe's graphics_api
+  sync: msync              # checked against wine.sync
+  launcher: battlenet      # launcher, anticheat, protection: say what it is for, nothing is checked
+  anticheat: ace
+  protection: tpshell
+```
+An **option** can have its own scope (the pipeline shim's `fix` is `graphics_api: dx12`, `frame-latency` has none).
+If a recipe uses something whose scope doesn't fit its game you get a **warning**, never an error. A key the recipe
+doesn't state is never compared. `gamey recipe inspect <setup> --fits` lists every feature and whether it fits that
+game. That is the list to start from for a new game.
+
+**`version:` says which behaviour it is.** `version: 1` on every feature and patch. Raise it whenever what it does
+changes. Rewording a description or a comment doesn't count. If one game needs *different* behaviour, add an option or
+a new patch rather than changing a shared one under the other game.
+
+**Locks say what a setup was tested with.** After play-testing a setup:
+```sh
+gamey recipe lock endfield-gryphlink --note "an hour in Valley IV, warm-up and ACE fine"
+```
+This writes `recipes/locks/endfield-gryphlink.yml` (`kind: lock`, never edited by hand). It records the engine, the runtimes,
+and every feature (version, options, a hash of what it does) and patch (version, sha256) the setup uses. From then on
+the setup warns when something shared changed since, for example *"Changed since endfield-gryphlink was tested
+(2026-12-06): feature msync-fixes: v1 → v2"*. The warning shows in Recipe Studio, `recipe inspect`, `bottle
+create/refresh` and the Library. A bottle's own features and debug tags are not compared. The tests require every
+setup a game lists to match its lock. A change to a shared fix therefore fails `dotnet test` until each game that uses
+it has been tested and locked again, and the lock diff lands in the same commit as the change.
 
 ## Patches and engines
 Some behaviour (like reading the mouse directly) needs a change inside Wine's source code. Gamey builds the Wine from source, with exactly the patches your features ask for:
@@ -287,7 +326,7 @@ A feature can name the tests that prove it (`tests: [metal]`). Then `gamey bottl
 
 ## Recipes are self-contained
 
-A recipe is the whole recipe. Anything we own – test programs, native libraries, small patches (`source: diff: |`) – is **text inside the YAML** (a multi-line block, `|`). Nothing lies next to the recipe and `program:`/`driver:` never point at a file (that is an error with a fix). Things from the internet are fine, but only as a `download` step with a url and a sha256 – then you can see what comes in and check it. The only files beside recipes are icons.
+A recipe is the whole recipe. Anything we own – test programs, native libraries, small patches (`source: diff: |`) – is **text inside the YAML** (a multi-line block, `|`). Nothing lies next to the recipe and `program:`/`driver:` never point at a file (that is an error with a fix). Things from the internet are fine, but only as a `download` step with a url and a sha256 – then you can see what comes in and check it. The only other files under `recipes/` are icons and the locks Gamey writes into `recipes/locks/`.
 
 ## Also in recipes
 - `registry:` – Windows registry values written when the bottle is created:

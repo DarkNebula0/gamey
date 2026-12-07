@@ -1,16 +1,18 @@
 # ─────────────────────────────────────────────────────────────
-#  Shader warm-up
-#  The first time something new appears on screen, D3DMetal builds its pipeline, which costs 60–110 ms
-#  and shows up as a stutter. Gamey reads the game's shader assets once per game version and builds the
-#  pipelines in a helper before the game starts. This feature makes the game's own runs teach Gamey the
-#  formats and layouts it draws with (kept on this Mac only). The game recipe says where its assets are:
-#  see shader_warmup in recipes/endfield-base.yml and docs/shader-warmup.md.
-#  Use:  - feature: shader-warmup
+#  Shader warm-up (DirectX 11 games)
+#  D3DMetal builds a pipeline the first time something new is drawn (60–110 ms, a stutter). This feature
+#  records what the game draws (kept on this Mac only) and Gamey builds those pipelines before the next start.
+#  Alone it is the 'learned' tier: any DirectX 11 game. The 'common' tier also reads the game's own shader
+#  assets (Unity games, via AnimeStudio) and needs a shader_warmup block: recipes/endfield-base.yml.
+#  Use:  - feature: shader-warmup          Background: docs/shader-warmup.md
 # ─────────────────────────────────────────────────────────────
 name: Shader warm-up
-description: Builds a game's shader pipelines before it starts, so new effects and scenes don't stutter the first time they appear. Needs a shader_warmup block in the game recipe.
+description: Builds a DirectX 11 game's shader pipelines before it starts, so effects and scenes seen before don't stutter again; Unity games can add their whole shader set (shader_warmup block).
 author: Gamey
 kind: feature
+version: 1
+scope:
+  graphics_api: dx11
 
 uses:
   - feature: d3dmetal-pso-fix

@@ -1,7 +1,7 @@
 # Setting up another game
 
-The Overwatch 2 recipes are built from generic parts, so most of them carry over. This is the path from nothing to a
-tested bottle. Follow [recipe-style.md](recipe-style.md) for every file you write.
+The Overwatch 2, Arknights: Endfield and Petit Planet recipes are built from shared parts, and most of them carry over. This is the
+path from nothing to a tested bottle. Follow [recipe-style.md](recipe-style.md) for every file you write.
 
 ## 1. A setup recipe
 
@@ -21,6 +21,8 @@ kind: recipe
 
 engine: cx-wine-26.3
 game_program: MyGame.exe          # the game's own .exe – features use it as {game_program}
+game_engine: unity                # optional: lets Gamey flag features made for something else
+graphics_api: dx11
 
 wine:
   sync: msync
@@ -47,6 +49,29 @@ launch:
 
 ## 2. Which features, and why
 
+Start with the list for your game: it shows every feature's scope and whether it fits.
+```sh
+gamey recipe inspect mygame-steam --fits
+```
+```
+  ● raw-mouse                v1   generic
+  ○ msync-fixes              v1   sync msync
+  ✕ tenprotect-compat        v1   game Endfield.exe, EM-Win64-Shipping.exe · protection tpshell
+      it acts on Endfield.exe, EM-Win64-Shipping.exe, and this recipe's game is MyGame.exe
+```
+`●` used, `○` fits, `✕` made for something else (using it gives a warning). By scope:
+
+| Fits | Features |
+|---|---|
+| any game (`generic`) | `rosetta-compat`, `game-mode`, `raw-mouse`, `precise-mouse`, `smooth-registry-save`, `object-directory-fix`, `retina`, `macos-tts`, `metalfx-dlss`, `blur-behind-windows`, `diagnostics`, `game-arguments`, `command-q` |
+| Unity on DirectX 12 | `unity-d3d12` |
+| any game on msync | `msync-fixes` |
+| DirectX 11 / 12 | `metal`, `d3dmetal-pso-fix` (options: `fix`, `no-aliasing`, `timestamps` DX12; `frame-latency` both) |
+| DirectX 11 | `shader-warmup` (alone: what play recorded; Unity games also their whole shader set) |
+| one launcher | `battlenet-client`, `battlenet-dpi`, `battlenet-services`, `gryphlink-dpi`, `hoyoplay-client`, `hoyoplay-dpi` |
+| one anti-cheat | `ace-anticheat` (Tencent ACE) |
+| one game | `tenprotect-compat` (its gate patch names Endfield's programs; another tpshell game needs a new patch version with its name) |
+
 | Feature | What it gives | Reuse for |
 |---|---|---|
 | `metal` | Apple's D3DMetal for DirectX 11/12 (`hud` option: Metal overlay) | any DirectX 11/12 game |
@@ -59,12 +84,17 @@ launch:
 | `battlenet-client`, `battlenet-dpi`, `battlenet-services` | Battle.net draws, is readable, shows Play instead of Update | Blizzard games |
 | `metalfx-dlss` | DLSS calls run on MetalFX (`nvidia` option: look like NVIDIA) | games with DLSS, per bottle |
 | `macos-tts` | text read aloud through Windows SAPI uses the Mac's voices (`english` option: US English by default) | games with text-to-speech |
-| `d3dmetal-pso-fix` | repairs for D3DMetal (`fix`, `no-aliasing`, `timestamps`) | when a DX12 game draws wrongly, per bottle |
+| `d3dmetal-pso-fix` | repairs for D3DMetal: DX12 `fix`, `no-aliasing`, `timestamps`; DX11/12 `frame-latency` (black window before the first frame) | when a game draws wrongly or never shows a frame |
 | `diagnostics` | Wine log channels as debug tags | troubleshooting |
 | `ace-anticheat` | the kernel functions, `lsass.exe`, timing and Rosetta fault handling Tencent's ACE drivers need (`ace-log` debug tag) | games with ACE (Endfield, …) |
 | `tenprotect-compat` | int3 dispatcher stubs for the TenProtect/VMProtect shell; limited to the programs named in the patch | Endfield (add a name to the patch for others) |
-| `msync-fixes` | msync wait-for-all rollback, wineserver doesn't grow | games with many waiting threads (Unity) |
+| `msync-fixes` | msync wait-for-all rollback, wineserver doesn't grow | any game on `sync: msync` (found with Endfield's Unity job threads) |
 | `blur-behind-windows` | rounded, see-through launcher windows without a black frame | launchers like GRYPHLINK |
+| `shader-warmup` | builds recorded pipelines before the game starts | DirectX 11 games |
+| `command-q` | ⌘Q quits the game or launcher in front (Wine's own is ⌘⌥Q), also a launcher that would rather stay in the tray (it still gets the "session ends" message to save first); every game recipe carries it **off**, a bottle switches it on (`--option on`, `not-in-game` for shooters) or the Bottles tab's switch | every game |
+| `game-arguments` | Wine adds arguments to a program by name while it starts (`WINE_APPEND_ARGS_<name>="Game.exe= -arg"`, one variable per feature) | games their own launcher starts, so `launch.arguments` never reach them |
+| `hoyoplay-client`, `hoyoplay-dpi` | HoYoPlay draws on the CPU (its window is empty otherwise) and is readable on Retina | HoYoverse games |
+| `unity-d3d12` | the Unity game starts with DirectX 12 (`-force-d3d12 -use-d3d12`, through `game-arguments`) | Unity games with a D3D12 renderer (Petit Planet, HoYoverse games) |
 
 Features with patches (`raw-mouse`, `game-mode`, `battlenet-*`, `precise-mouse`, …) need an engine build; Gamey
 works out which one and shares it between bottles with the same patches.
@@ -81,6 +111,7 @@ gamey start mygame
 ## 4. Tune one bottle without touching the recipe
 
 ```sh
+gamey bottle feature add mygame command-q --option on   # ⌘Q quits (add --option not-in-game for a shooter)
 gamey bottle feature add mygame precise-mouse          # this bottle only (then: gamey engine build --bottle mygame)
 gamey start mygame --try precise-mouse:faster-keys     # an option for one run
 gamey start mygame --try -metal:hud                    # one run without an option
@@ -90,14 +121,19 @@ gamey bottle debug on mygame input-stats               # keep a debug tag on
 
 When a per-bottle feature has proven itself for every bottle of the game, move it into the recipe's `uses`.
 
+When the game works: `gamey recipe lock mygame-steam --note "what you tested"`, and add the game to `recipes/games/`.
+From then on a change to a shared feature tells you that this game needs testing again.
+
 ## 5. Something the game needs that no feature has
 
 Write a feature (`recipes/features/<name>.yml`) rather than putting settings straight into the recipe, as soon as
-another game could use it. Settings go under `environment`/`registry`, choices under `options`, logging and
+another game could use it. Give it `version: 1` and an honest `scope:`. If an existing feature almost fits, add an
+option instead of changing what it does for the games that use it now. Settings go under `environment`/`registry`, choices under `options`, logging and
 comparisons under `debug`. Wine source changes are a patch (`recipes/patches/<name>.yml`, pinned by sha256) that the
 feature lists under `patches:`. See [recipe-schema.md](recipe-schema.md) for every key.
 
-## 6. Smooth first appearances (Unity games on DirectX 11)
+## 6. Smooth first appearances (DirectX 11 games)
 
-If the game stutters when something new appears, add `- feature: shader-warmup` and a `shader_warmup:` block so Gamey
-builds the pipelines before the game starts. See [shader-warmup.md](shader-warmup.md).
+If the game stutters when something new appears, add `- feature: shader-warmup`. Gamey then records what the game draws
+and builds those pipelines before the next start. Unity games can also add a `shader_warmup:` block, so that the
+game's whole shader set is built and not just what was played. See [shader-warmup.md](shader-warmup.md).

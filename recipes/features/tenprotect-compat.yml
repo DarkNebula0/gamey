@@ -1,14 +1,21 @@
 # ─────────────────────────────────────────────────────────────
 #  TenProtect / VMProtect shell ("tpshell")
 #  The protection layer in front of the game looks up the KiUser dispatchers and
-#  expects int3 stubs. The patch is limited to the programs named in it (Endfield.exe,
-#  EM-Win64-Shipping.exe). Needs engine patches, so Gamey builds a special engine.
+#  expects int3 stubs. Game-specific: the gate patch hardcodes the programs it acts on
+#  (Endfield.exe, EM-Win64-Shipping.exe); another tpshell game needs its name added there
+#  (a new patch version). The Rosetta NOP patch is generic. Builds a special engine.
 #  Use:  - feature: tenprotect-compat
 # ─────────────────────────────────────────────────────────────
 name: TenProtect shell compatibility
-description: The protection layer of Endfield (and games with the same "tpshell") finds the dispatcher stubs it expects and starts.
+description: "Arknights: Endfield's protection layer (tpshell) finds the dispatcher stubs it expects and starts; acts only on the programs named in the gate patch."
 author: Gamey
 kind: feature
+version: 1
+scope:
+  game:
+    - Endfield.exe
+    - EM-Win64-Shipping.exe
+  protection: tpshell
 
 patches:
   - patch: wine-kernel32-kiuser-int3

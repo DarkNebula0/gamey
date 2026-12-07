@@ -1,0 +1,21 @@
+# ─────────────────────────────────────────────────────────────
+#  HoYoPlay client settings
+#  HoYoPlay (HYP.exe) draws its window with Chromium (CEF). Its separate GPU process
+#  shows nothing under D3DMetal, so, as with Battle.net, it draws on the CPU (SwiftShader)
+#  inside HYP.exe. The launcher starts HYP.exe itself, so the switches go in through
+#  game-arguments. Launcher feature: use it in a HoYoPlay game recipe.
+#  Use:  - feature: hoyoplay-client
+# ─────────────────────────────────────────────────────────────
+name: HoYoPlay client settings
+description: Starts HoYoPlay with the graphics settings that work in Wine (it draws on the CPU), so its window isn't empty.
+author: Gamey
+kind: feature
+version: 1
+scope:
+  launcher: hoyoplay
+
+uses:
+  - feature: game-arguments
+
+environment:
+  WINE_APPEND_ARGS_HOYOPLAY: "HYP.exe= --disable-gpu-compositing --in-process-gpu --use-gl=angle --use-angle=swiftshader"

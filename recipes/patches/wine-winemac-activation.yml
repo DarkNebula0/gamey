@@ -15,6 +15,8 @@ name: Precise mouse and window activation
 description: Precise raw-input timing and clicks, optional HID mouse reading, optional AppKit event loop off, and activation/fullscreen fixes in Wine's Mac driver.
 author: AsherJN (Recall project)
 kind: patch
+version: 1
+scope: generic
 target: wine
 base: crossover-26.3
 license: LGPL-2.1-or-later

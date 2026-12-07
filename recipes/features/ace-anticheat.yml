@@ -9,6 +9,9 @@ name: ACE anti-cheat
 description: Games protected by Tencent's ACE anti-cheat start its kernel drivers under Wine as they do on Windows.
 author: Gamey
 kind: feature
+version: 1
+scope:
+  anticheat: ace
 
 # Order matters: the dw-proton backports first, then the ACE-CORE set on top of them.
 # Each patch also names the one before it under after:, so the order holds wherever it is used.

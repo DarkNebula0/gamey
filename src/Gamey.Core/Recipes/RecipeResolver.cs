@@ -13,7 +13,8 @@ namespace Gamey.Core.Recipes;
 /// </summary>
 public sealed class RecipeResolver
 {
-    private static readonly string[] MetaKeys = ["name", "description", "author", "kind", "uses", "engine", "game_program", "shader_warmup", "patches", "options", "needs_engine", "conflicts", "icon", "icon_sha256", "installs", "tests", "native", "wine_dlls", "debug"];
+    private static readonly string[] MetaKeys = ["name", "description", "author", "kind", "uses", "engine", "game_program", "shader_warmup", "patches", "options", "needs_engine", "conflicts", "icon", "icon_sha256", "installs", "tests", "native", "wine_dlls", "debug",
+        "version", "scope", "game_engine", "graphics_api", "recipe", "tested", "note", "runtimes", "features"];
     private readonly string _root;
 
     public RecipeResolver(string recipesRoot) => _root = recipesRoot;
@@ -54,7 +55,14 @@ public sealed class RecipeResolver
         public string? BottleFeature { get; set; }
         public List<(string Cap, string Feature, string File, int Line)> NeededCaps { get; } = new();
         public List<(string A, string B, string File, int Line)> Conflicts { get; } = new();
+        /// <summary>Scopes of the features, options and patches in use, checked against the recipe at the end.</summary>
+        public List<ScopeUse> Scoped { get; } = new();
     }
+
+    /// <summary>A scope to check: what it belongs to ("feature tenprotect-compat"), the feature that brought it, and where it is written.</summary>
+    private sealed record ScopeUse(string What, string Feature, FixScope Scope, string File, int Line);
+
+    public const string ShaderWarmupFeature = "shader-warmup";
 
     public ResolveResult Resolve(string rootText, string rootPath) => Resolve(rootText, rootPath, []);
 
@@ -97,8 +105,128 @@ public sealed class RecipeResolver
                 "See which features and options are on:  gamey bottle show <bottle>");
         Finish(ctx, ctx.Res.Tree);
         ExpandGameProgram(ctx);
+        if (ctx.RootKind == KeyHints.Recipe)
+        {
+            CheckScopes(ctx);
+            CheckShaderWarmupFeature(rootPath, ctx);
+        }
         foreach (var k in ctx.Order) ctx.Res.Effective.Add(ctx.Merged[k]);
+        if (ctx.RootKind == KeyHints.Recipe) CheckLock(rootText, rootPath, extraFeatures.Count == 0 && debugTags.Count == 0 && withoutOptions.Count == 0, ctx);
         return ctx.Res;
+    }
+
+    // ---------------------------------------------------------------- scopes, warm-up, locks
+
+    /// <summary>Warns when a feature, an option or a patch is for another game, engine, DirectX version or sync mode than the recipe's.</summary>
+    private static void CheckScopes(Ctx ctx)
+    {
+        var res = ctx.Res;
+        var facts = new FixScope.RecipeFacts(res.GameProgram, res.GameEngine, res.GraphicsApi,
+            ctx.Merged.TryGetValue("wine.sync", out var sync) ? sync.Last.Text : null);
+        var warned = new HashSet<string>();
+        // features and options first, so a patch isn't reported again when the feature that brought it already was
+        foreach (var use in ctx.Scoped.OrderBy(u => u.What.StartsWith("patch ") ? 1 : 0))
+        {
+            if (use.What.StartsWith("patch ") && warned.Contains(use.Feature)) continue;
+            if (use.Scope.Mismatch(facts) is not { } why) continue;
+            warned.Add(use.Feature);
+            Report(ctx, res.Tree, Severity.Warning, $"{char.ToUpperInvariant(use.What[0])}{use.What[1..]} may not fit this game: {why}.", use.File, use.Line,
+                "Leave it out if the game doesn't need it. If it does work here, widen its scope (and say so in its description).");
+        }
+    }
+
+    /// <summary>
+    /// The shader-warmup feature records what the game draws; the recipe's shader_warmup block says how to prepare it. With the
+    /// feature and no block the warm-up uses what was recorded in play only (the 'learned' tier), which works for any DirectX 11 game.
+    /// </summary>
+    private static void CheckShaderWarmupFeature(string rootPath, Ctx ctx)
+    {
+        var res = ctx.Res;
+        var hasFeature = res.Features.Any(f => f.Name == ShaderWarmupFeature);
+        if (hasFeature && res.ShaderWarmup is null && res.GameProgram is not null)
+            res.ShaderWarmup = new ShaderWarmupSpec { Extractor = "", Tiers = ["learned"] };
+        else if (!hasFeature && res.ShaderWarmup is not null)
+            Report(ctx, res.Tree, Severity.Warning, "There is a shader_warmup block, but the shader-warmup feature isn't used, so nothing is recorded to prepare.", rootPath, 1,
+                "Add to 'uses':  - feature: shader-warmup");
+    }
+
+    /// <summary>
+    /// A setup with a lock (recipes/locks/&lt;setup&gt;.yml) says when shared features, patches, runtimes or the engine changed
+    /// since it was tested. A bottle's own features and debug tags don't count: the lock is compared with the setup alone.
+    /// </summary>
+    private void CheckLock(string rootText, string rootPath, bool plain, Ctx ctx)
+    {
+        var full = Path.GetFullPath(rootPath);
+        if (!string.Equals(Path.GetDirectoryName(full), Path.GetFullPath(_root).TrimEnd(Path.DirectorySeparatorChar), StringComparison.Ordinal)) return;
+        var name = Path.GetFileNameWithoutExtension(full);
+        var lockPath = RecipeLock.PathFor(_root, name);
+        if (!File.Exists(lockPath) || ctx.Res.HasErrors) return;
+        if (!plain)
+        {
+            var basis = Resolve(rootText, rootPath);
+            ctx.Res.LockTested = basis.LockTested;
+            ctx.Res.UntestedChanges.AddRange(basis.UntestedChanges);
+            foreach (var d in basis.Diagnostics.Where(d => d.Message.StartsWith(LockWarningStart))) ctx.Res.Diagnostics.Add(d);
+            return;
+        }
+        if (RecipeLock.Read(File.ReadAllText(lockPath), out var problem) is not { } locked)
+        {
+            Report(ctx, ctx.Res.Tree, Severity.Warning, $"{name}'s lock can't be read: {problem}", lockPath, 1, $"Write it again:  gamey recipe lock {name}");
+            return;
+        }
+        ctx.Res.LockTested = locked.Tested;
+        var changes = RecipeLock.Compare(locked.Snapshot, RecipeLock.Take(ctx.Res)).Select(c => c.Change).ToList();
+        if (changes.Count == 0) return;
+        ctx.Res.UntestedChanges.AddRange(changes);
+        var shown = string.Join("; ", changes.Take(6)) + (changes.Count > 6 ? $"; and {changes.Count - 6} more" : "");
+        Report(ctx, ctx.Res.Tree, Severity.Warning, $"{LockWarningStart} {name} was tested ({locked.Tested}): {shown}.", rootPath, 1,
+            $"Shared features changed for another game can change this one. Play-test {name}, then:  gamey recipe lock {name} --note \"what you tested\"");
+    }
+
+    public const string LockWarningStart = "Changed since";
+
+    /// <summary>A lock file opened on its own: compares it with what its setup resolves to now, line by line.</summary>
+    private void CheckLockFile(string text, string path, IncludeNode node, Ctx ctx)
+    {
+        if (RecipeLock.Read(text, out var problem) is not { } locked) { Report(ctx, node, Severity.Error, problem!, path, 1, "Write it again:  gamey recipe lock <setup>"); return; }
+        var recipePath = Path.Combine(_root, locked.Recipe + ".yml");
+        if (!File.Exists(recipePath)) { Report(ctx, node, Severity.Error, $"There is no setup called '{locked.Recipe}'.", path, 1, "Delete this lock, or lock the setup again under its new name."); return; }
+        if (Path.GetFileNameWithoutExtension(path) != locked.Recipe)
+            Report(ctx, node, Severity.Warning, $"This lock is for '{locked.Recipe}', so its file should be called {locked.Recipe}.yml.", path, 1);
+        var r = new RecipeResolver(_root).Resolve(File.ReadAllText(recipePath), recipePath);
+        if (r.HasErrors) { Report(ctx, node, Severity.Warning, $"'{locked.Recipe}' has errors, so it can't be compared with this lock.", path, 1); return; }
+        foreach (var (key, change) in RecipeLock.Compare(locked.Snapshot, RecipeLock.Take(r)))
+            Report(ctx, node, Severity.Warning, $"{LockWarningStart} it was tested: {change}.", path, locked.Lines.GetValueOrDefault(key, 1),
+                $"Play-test {locked.Recipe}, then:  gamey recipe lock {locked.Recipe}");
+    }
+
+    /// <summary>`version:` and `scope:` of a feature, its options' scopes, and its body for locks.</summary>
+    private static void CollectFixInfo(YamlMappingNode root, string feature, string path, IncludeNode node, Ctx ctx)
+    {
+        int? version = null;
+        if (Child(root, "version") is { } vn)
+        {
+            if (vn is YamlScalarNode { Value: { } vt } && int.TryParse(vt, out var v) && v >= 1) version = v;
+            else Report(ctx, node, Severity.Error, "'version' is a whole number from 1 up.", path, Line(vn), "Write it as:  version: 1");
+        }
+        // A missing version or scope isn't reported here (small features of one's own don't need them); the shipped recipes
+        // must have both, which RecipeStyleTests checks.
+
+        FixScope? scope = null;
+        var problems = new List<(string Message, int Line)>();
+        if (Child(root, "scope") is { } sn) scope = FixScope.Parse(sn, problems);
+
+        var info = new FixInfo { Name = feature, File = path, Version = version, Scope = scope, Body = RecipeLock.Canonical(root, RecipeLock.FeatureWordsOnly) };
+        if (Child(root, "options") is YamlMappingNode opts)
+            foreach (var (k, o) in opts.Children)
+            {
+                if (k is not YamlScalarNode { Value: { } name } || o is not YamlMappingNode om) continue;
+                info.OptionBodies[name] = RecipeLock.Canonical(om, new HashSet<string> { "scope" });
+                if (Child(om, "scope") is { } os && FixScope.Parse(os, problems) is { } optScope) info.OptionScopes[name] = optScope;
+            }
+        foreach (var (msg, line) in problems) Report(ctx, node, Severity.Warning, msg, path, line);
+        ctx.Res.FixInfo["feature:" + feature] = info;
+        if (scope is not null) ctx.Scoped.Add(new ScopeUse($"feature {feature}", feature, scope, path, LineOf(root, "scope")));
     }
 
     public const string GameProgramWord = "{game_program}";
@@ -190,8 +318,10 @@ public sealed class RecipeResolver
                         else ctx.GameProgram = new SourcedValue(game, path, LineOf(root, "game_program"));
                     }
                     CollectShaderWarmup(root, path, node, ctx);
+                    CollectGameFacts(root, path, node, ctx);
                     break;
                 case KeyHints.Feature:
+                    CollectFixInfo(root, featureName, path, node, ctx);
                     CollectFeatureRequests(root, featureName, path, node, ctx);
                     CollectTests(root, path, node, ctx);
                     CollectNatives(root, featureName, path, node, ctx);
@@ -200,6 +330,9 @@ public sealed class RecipeResolver
                     break;
                 case KeyHints.Runtime:
                     CheckRuntimeDetails(root, path, node, ctx);
+                    break;
+                case KeyHints.Lock:
+                    CheckLockFile(text, path, node, ctx);
                     break;
                 default:
                     ValidateDefinition(kind, text, path, node, ctx);
@@ -438,6 +571,9 @@ public sealed class RecipeResolver
             var src = $"{path}#{opt}";
             foreach (var key in new[] { "environment", "dll_overrides", "registry", "launch" })
                 if (Child(om, key) is { } v) Flatten(v, key, src, ctx, node);
+            var feature = Path.GetFileNameWithoutExtension(path);
+            if (Child(om, "scope") is { } sn && FixScope.Parse(sn, []) is { } scope)
+                ctx.Scoped.Add(new ScopeUse($"option {feature}:{opt}", $"{feature}:{opt}", scope, path, Line(sn)));
         }
     }
 
@@ -491,6 +627,30 @@ public sealed class RecipeResolver
             foreach (var (k, v) in tags.Children)
                 if (k is YamlScalarNode { Value: { Length: > 0 } tag } && v is YamlMappingNode tm)
                     list.Add(new DebugTagInfo(name, tag, Scalar(tm, "kind") ?? "log", Scalar(tm, "description") ?? ""));
+        }
+        return list;
+    }
+
+    /// <summary>
+    /// Every feature in this recipes folder with its version, scope and whether it fits a resolved recipe's game: what can be
+    /// reused for a new game. Options with a scope of their own are listed under their feature.
+    /// </summary>
+    public IReadOnlyList<FeatureFit> FeatureFits(ResolveResult recipe)
+    {
+        var facts = new FixScope.RecipeFacts(recipe.GameProgram, recipe.GameEngine, recipe.GraphicsApi, recipe.Get("wine.sync"));
+        var list = new List<FeatureFit>();
+        foreach (var name in Names(FeaturesDir))
+        {
+            if (LoadMapping(Path.Combine(FeaturesDir, name + ".yml")) is not { } root) continue;
+            var scope = Child(root, "scope") is { } sn ? FixScope.Parse(sn, []) : null;
+            int? version = int.TryParse(Scalar(root, "version"), out var v) ? v : null;
+            var used = recipe.Features.FirstOrDefault(f => f.Name == name);
+            var options = new List<OptionFit>();
+            if (Child(root, "options") is YamlMappingNode opts)
+                foreach (var (k, o) in opts.Children)
+                    if (k is YamlScalarNode { Value: { } on } && o is YamlMappingNode om && Child(om, "scope") is { } os && FixScope.Parse(os, []) is { } optScope)
+                        options.Add(new OptionFit(on, optScope.Describe(), optScope.Mismatch(facts), used?.Options.Contains(on) == true));
+            list.Add(new FeatureFit(name, version, scope?.Describe(), scope?.Mismatch(facts), used is not null, Scalar(root, "description") ?? "", options));
         }
         return list;
     }
@@ -603,6 +763,28 @@ public sealed class RecipeResolver
         }
     }
 
+    private static readonly System.Text.RegularExpressions.Regex ApiName = new("^(dx9|dx10|dx11|dx12|vulkan|opengl)$");
+
+    /// <summary>`game_engine:` and `graphics_api:` – what the recipe's game is, for checking scopes. The recipe that builds on another one wins.</summary>
+    private static void CollectGameFacts(YamlMappingNode root, string path, IncludeNode node, Ctx ctx)
+    {
+        foreach (var (key, target) in new[] { ("game_engine", ctx.Res.GameEngine), ("graphics_api", ctx.Res.GraphicsApi) })
+        {
+            if (Child(root, key) is not { } n) continue;
+            var values = n switch
+            {
+                YamlScalarNode { Value: { Length: > 0 } v } => [v],
+                YamlSequenceNode q when q.Children.All(c => c is YamlScalarNode { Value.Length: > 0 }) => q.Children.Select(c => ((YamlScalarNode)c).Value!).ToList(),
+                _ => (List<string>?)null,
+            };
+            if (values is null) { Report(ctx, node, Severity.Error, $"'{key}' is one name or a list of names.", path, Line(n), key == "graphics_api" ? "Write it as:  graphics_api: dx11" : "Write it as:  game_engine: unity"); continue; }
+            if (key == "graphics_api" && values.FirstOrDefault(v => !ApiName.IsMatch(v)) is { } bad)
+                Report(ctx, node, Severity.Warning, $"'{bad}' isn't a known graphics API.", path, Line(n), "Use dx9, dx10, dx11, dx12, vulkan or opengl.");
+            target.Clear();
+            target.AddRange(values);
+        }
+    }
+
     private static readonly System.Text.RegularExpressions.Regex BlockName = new(@"^[A-Za-z0-9_.-]{1,64}$");
 
     /// <summary>`shader_warmup:` – where a game keeps its shaders and which files tell its version. The recipe that builds on another one wins.</summary>
@@ -622,6 +804,26 @@ public sealed class RecipeResolver
         }
         var ok = true;
         void Fail(string msg, string key, string? hint = null) { Report(ctx, node, Severity.Error, msg, path, LineOf(m, key), hint); ok = false; }
+        if (Child(m, "tiers") is not null)
+        {
+            spec.Tiers = List("tiers");
+            if (spec.Tiers.FirstOrDefault(t => t is not ("learned" or "common")) is { } tier) Fail($"shader_warmup.tiers: '{tier}' is not a tier.", "tiers", "Tiers are 'learned' (what you played, any DirectX 11 game) and 'common' (everything the game's shaders can draw; Unity games, read with an extractor).");
+            if (spec.Tiers.Count == 0) Fail("shader_warmup.tiers can't be empty.", "tiers");
+        }
+        // 'learned' replays what play recorded and needs nothing from the game's files; 'common' reads the game's shader assets
+        if (!spec.Tiers.Contains("common"))
+        {
+            if (Scalar(m, "jobs") is { } lj)
+            {
+                if (!int.TryParse(lj, out var j) || j is < 1 or > 16) Fail("shader_warmup.jobs must be a number from 1 to 16.", "jobs");
+                else spec.Jobs = j;
+            }
+            spec.Blocks = List("blocks");
+            spec.Version = List("version");
+            spec.Data = spec.Data.Trim('/');
+            if (ok) ctx.Res.ShaderWarmup = spec;
+            return;
+        }
         if (spec.Extractor != "animestudio") Fail($"shader_warmup.extractor '{spec.Extractor}' is not known. Only 'animestudio' (Unity games) exists.", "extractor");
         if (spec.Game.Length == 0) Fail("shader_warmup needs 'game': the name the extractor knows the game by, e.g. ArknightsEndfield.", "game");
         if (spec.Data.Length == 0 || spec.Data.StartsWith('/') || spec.Data.Split('/').Contains("..")) Fail("shader_warmup.data is the folder of the game's data blocks, relative to the game's install, e.g. Endfield_Data/StreamingAssets/VFS.", "data");
@@ -634,12 +836,6 @@ public sealed class RecipeResolver
         {
             if (!int.TryParse(jobs, out var j) || j is < 1 or > 16) Fail("shader_warmup.jobs must be a number from 1 to 16.", "jobs");
             else spec.Jobs = j;
-        }
-        if (Child(m, "tiers") is not null)
-        {
-            spec.Tiers = List("tiers");
-            if (spec.Tiers.FirstOrDefault(t => t is not ("learned" or "common")) is { } tier) Fail($"shader_warmup.tiers: '{tier}' is not a tier.", "tiers", "Tiers are 'learned' (what you played) and 'common' (everything the game's shaders can draw).");
-            if (spec.Tiers.Count == 0) Fail("shader_warmup.tiers can't be empty.", "tiers");
         }
         spec.Data = spec.Data.Trim('/');
         if (ok) ctx.Res.ShaderWarmup = spec;
@@ -726,6 +922,12 @@ public sealed class RecipeResolver
                 Report(ctx, req.Node, Severity.Error, pr.Message, req.File, req.Line, pr.Hint);
             }
             res.Patches.AddRange(ordered);
+            foreach (var p in ordered.Where(p => p.Def.Scope is not null))
+            {
+                if (FixScope.FromObject(p.Def.Scope, []) is not { } scope) continue;
+                var by = System.Text.RegularExpressions.Regex.Match(p.RequestedBy, "^feature '(.+)'$") is { Success: true } m ? m.Groups[1].Value : p.RequestedBy;
+                ctx.Scoped.Add(new ScopeUse($"patch {p.Name}", by, scope, p.Def.FilePath, 1));
+            }
             foreach (var p in ordered)
             {
                 var f = Path.GetFullPath(p.Def.FilePath);

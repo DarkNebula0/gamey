@@ -8,6 +8,9 @@ name: "Kernel: PsGetThreadProcess"
 description: Drivers can ask which process a thread belongs to.
 author: dw-proton (Etaash Mathamsetty), via Endfield_FineWine
 kind: patch
+version: 1
+scope:
+  anticheat: ace
 target: wine
 base: crossover-26.3
 license: LGPL-2.1-or-later

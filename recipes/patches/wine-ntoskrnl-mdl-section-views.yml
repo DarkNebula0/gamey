@@ -8,6 +8,9 @@ name: "Kernel: MDL functions, section views stay mapped"
 description: Drivers can lock and map memory descriptor lists the way ACE-CORE does.
 author: Endfield_FineWine (stoicswe)
 kind: patch
+version: 1
+scope:
+  anticheat: ace
 target: wine
 base: crossover-26.3
 license: LGPL-2.1-or-later

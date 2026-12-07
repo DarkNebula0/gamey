@@ -78,6 +78,24 @@ public sealed class PatchTools
         if (!r.Ok) throw new BottleException($"Couldn't unpack the source archive: {r.Tail(3)}");
         if (!Directory.EnumerateFileSystemEntries(dest).Any())
             throw new BottleException($"The archive has no folder '{subtree}'. Check 'subtree' in the engine file.");
+        TouchTree(dest, DateTime.UtcNow);
+    }
+
+    /// <summary>
+    /// tar keeps the archive's file times (months old), but the build folder is shared between engines: an object built
+    /// from a patched file would look newer than the unpatched file that replaces it, and make would keep it (Petit
+    /// Planet's engine linked Endfield's ntoskrnl objects). One time for every file makes all of them newer than any old
+    /// object without making one source file newer than another, so no generated file (configure, …) is rebuilt.
+    /// The compiler cache still compares contents, so unchanged files aren't compiled again.
+    /// </summary>
+    internal static void TouchTree(string dir, DateTime utc)
+    {
+        foreach (var path in Directory.EnumerateFiles(dir, "*", new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = 0 }))
+        {
+            var info = new FileInfo(path);
+            if (info.LinkTarget is not null) continue;   // a link's time is its target's; dangling ones would throw
+            info.LastWriteTimeUtc = utc;
+        }
     }
 
     public static async Task<ProcResult> ApplyAsync(string tree, string patchFile, int strip, CancellationToken ct = default) =>

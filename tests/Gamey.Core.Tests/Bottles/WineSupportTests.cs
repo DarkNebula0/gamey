@@ -123,3 +123,29 @@ public class ProcessWineRunnerTests : BottleTestBase
         Assert.Contains("Could not start", r.Output);
     }
 }
+
+public class WineEnvironmentTests
+{
+    [Fact]
+    public void Windows_only_variables_of_the_Mac_do_not_reach_Wine()
+    {
+        // Claude Code's shell sets this; inside Wine it hid the 7z.exe the Petit Planet installer had just unpacked.
+        var psi = new System.Diagnostics.ProcessStartInfo("/usr/bin/true");
+        psi.Environment["NoDefaultCurrentDirectoryInExePath"] = "1";
+        psi.Environment["HOME"] = "/Users/someone";
+
+        ProcessWineRunner.ApplyEnvironment(psi, new Dictionary<string, string> { ["WINEPREFIX"] = "/p" });
+
+        Assert.False(psi.Environment.ContainsKey("NoDefaultCurrentDirectoryInExePath"));
+        Assert.Equal("/Users/someone", psi.Environment["HOME"]);
+        Assert.Equal("/p", psi.Environment["WINEPREFIX"]);
+    }
+
+    [Fact]
+    public void A_bottle_can_still_set_it_on_purpose()
+    {
+        var psi = new System.Diagnostics.ProcessStartInfo("/usr/bin/true");
+        ProcessWineRunner.ApplyEnvironment(psi, new Dictionary<string, string> { ["NoDefaultCurrentDirectoryInExePath"] = "1" });
+        Assert.Equal("1", psi.Environment["NoDefaultCurrentDirectoryInExePath"]);
+    }
+}

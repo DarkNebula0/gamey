@@ -13,7 +13,8 @@ public static class KeyHints
     public const string Engine = "engine";
     public const string Test = "test";
     public const string Game = "game";
-    public static readonly string[] Kinds = [Recipe, Runtime, Feature, Patch, Engine, Test, Game];
+    public const string Lock = "lock";
+    public static readonly string[] Kinds = [Recipe, Runtime, Feature, Patch, Engine, Test, Game, Lock];
 
     /// <summary>Keys every kind of file may have to show a picture: a file next to the recipe, an https link, or a data: URI.</summary>
     public static readonly string[] IconKeys = ["icon", "icon_sha256"];
@@ -26,16 +27,17 @@ public static class KeyHints
 
     private static Dictionary<string, string[]> Places => new()
     {
-        ["@recipe"] = ["name", "description", "author", "kind", "engine", "game_program", "uses", "shader_warmup", "wine", "environment", "dll_overrides", "registry", "setup", "launch", "scripts"],
-        ["@feature"] = ["name", "description", "author", "kind", "uses", "needs_engine", "conflicts", "patches", "tests", "native", "wine_dlls", "debug", "options", "wine", "environment", "dll_overrides", "registry", "setup", "launch", "scripts"],
+        ["@recipe"] = ["name", "description", "author", "kind", "engine", "game_program", "game_engine", "graphics_api", "uses", "shader_warmup", "wine", "environment", "dll_overrides", "registry", "setup", "launch", "scripts"],
+        ["@feature"] = ["name", "description", "author", "kind", "version", "scope", "uses", "needs_engine", "conflicts", "patches", "tests", "native", "wine_dlls", "debug", "options", "wine", "environment", "dll_overrides", "registry", "setup", "launch", "scripts"],
         ["native"] = ["name", "language", "output", "arch", "source"],
         ["shader-warmup"] = ["extractor", "game", "data", "blocks", "version", "jobs", "tiers"],
         ["wine-dll"] = ["name", "from", "unix"],
         ["debug-tag"] = ["description", "kind", "environment", "dll_overrides", "launch"],
-        ["@patch"] = ["name", "description", "author", "kind", "target", "base", "license", "source", "after", "provides"],
+        ["@patch"] = ["name", "description", "author", "kind", "version", "scope", "target", "base", "license", "source", "after", "provides"],
         ["@engine"] = ["name", "description", "author", "kind", "base", "architecture", "needs", "dependencies", "build", "environment", "provides"],
         ["@test"] = ["name", "description", "author", "kind", "type", "checks", "program", "libraries", "driver", "input", "runs", "arms", "metrics"],
         ["@game"] = ["name", "description", "author", "kind", "installs"],
+        ["@lock"] = ["name", "description", "author", "kind", "recipe", "tested", "note", "engine", "runtimes", "features", "patches"],
         ["game-install"] = ["name", "recipe", "description"],
         ["test-check"] = ["id", "level"],
         ["test-input"] = ["rate_hz", "seconds", "dx", "dy"],
@@ -46,7 +48,7 @@ public static class KeyHints
         ["patch-source"] = ["url", "file", "diff", "sha256", "strip"],
         ["engine-base"] = ["id", "url", "sha256", "subtree"],
         ["build-step"] = ["name", "run", "script", "arguments", "environment", "arch", "cwd"],
-        ["feature-option"] = ["description", "environment", "dll_overrides", "registry", "launch"],
+        ["feature-option"] = ["description", "scope", "environment", "dll_overrides", "registry", "launch"],
         ["download-step"] = ["url", "sha256", "as"],
         ["@runtime"] = ["name", "description", "author", "kind", "license_notice", "versions"],
         ["wine"] = ["version", "sync", "architecture", "windows_version", "program"],
@@ -103,6 +105,10 @@ public static class KeyHints
         ["uses"] = "Other recipes, features and runtimes this one builds on.",
         ["game_program"] = "The file name of the game's own program (e.g. Overwatch.exe). Features that treat the game specially (Game Mode, mouselook) use it as {game_program}.",
         ["shader_warmup"] = "Lets Gamey compile the game's shaders before it starts, so the first time something new appears on screen it doesn't stutter. Says where the game keeps its shader assets (data), how its version is told (version) and how many threads to use (jobs). Needs the shader-warmup feature.",
+        ["game_engine"] = "The game engine the game is made with (unity, unreal, …). Features whose scope names another engine get a warning.",
+        ["graphics_api"] = "The DirectX version(s) the game draws with here (dx11, dx12). Features and options whose scope names another one get a warning.",
+        ["version"] = "Raise it (1, 2, …) whenever what this feature or patch does changes. Setups that were tested with the old version then say they need testing again.",
+        ["scope"] = "What this is for: 'generic' (any game) or keys like game: Endfield.exe, game_engine: unity, graphics_api: dx11, launcher: battlenet, anticheat: ace. A recipe whose game doesn't match gets a warning.",
         ["tests"] = "Check tests (files in recipes/tests) that prove this feature works. Run them with: gamey bottle verify <bottle>.",
         ["engine"] = "Which Wine to run the game with (a file in recipes/engines). Gamey builds it from source, including the patches your features need.",
         ["patches"] = "Changes to Wine's source code this feature needs. Gamey applies them when it builds the engine.",

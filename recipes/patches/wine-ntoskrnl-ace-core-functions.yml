@@ -8,6 +8,9 @@ name: "Kernel: remaining object and process functions"
 description: Drivers find the remaining object and process functions ACE-CORE calls.
 author: Endfield_FineWine (stoicswe)
 kind: patch
+version: 1
+scope:
+  anticheat: ace
 target: wine
 base: crossover-26.3
 license: LGPL-2.1-or-later

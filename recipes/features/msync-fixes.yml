@@ -1,14 +1,18 @@
 # ─────────────────────────────────────────────────────────────
 #  msync fixes
-#  Two fixes for macOS' msync: a wait-for-all that loses a race is rolled back
-#  correctly, and wineserver keeps one waiter entry per thread instead of growing.
+#  Two fixes for macOS' msync, for any game run with  wine.sync: msync  – a wait-for-all
+#  that loses a race is rolled back correctly, and wineserver keeps one waiter entry per
+#  thread instead of growing. Found with Endfield (Unity's job threads), not specific to it.
 #  From Endfield_FineWine. Needs engine patches, so Gamey builds a special engine.
 #  Use:  - feature: msync-fixes
 # ─────────────────────────────────────────────────────────────
 name: msync fixes
-description: Games with many waiting threads (Unity) keep their mutexes right, and wineserver doesn't grow during long sessions.
+description: Games whose threads wait on several objects at once keep their mutexes right, and wineserver doesn't grow during long sessions.
 author: Gamey
 kind: feature
+version: 1
+scope:
+  sync: msync
 
 patches:
   - patch: wine-msync-waitall-rollback

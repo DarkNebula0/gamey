@@ -31,7 +31,9 @@ const string Usage = """
       gamey gpu-log [--last 30m] [--raw] [--bottle <name>]        what Apple's D3DMetal reported per game process: failed shaders, unsupported calls (--raw: every distinct message in full; --bottle: also what the pipeline shim logged)
 
     Recipes
-      gamey recipe inspect <recipe>                   the engine, features, patches and settings a recipe adds up to
+      gamey recipe inspect <recipe> [--fits]          the engine, features, patches and settings a recipe adds up to;
+                                                      --fits lists every feature and whether it fits this game (what to reuse)
+      gamey recipe lock <setup> [--note "…"]          after play-testing: record what the setup was tested with (recipes/locks/)
       gamey recipe update                             get the latest recipes into Gamey's own copy (your edits there are kept)
       gamey recipe source [<git url>] [--branch b]    where updates come from, and which recipes are in use
       gamey recipe fetch <recipe>                     download the files its setup needs (e.g. the Battle.net installer), checked by sha256
@@ -84,7 +86,8 @@ static async Task<int> Run(string[] args)
     switch (args[0])
     {
         case "home": return Home_(args, store);
-        case "recipe" when args.Length > 1 && args[1] == "inspect": return Inspect(Pos(2, "recipe name"), recipes, Home);
+        case "recipe" when args.Length > 1 && args[1] == "inspect": return Inspect(Pos(2, "recipe name"), recipes, Home, args.Contains("--fits"));
+        case "recipe" when args.Length > 1 && args[1] == "lock": return Lock_(Pos(2, "setup name"), OptOrNull("--note"), recipes);
         case "recipe" when args.Length > 1 && args[1] == "update": return await RecipeUpdate_();
         case "recipe" when args.Length > 1 && args[1] == "source": return RecipeSource_(args.Length > 2 && !args[2].StartsWith("--") ? args[2] : null, OptOrNull("--branch"));
         case "recipe" when args.Length > 1 && args[1] == "fetch": return await Fetch_(Pos(2, "recipe name"), recipes, Home);
@@ -427,11 +430,13 @@ static int Home_(string[] args, SettingsStore store)
 
 // ------------------------------------------------------------------ recipe inspect
 
-static int Inspect(string name, string recipesRoot, Func<string> home)
+static int Inspect(string name, string recipesRoot, Func<string> home, bool fits)
 {
     var file = Path.Combine(recipesRoot, name + ".yml");
     if (!File.Exists(file)) throw new BottleException($"There is no recipe called '{name}' in {recipesRoot}.");
-    var r = new RecipeResolver(recipesRoot).Resolve(File.ReadAllText(file), file);
+    var resolver = new RecipeResolver(recipesRoot);
+    var r = resolver.Resolve(File.ReadAllText(file), file);
+    if (fits) return Fits(name, r, resolver);
 
     Console.WriteLine($"Recipe: {name}");
     if (r.Engine is not null)
@@ -446,6 +451,8 @@ static int Inspect(string name, string recipesRoot, Func<string> home)
     }
     if (r.Features.Count > 0)
         Console.WriteLine("Features: " + string.Join(", ", r.Features.Select(f => f.Options.Count == 0 ? f.Name : $"{f.Name} [{string.Join(", ", f.Options)}]")));
+    if (r.LockTested is not null)
+        Console.WriteLine(r.ChangedSinceTested ? $"Tested: {r.LockTested}, but {r.UntestedChanges.Count} shared thing(s) changed since (see below)" : $"Tested: {r.LockTested}, nothing shared changed since");
     if (r.Patches.Count > 0)
     {
         Console.WriteLine("Patches, in the order they are applied:");
@@ -462,6 +469,49 @@ static int Inspect(string name, string recipesRoot, Func<string> home)
     foreach (var d in r.Diagnostics)
         Console.WriteLine($"{(d.Severity == Severity.Error ? "✖" : "⚠")} {Path.GetFileName(d.File)}:{d.Line}  {d.Message}" + (d.Hint is null ? "" : $"\n      {d.Hint}"));
     return r.HasErrors ? 1 : 0;
+}
+
+static int Fits(string name, ResolveResult r, RecipeResolver resolver)
+{
+    var game = string.Join(", ", new[] { r.GameProgram, string.Join("/", r.GameEngine), string.Join("/", r.GraphicsApi), r.Get("wine.sync") }.Where(x => !string.IsNullOrEmpty(x)));
+    Console.WriteLine($"Features for {name}" + (game.Length > 0 ? $"  ({game})" : "") + ":");
+    Console.WriteLine("  ● used here   ○ fits, not used   ✕ for something else (a warning if used)\n");
+    foreach (var f in resolver.FeatureFits(r).OrderBy(f => f.Mismatch is null ? 0 : 1).ThenBy(f => f.Used ? 0 : 1).ThenBy(f => f.Name, StringComparer.Ordinal))
+    {
+        var mark = f.Mismatch is not null ? "✕" : f.Used ? "●" : "○";
+        Console.WriteLine($"  {mark} {f.Name,-24} v{f.Version?.ToString() ?? "?",-3} {f.Scope ?? "(no scope)"}");
+        if (f.Mismatch is not null) Console.WriteLine($"      {f.Mismatch}");
+        foreach (var o in f.Options)
+            Console.WriteLine($"      {(o.Mismatch is not null ? "✕" : o.Used ? "●" : "○")} option {o.Name,-16} {o.Scope}" + (o.Mismatch is null ? "" : $"  – {o.Mismatch}"));
+    }
+    return 0;
+}
+
+/// <summary>After a bottle is made or refreshed: features that may be for another game, and shared fixes changed since its setup was tested.</summary>
+static void PrintFitAndTested(string recipesRoot, Bottle bottle)
+{
+    var file = Path.Combine(recipesRoot, bottle.Config.Recipe + ".yml");
+    if (!File.Exists(file)) return;
+    var r = new RecipeResolver(recipesRoot).Resolve(File.ReadAllText(file), file, bottle.Config.ExtraFeatures, []);
+    foreach (var d in r.Diagnostics.Where(d => d.Severity == Severity.Warning && (d.Message.Contains("may not fit this game") || d.Message.StartsWith(RecipeResolver.LockWarningStart))))
+        Console.WriteLine($"⚠ {d.Message}" + (d.Hint is null ? "" : $"\n      {d.Hint}"));
+}
+
+static int Lock_(string name, string? note, string recipesRoot)
+{
+    var file = Path.Combine(recipesRoot, name + ".yml");
+    if (!File.Exists(file)) throw new BottleException($"There is no setup called '{name}' in {recipesRoot}.");
+    var r = new RecipeResolver(recipesRoot).Resolve(File.ReadAllText(file), file);
+    if (r.HasErrors) throw new BottleException($"'{name}' has problems, so it can't be locked – run  gamey recipe inspect {name}");
+    var lockPath = RecipeLock.PathFor(recipesRoot, name);
+    if (note is null && File.Exists(lockPath) && RecipeLock.Read(File.ReadAllText(lockPath), out _) is { } old) note = old.Note;
+    var snapshot = RecipeLock.Take(r);
+    Directory.CreateDirectory(Path.GetDirectoryName(lockPath)!);
+    File.WriteAllText(lockPath, RecipeLock.Write(name, snapshot, DateTime.Now.ToString("yyyy-MM-dd"), note));
+    Console.WriteLine(r.ChangedSinceTested
+        ? $"Locked {name}: it is now recorded as tested with\n  " + string.Join("\n  ", r.UntestedChanges)
+        : $"Locked {name} ({snapshot.Features.Count} features, {snapshot.Patches.Count} patches) → {Path.GetRelativePath(recipesRoot, lockPath)}");
+    return 0;
 }
 
 static async Task<int> Fetch_(string name, string recipesRoot, Func<string> home)
@@ -711,6 +761,7 @@ static async Task<int> Bottle_(string[] args, string recipesRoot, Func<string> h
             Console.WriteLine($"Creating '{name}' from recipe '{recipe}' in {service.Home}…");
             var created = await service.CreateAsync(name, recipe);
             Print(created);
+            PrintFitAndTested(recipesRoot, created);
             return args.Contains("--verify") ? await Verify_(service, recipesRoot, created.Slug) : 0;
         }
         case "list":
@@ -740,7 +791,13 @@ static async Task<int> Bottle_(string[] args, string recipesRoot, Func<string> h
             return steps.Any(x => x.ExitCode is > 0) ? 1 : 0;
         }
         case "recreate": Print(await service.RecreateAsync(pos(2, "bottle name"))); return 0;
-        case "refresh": PrintRefresh(await service.RefreshAsync(pos(2, "bottle name"), ConsoleCancel.Token)); return 0;
+        case "refresh":
+        {
+            var refreshed = await service.RefreshAsync(pos(2, "bottle name"), ConsoleCancel.Token);
+            PrintRefresh(refreshed);
+            PrintFitAndTested(recipesRoot, refreshed.Bottle);
+            return 0;
+        }
         case "debug" when args.Length > 2 && args[2] is "on" or "off":
         {
             // gamey bottle debug on <bottle> <tag>…   /   gamey bottle debug off <bottle> <tag>…

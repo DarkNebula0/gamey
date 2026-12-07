@@ -9,6 +9,8 @@ name: "SAPI voice: priority and status"
 description: SAPI voices accept a priority and report whether they are still speaking, which games check before and after reading text aloud.
 author: Gamey
 kind: patch
+version: 1
+scope: generic
 target: wine
 base: crossover-26.3
 license: LGPL-2.1-or-later

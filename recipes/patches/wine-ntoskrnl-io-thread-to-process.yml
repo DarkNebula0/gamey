@@ -8,6 +8,9 @@ name: "Kernel: IoThreadToProcess"
 description: Drivers can map a thread to its process, which ACE-CORE's handle callback does.
 author: Endfield_FineWine (stoicswe)
 kind: patch
+version: 1
+scope:
+  anticheat: ace
 target: wine
 base: crossover-26.3
 license: LGPL-2.1-or-later

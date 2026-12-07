@@ -8,6 +8,9 @@ name: "Kernel: PsReferencePrimaryToken"
 description: Drivers can look at a process's security token.
 author: dw-proton (Etaash Mathamsetty), via Endfield_FineWine
 kind: patch
+version: 1
+scope:
+  anticheat: ace
 target: wine
 base: crossover-26.3
 license: LGPL-2.1-or-later

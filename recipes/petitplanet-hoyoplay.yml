@@ -1,0 +1,30 @@
+# ─────────────────────────────────────────────────────────────
+#  Petit Planet – via HoYoPlay
+#  The shared Petit Planet setup plus HoYoverse's own launcher (installer pinned by hash).
+#  HoYoPlay installs, updates and starts the game; Wine adds the DirectX 12 switches when it does.
+#  Use:  gamey bottle create <name> --recipe petitplanet-hoyoplay
+# ─────────────────────────────────────────────────────────────
+name: "Petit Planet (HoYoPlay)"
+description: "Petit Planet installed, updated and started through HoYoverse's HoYoPlay launcher."
+author: Gamey
+kind: recipe
+
+uses:
+  - recipe: petitplanet-base
+  - feature: retina           # the game renders at the display's full resolution (sharp text)
+  - feature: hoyoplay-dpi     # …and the launcher scales itself up to stay readable
+  - feature: hoyoplay-client  # HoYoPlay draws on the CPU, otherwise its window stays empty
+
+setup:
+  # HoYoverse's official Petit Planet installer (HoYoPlay). If HoYoverse publishes a newer one the
+  # hash no longer matches and Gamey tells you; update url and sha256 once you trust it.
+  - download:
+      url: https://download-porter.hoyoverse.com/download-porter/2026/12/05/PetitPlanet_install_20261123.exe?trace_key=PetitPlanet_install_ua_6183b38c3267
+      sha256: 9238e770001c9fb6e75dbcbc570b983ee612c286ceed35e8023cd7349f169043
+      as: PetitPlanet-Setup.exe
+  - install_from_file: PetitPlanet-Setup.exe
+
+# HoYoPlay's default place. It starts PetitPlanet.exe itself (yaagl shows the game needs no launcher
+# parent, but the launcher is the official way and keeps the game up to date).
+launch:
+  program: C:\Program Files\HoYoPlay\launcher.exe

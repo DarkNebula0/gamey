@@ -37,10 +37,11 @@ Comments further down (above a block) are welcome when they explain *why* someth
 
 | Kind | Order after the first four |
 |---|---|
-| recipe | `icon`, `engine`, `game_program`, `wine`, `uses`, `shader_warmup`, `environment`, `registry`, `dll_overrides`, `setup`, `launch` |
-| feature | `icon`, `uses`, `needs_engine`, `conflicts`, `patches`, `native`, `wine_dlls`, `wine`, `environment`, `registry`, `dll_overrides`, `setup`, `launch`, `tests`, `options`, `debug` |
-| patch | `target`, `base`, `license`, `source`, `after`, `provides` |
+| recipe | `icon`, `engine`, `game_program`, `game_engine`, `graphics_api`, `wine`, `uses`, `shader_warmup`, `environment`, `registry`, `dll_overrides`, `setup`, `launch` |
+| feature | `version`, `scope`, `icon`, `uses`, `needs_engine`, `conflicts`, `patches`, `native`, `wine_dlls`, `wine`, `environment`, `registry`, `dll_overrides`, `setup`, `launch`, `tests`, `options`, `debug` |
+| patch | `version`, `scope`, `target`, `base`, `license`, `source`, `after`, `provides` |
 | game | `icon`, `installs` |
+| lock | written by `gamey recipe lock`: `recipe`, `tested`, `note`, `engine`, `runtimes`, `features`, `patches` |
 
 Engines and tests follow the order of their build and their test (sources and programs come last).
 
@@ -55,6 +56,18 @@ Engines and tests follow the order of their build and their test (sources and pr
 - Debug tag descriptions start with **"Logs …"** (or "Records …", "Saves …") for `kind: log`, and with
   **"For one run, …"** for `kind: flag`.
 - Names of features, options, debug tags and patches are `kebab-case`.
+- Name and describe a fix by **what it does**, not by the game it was found in. Name the game as an example
+  ("found with Endfield") or, if the fix really only works for that game, in its `scope` and its description
+  ("acts only on Endfield.exe").
+
+## 3a. Version and scope
+
+- Every feature and patch has `version: 1` and a `scope:` (checked by `RecipeStyleTests`).
+- Raise `version` when what it does changes (settings, source, patch content, an option's settings). Not for words.
+- `scope: generic` only when it really works for any game. Otherwise name the game program, game engine, DirectX
+  version, sync mode, launcher, anti-cheat or protection it depends on. Options that only work with one DirectX get
+  their own `scope`.
+- After play-testing a setup: `gamey recipe lock <setup> --note "…"`. Commit the lock with the change.
 
 ## 4. Values
 
@@ -86,6 +99,8 @@ name: macOS Game Mode
 description: Starts the game from an app bundle so macOS turns Game Mode on, and removes long freezes under Rosetta.
 author: Gamey
 kind: feature
+version: 1
+scope: generic
 
 patches:
   - patch: wine-ntdll-syscall-log

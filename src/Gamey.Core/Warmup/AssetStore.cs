@@ -14,20 +14,33 @@ public sealed class AssetStore(string root, string scratchRoot)
 
     public string BlockDir(string block) => Path.Combine(root, block);
 
-    /// <summary>The blocks of a game's data folder to look at: the ones the recipe names, or else every block under the size limit (big blocks hold world data, not shaders).</summary>
+    /// <summary>
+    /// The blocks of a game's data folder to look at: the ones the recipe names, or else every block under the size limit (big
+    /// blocks hold world data, not shaders). A block is a folder (Endfield's VFS) or, when the recipe names it, a single file
+    /// (HoYoverse games keep every .blk in one folder).
+    /// </summary>
     public static IReadOnlyList<string> BlocksToRead(string dataDir, IReadOnlyList<string> named, long maxBytes = DefaultMaxBlockBytes)
     {
         if (!Directory.Exists(dataDir)) return [];
-        if (named.Count > 0) return named.Where(b => Directory.Exists(Path.Combine(dataDir, b))).ToList();
+        if (named.Count > 0) return named.Where(b => Directory.Exists(Path.Combine(dataDir, b)) || File.Exists(Path.Combine(dataDir, b))).ToList();
         return Directory.GetDirectories(dataDir).Where(d => Directory.EnumerateFiles(d).Sum(f => new FileInfo(f).Length) <= maxBytes)
             .Select(d => Path.GetFileName(d)).OrderBy(n => n, StringComparer.Ordinal).ToList();
     }
 
-    /// <summary>Content of the block's index files and the extractor build: when either changes, the block is read again.</summary>
+    /// <summary>
+    /// Content of the block's index files and the extractor build: when either changes, the block is read again. A block that
+    /// is a single file has no index; its name, size and time stand in (a game update rewrites the file).
+    /// </summary>
     public static string StampOf(string blockDir, string extractorVersion)
     {
         using var h = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         h.AppendData(System.Text.Encoding.UTF8.GetBytes($"format {Format}\nextractor {extractorVersion}\n"));
+        if (File.Exists(blockDir))
+        {
+            var info = new FileInfo(blockDir);
+            h.AppendData(System.Text.Encoding.UTF8.GetBytes($"{info.Name}\n{info.Length}\n{info.LastWriteTimeUtc.Ticks}\n"));
+            return Convert.ToHexString(h.GetHashAndReset()).ToLowerInvariant();
+        }
         foreach (var f in Directory.GetFiles(blockDir, "*.blc").OrderBy(f => f, StringComparer.Ordinal))
         {
             h.AppendData(System.Text.Encoding.UTF8.GetBytes(Path.GetFileName(f) + "\n"));

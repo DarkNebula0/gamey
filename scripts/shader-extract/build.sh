@@ -1,7 +1,9 @@
 #!/bin/bash
 # Builds the shader extractor that Gamey.app carries: AnimeStudio's command line tool (MIT, Variante/AnimeStudio,
-# branch `endfield`), pinned to one commit, with one small change (macos.patch: build for plain net9.0 instead of
-# Windows). Self-contained, so people need no .NET install. Nothing of it is kept in this repository except the patch.
+# branch `endfield`), pinned to one commit, with two changes: macos.patch (build for plain net9.0 instead of Windows)
+# and petitplanet-pr147.patch (Petit Planet 1.0.0, a local port of the open upstream PR Escartem/AnimeStudio#147;
+# check it from time to time, and once it is merged and Variante has it, move PIN and delete the patch).
+# Self-contained, so people need no .NET install. Nothing of it is kept in this repository except the patches.
 #
 #   scripts/shader-extract/build.sh <output folder>
 set -euo pipefail
@@ -20,6 +22,8 @@ fi
 git -C "$SRC" checkout --quiet --force "$PIN"
 git -C "$SRC" clean -fdxq
 git -C "$SRC" apply "$PWD/scripts/shader-extract/macos.patch"
+# Local port until https://github.com/Escartem/AnimeStudio/pull/147 is merged (see the patch's header).
+git -C "$SRC" apply "$PWD/scripts/shader-extract/petitplanet-pr147.patch"
 
 echo "▸ Building the shader extractor (osx-arm64, self-contained)…"
 rm -rf "$OUT"

@@ -8,6 +8,9 @@ name: "Kernel: PsGetContextThread as a thunk"
 description: ACE-CORE reads thread registers through the code path it expects.
 author: dw-proton (shxrrydw), via Endfield_FineWine
 kind: patch
+version: 1
+scope:
+  anticheat: ace
 target: wine
 base: crossover-26.3
 license: LGPL-2.1-or-later

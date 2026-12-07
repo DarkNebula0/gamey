@@ -71,6 +71,27 @@ public class PatchToolsTests : IDisposable
     }
 
     [Fact]
+    public async Task Extracted_source_is_newer_than_objects_an_earlier_build_left_behind()
+    {
+        // The archive's own times are old; an object from an earlier (differently patched) build is newer than them.
+        var srcFile = Path.Combine(_dir, "tarsrc", "sources", "wine", "a.c");
+        File.SetLastWriteTimeUtc(srcFile, new DateTime(2026, 7, 15, 0, 0, 0, DateTimeKind.Utc));
+        File.SetLastWriteTimeUtc(Path.Combine(_dir, "tarsrc", "sources", "wine", "b.c"), new DateTime(2026, 7, 16, 0, 0, 0, DateTimeKind.Utc));
+        var archive = Path.Combine(_dir, "old.tar.gz");
+        Assert.True(Proc.Run("/usr/bin/tar", ["-czf", archive, "-C", Path.Combine(_dir, "tarsrc"), "sources"]).Ok);
+        var staleObject = DateTime.UtcNow.AddHours(-1);
+
+        var dest = Path.Combine(_dir, "fresh");
+        await PatchTools.ExtractBaseAsync(archive, "sources/wine", dest);
+
+        var a = File.GetLastWriteTimeUtc(Path.Combine(dest, "a.c"));
+        Assert.True(a > staleObject, $"a.c kept the archive's time {a:o}, so make would keep a stale object");
+        // One time for all, so no source file looks newer than another (configure stays as it is).
+        Assert.Equal(a, File.GetLastWriteTimeUtc(Path.Combine(dest, "b.c")));
+        Assert.Equal(a, File.GetLastWriteTimeUtc(Path.Combine(dest, "dlls", "mouse.c")));
+    }
+
+    [Fact]
     public async Task A_clean_series_applies()
     {
         AddPatch("p1", ChangeA); AddPatch("p2", ChangeB, ["p1"]);

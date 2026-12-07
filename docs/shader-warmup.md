@@ -1,8 +1,15 @@
 # Shader warm-up
 
 The first time a game draws something new, the Mac builds the matching graphics pipeline, which costs 60–110 ms
-and shows up as a stutter. Gamey builds those pipelines **before the game starts**, from the game's own shader files,
-so the first appearance of a new effect, character or map part is as smooth as the tenth.
+and shows up as a stutter. Gamey builds those pipelines **before the game starts**, so the first appearance of a new effect, character or
+map part is as smooth as the tenth.
+
+There are two tiers:
+
+| Tier | What is built | Works for | Needs |
+|---|---|---|---|
+| `learned` | every pipeline your own play recorded | any DirectX 11 game on D3DMetal | `- feature: shader-warmup` |
+| `common` | everything the game's shader assets can draw, shaped by what play recorded | Unity games (read with AnimeStudio) | the feature and a `shader_warmup:` block |
 
 Players do nothing: `gamey start <bottle>` (or the app's Play) prepares the shaders first, and every later start
 checks in about a second and compiles nothing.
@@ -51,6 +58,14 @@ to 74,000 pipelines and covered all 19 stalls the previous start had left.
 
 ## In a recipe
 
+Any DirectX 11 game, `learned` tier only: the feature is enough.
+```yaml
+uses:
+  - feature: shader-warmup
+```
+(A `shader_warmup:` block with only `tiers: [learned]` and `jobs:` works too. It needs no extractor, data or version.)
+
+A Unity game, both tiers:
 ```yaml
 uses:
   - feature: shader-warmup          # records what the game draws, on this Mac only
@@ -70,8 +85,8 @@ shader_warmup:
     - common
 ```
 
-The game must be one that draws with DirectX 11 on D3DMetal (the shim records and the helper replays DirectX 11).
-For a new Unity game: find the folder with its data blocks and the `.blc` index files, name the game the way
+The game must be one that draws with DirectX 11 on D3DMetal (the shim records and the helper replays DirectX 11), and
+the feature's scope says so (`graphics_api: dx11`). For a new Unity game: find the folder with its data blocks and the `.blc` index files, name the game the way
 AnimeStudio does, and read it once with `gamey warmup extract` to see whether shaders come out.
 
 ## Commands
@@ -98,6 +113,22 @@ For a build from source without the app, point `GAMEY_SHADER_EXTRACT` at a folde
 
 The stalls left after this (loading a scene, a zip line over the map) are not shaders: the render thread is idle
 while the game loads and unpacks data.
+
+## HoYoverse games (Petit Planet)
+HoYoverse keeps every data block as one `.blk` file in a single folder (Petit Planet: 1,936 files, 12 GB in
+`PetitPlanet_Data/StreamingAssets/AssetBundle/blocks/00`). A block can therefore also be **a file**: `data:` is the
+folder, `blocks:` names the files that hold shaders (Petit Planet: 43 files, 465 MB). Without `.blc` index files a file
+block's name, size and time decide when it is read again. To find the files, read the whole folder once with the
+extractor (about 1.5 minutes) and list those that gave shaders.
+
+Unity 2022 keeps each stage as its own program, so a vertex and a pixel program don't share a blob. The catalog pairs
+them per pass by keywords, as Unity does (each stage drops the keywords it doesn't use): a pixel variant goes with the
+vertex variant whose keywords are the largest part of its own, and the other way round.
+
+Petit Planet 1.0.0 needs AnimeStudio's game type `Planet` (`game: Planet`). It comes from the open upstream pull request
+[Escartem/AnimeStudio#147](https://github.com/Escartem/AnimeStudio/pull/147), carried as a **local port**
+(`scripts/shader-extract/petitplanet-pr147.patch`) until it is merged and Variante's fork has it; then the pin moves and
+the patch goes. Measured: 747 of 752 shaders, 4,259 pairs, 14,342 pipelines compiled in 2 minutes (640 MB driver cache).
 
 ## Limits
 

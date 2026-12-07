@@ -1,0 +1,22 @@
+# ─────────────────────────────────────────────────────────────
+#  Unity on DirectX 12
+#  Starts a Unity game with its DirectX 12 renderer, even when its launcher starts it:
+#  -force-d3d12 is Unity's own switch, -use-d3d12 the one HoYoverse's Unity games read
+#  (yaagl uses it for Zenless Zone Zero). Together with  metal  D3D12 runs on D3DMetal.
+#  Sets WINE_APPEND_ARGS_UNITY_D3D12 for {game_program} through game-arguments.
+#  Use:  - feature: unity-d3d12
+# ─────────────────────────────────────────────────────────────
+name: Unity on DirectX 12
+description: The Unity game starts with its DirectX 12 renderer (-force-d3d12, -use-d3d12), also when its own launcher starts it.
+author: Gamey
+kind: feature
+version: 1
+scope:
+  game_engine: unity
+  graphics_api: dx12
+
+uses:
+  - feature: game-arguments
+
+environment:
+  WINE_APPEND_ARGS_UNITY_D3D12: "{game_program}= -force-d3d12 -use-d3d12"

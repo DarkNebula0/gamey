@@ -8,6 +8,8 @@ name: "Mac driver: see-through blur-behind windows"
 description: Launchers with rounded, see-through windows (GRYPHLINK) show no black margin.
 author: Endfield_FineWine (stoicswe)
 kind: patch
+version: 1
+scope: generic
 target: wine
 base: crossover-26.3
 license: LGPL-2.1-or-later

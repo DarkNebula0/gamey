@@ -8,6 +8,9 @@ name: "kernel32: int3 stubs for the KiUser dispatchers"
 description: Endfield's protection layer finds the dispatcher stubs it expects and starts.
 author: dw-proton (Ziia Shi / mkrsym1), via Endfield_FineWine
 kind: patch
+version: 1
+scope:
+  protection: tpshell
 target: wine
 base: crossover-26.3
 license: LGPL-2.1-or-later

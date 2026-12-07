@@ -8,6 +8,9 @@ name: "Kernel: driver security cookie after relocation"
 description: Drivers get their stack-protection cookie set after they are relocated, as on Windows.
 author: Alexandre Julliard (WineHQ), via Endfield_FineWine
 kind: patch
+version: 1
+scope:
+  anticheat: ace
 target: wine
 base: crossover-26.3
 license: LGPL-2.1-or-later

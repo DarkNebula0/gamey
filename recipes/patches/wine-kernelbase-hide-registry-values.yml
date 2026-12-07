@@ -1,0 +1,124 @@
+# ─────────────────────────────────────────────────────────────
+#  Patch wine-kernelbase-hide-registry-values
+#  RegQueryValueEx (W and A, and RegGetValue through them) answers "not found" for value names
+#  listed in WINE_REG_HIDE or WINE_REG_HIDE_<name>  ("Name;Prefix*"), however often the program
+#  writes them – like deleting them before every start, without a step before the start.
+#  Touches: dlls/kernelbase/registry.c
+#  Written by Gamey for Petit Planet (yaagl deletes the HoYo SDK's webview choice before each launch).
+# ─────────────────────────────────────────────────────────────
+name: "kernelbase: registry values a program doesn't see"
+description: Chosen registry values read as missing (WINE_REG_HIDE_*), so a program falls back to its default even if it saved something else there.
+author: Gamey
+kind: patch
+version: 1
+scope: generic
+target: wine
+base: crossover-26.3
+license: LGPL-2.1-or-later
+source:
+  sha256: 3c3d924a3ba961bea1fb21385b80129a480527ca9660e13ed2a3b0ef0baf787d
+  strip: 1
+  diff: |
+    diff --git a/dlls/kernelbase/registry.c b/dlls/kernelbase/registry.c
+    --- a/dlls/kernelbase/registry.c
+    +++ b/dlls/kernelbase/registry.c
+    @@ -1630,6 +1630,75 @@
+     }
+     
+     /******************************************************************************
+    + * Gamey: registry values a program must not see.
+    + *
+    + * Every variable named WINE_REG_HIDE or WINE_REG_HIDE_<anything> holds value names separated by ';'
+    + * (case ignored; a trailing '*' matches every name that starts with the rest):
+    + *   WINE_REG_HIDE_HOYO="MIHOYOSDK_WEBVIEW_RENDER_METHOD_h1573598267;HOYO_WEBVIEW_RENDER_METHOD_ABTEST_*"
+    + * Reading one of them answers "not found", as if it had been deleted, however often the program
+    + * writes it. Writing still works, so nothing else changes.
+    + */
+    +static WCHAR *hidden_values;   /* "name\0name*\0\0", built once */
+    +
+    +static const WCHAR *get_hidden_values(void)
+    +{
+    +    static const WCHAR prefix[] = L"WINE_REG_HIDE";
+    +    const DWORD prefix_len = ARRAY_SIZE(prefix) - 1;
+    +    WCHAR *block, *var, *eq, *list, *out, *p;
+    +    DWORD len = 2;
+    +
+    +    if (hidden_values) return hidden_values;
+    +    if (!(block = GetEnvironmentStringsW())) return L"";
+    +
+    +    for (var = block; *var; var += lstrlenW( var ) + 1)
+    +        if (!wcsncmp( var, prefix, prefix_len ) && (eq = wcschr( var, '=' )) &&
+    +            (eq == var + prefix_len || var[prefix_len] == '_'))
+    +            len += lstrlenW( eq + 1 ) + 1;
+    +
+    +    if (!(list = HeapAlloc( GetProcessHeap(), HEAP_ZERO_MEMORY, len * sizeof(WCHAR) )))
+    +    {
+    +        FreeEnvironmentStringsW( block );
+    +        return L"";
+    +    }
+    +    out = list;
+    +    for (var = block; *var; var += lstrlenW( var ) + 1)
+    +    {
+    +        if (wcsncmp( var, prefix, prefix_len ) || !(eq = wcschr( var, '=' ))) continue;
+    +        if (eq != var + prefix_len && var[prefix_len] != '_') continue;
+    +        for (p = eq + 1; *p; p++)
+    +        {
+    +            if (*p == ';') { if (out > list && out[-1]) *out++ = 0; }
+    +            else if (*p != ' ' || (out > list && out[-1])) *out++ = *p;
+    +        }
+    +        if (out > list && out[-1]) *out++ = 0;
+    +    }
+    +    *out = 0;
+    +    FreeEnvironmentStringsW( block );
+    +
+    +    if (InterlockedCompareExchangePointer( (void **)&hidden_values, list, NULL ))
+    +        HeapFree( GetProcessHeap(), 0, list );
+    +    return hidden_values;
+    +}
+    +
+    +static BOOL is_hidden_value( const WCHAR *name )
+    +{
+    +    const WCHAR *entry;
+    +    DWORD len;
+    +
+    +    if (!name || !*name) return FALSE;
+    +    for (entry = get_hidden_values(); *entry; entry += len + 1)
+    +    {
+    +        len = lstrlenW( entry );
+    +        if (entry[len - 1] == '*' ? !wcsnicmp( name, entry, len - 1 ) : !wcsicmp( name, entry ))
+    +        {
+    +            FIXME( "hiding registry value %s\n", debugstr_w(name) );
+    +            return TRUE;
+    +        }
+    +    }
+    +    return FALSE;
+    +}
+    +
+    +/******************************************************************************
+      * RegQueryValueExW   (kernelbase.@)
+      *
+      * See RegQueryValueExA.
+    @@ -1653,6 +1722,8 @@
+         if (is_perf_key( hkey ))
+             return query_perf_data( name, type, data, count, TRUE );
+     
+    +    if (is_hidden_value( name )) return ERROR_FILE_NOT_FOUND;
+    +
+         if (!(hkey = get_special_root_hkey( hkey ))) return ERROR_INVALID_HANDLE;
+     
+         RtlInitUnicodeString( &name_str, name );
+    @@ -1755,6 +1826,12 @@
+         RtlInitAnsiString( &nameA, name );
+         if ((status = RtlAnsiStringToUnicodeString( &nameW, &nameA, TRUE )))
+             return RtlNtStatusToDosError(status);
+    +
+    +    if (is_hidden_value( nameW.Buffer ))
+    +    {
+    +        RtlFreeUnicodeString( &nameW );
+    +        return ERROR_FILE_NOT_FOUND;
+    +    }
+     
+         if (is_perf_key( hkey ))
+         {
+provides:
+  - hide-registry-values

@@ -8,6 +8,8 @@ name: Game Mode and freeze fix
 description: Removes 150-400 ms freezes under Rosetta and starts chosen programs from an app bundle so macOS can turn Game Mode on.
 author: AsherJN (Recall project)
 kind: patch
+version: 1
+scope: generic
 target: wine
 base: crossover-26.3
 license: LGPL-2.1-or-later

@@ -30,6 +30,11 @@ public partial class BottlesViewModel : ViewModelBase
     [ObservableProperty] public partial string Message { get; set; } = "";
     [ObservableProperty] public partial bool IsBusy { get; set; }
     [ObservableProperty] public partial bool ConfirmingDelete { get; set; }
+    /// <summary>The selected bottle's ⌘Q switches (feature command-q, options on / not-in-game). Shown when its recipe carries the feature.</summary>
+    [ObservableProperty] public partial bool CommandQAvailable { get; set; }
+    [ObservableProperty] public partial bool CommandQOn { get; set; }
+    [ObservableProperty] public partial bool CommandQNotInGame { get; set; }
+    private bool _readingSwitches;
 
     public BottleService Service => _service;
     /// <summary>What can be started in the selected bottle.</summary>
@@ -146,6 +151,39 @@ public partial class BottlesViewModel : ViewModelBase
     }
 
     partial void OnIsBusyChanged(bool value) => OnPropertyChanged(nameof(HasSelection));
+
+    partial void OnCommandQOnChanged(bool value) { if (!_readingSwitches) _ = ApplyCommandQ(); }
+    partial void OnCommandQNotInGameChanged(bool value) { if (!_readingSwitches && CommandQOn) _ = ApplyCommandQ(); }
+
+    /// <summary>
+    /// Saves the ⌘Q switches as this bottle's own command-q feature (kept in bottle.yml, survives refresh and recreate). The
+    /// recipe carries the feature switched off; only options change, so no engine is built. Applies from the next start.
+    /// </summary>
+    private Task ApplyCommandQ() => Run(async () =>
+    {
+        var slug = Slug();
+        var bottle = _service.Get(slug);
+        if (bottle.Config.ExtraFeatures.Any(f => f.Name == "command-q")) await _service.RemoveFeatureAsync(slug, "command-q");
+        if (!CommandQOn) return "⌘Q no longer quits in this bottle (⌘⌥Q still does). From the next start of a program.";
+        List<string> options = CommandQNotInGame ? ["on", "not-in-game"] : ["on"];
+        await _service.AddFeatureAsync(slug, "command-q", options);
+        return CommandQNotInGame
+            ? "⌘Q now quits the launchers in this bottle, but not the game itself. From the next start of a program."
+            : "⌘Q now quits the program in front (game or launcher). From the next start of a program.";
+    });
+
+    private void ReadSwitches(Bottle? b)
+    {
+        _readingSwitches = true;
+        try
+        {
+            var use = b?.Config.Settings.Features.FirstOrDefault(f => f.Name == "command-q");
+            CommandQAvailable = use is not null;
+            CommandQOn = use?.Options.Contains("on") == true;
+            CommandQNotInGame = use?.Options.Contains("not-in-game") == true;
+        }
+        finally { _readingSwitches = false; }
+    }
     partial void OnConfirmingDeleteChanged(bool value) => OnPropertyChanged(nameof(DeleteLabel));
 
     [RelayCommand]
@@ -232,10 +270,11 @@ public partial class BottlesViewModel : ViewModelBase
 
     private void ShowDetail()
     {
-        if (SelectedBottle is null) { Detail = Bottles.Count == 0 ? "No bottles yet. Pick a recipe above and press New bottle." : ""; return; }
+        if (SelectedBottle is null) { ReadSwitches(null); Detail = Bottles.Count == 0 ? "No bottles yet. Pick a recipe above and press New bottle." : ""; return; }
         try
         {
             var b = _service.Get(SelectedBottle.Slug);
+            ReadSwitches(b);
             var text = File.ReadAllText(b.Layout.ConfigFile);
             if (File.Exists(b.Layout.InitLog)) text += "\n# ─── logs/init.log ───\n" + File.ReadAllText(b.Layout.InitLog);
             Detail = text;

@@ -1,0 +1,404 @@
+Petit Planet 1.0.0 (GameType "Planet") for the shader extractor: a LOCAL PORT of the open upstream pull request
+https://github.com/Escartem/AnimeStudio/pull/147 (NBmra520, "Adds support for Petit Planet 1.0.0", opened 2026-12-01),
+onto Variante/AnimeStudio a14566c (endfield branch, which carries the DXBC sidecar export Gamey needs).
+
+Taken from the PR: GameType.Planet + IsHygGroup(), bundle loading (FileReader/GameManager), the serialized layouts
+(Renderer, MeshRenderer, SkinnedMeshRenderer, Mesh, Texture2D, IndexObject, AnimationClip, Shader with the per-platform
+zstd dictionaries), SerializedFile version normalisation, CSspv.Module. Re-done in Variante's ShaderConverter (its own
+rewrite conflicts with the PR's): zstd frames decompressed with the shader's dictionary, integer properties
+(SerializedPropertyType.Int), and only the blob entries the passes reference as GPU programs are read (Planet
+interleaves parameter blobs). Not taken: the PR's preview code, SMOL-V v1, TypeTreeHelper [SerializeReference]
+(not needed for shaders).
+
+Measured 2026-12-07: 747 of 752 shaders with 26,654 DXBC programs from 43 of 1,936 blocks.
+DROP THIS PATCH when #147 is merged upstream and Variante/AnimeStudio has taken it over: move PIN in build.sh instead.
+diff --git a/AnimeStudio.Utility/CSspv/Module.cs b/AnimeStudio.Utility/CSspv/Module.cs
+index 9c24845..a81d665 100644
+--- a/AnimeStudio.Utility/CSspv/Module.cs
++++ b/AnimeStudio.Utility/CSspv/Module.cs
+@@ -387,9 +387,13 @@ namespace SpirV
+ 
+ 				case FloatingPointType f:
+ 					{
+-						if (f.Width == 32)
++						if (f.Width == 16)
+ 						{
+-							return new FloatUIntUnion { Int = words[0] }.Float;
++							return BitConverter.UInt16BitsToHalf(unchecked((ushort)words[index]));
++						}
++						else if (f.Width == 32)
++						{
++							return new FloatUIntUnion { Int = words[index] }.Float;
+ 						}
+ 						else if (f.Width == 64)
+ 						{
+diff --git a/AnimeStudio.Utility/ShaderConverter.cs b/AnimeStudio.Utility/ShaderConverter.cs
+index a1ae2b4..38cf17d 100644
+--- a/AnimeStudio.Utility/ShaderConverter.cs
++++ b/AnimeStudio.Utility/ShaderConverter.cs
+@@ -1023,6 +1023,27 @@ namespace AnimeStudio
+                 null);
+         }
+ 
++        /// <summary>
++        /// The blob entries a Petit Planet shader uses as GPU programs (normal passes, serialized and player
++        /// sub-programs). Everything else in its blob is a parameter block. Port of Escartem/AnimeStudio PR #147.
++        /// </summary>
++        private static List<(ShaderGpuProgramType Type, uint BlobIndex)> GetPlanetReferencedPrograms(SerializedShader parsedForm)
++        {
++            var result = new List<(ShaderGpuProgramType, uint)>();
++            foreach (var pass in parsedForm.m_SubShaders.SelectMany(subShader => subShader.m_Passes).Where(pass => pass.m_Type == PassType.Normal))
++            {
++                foreach (var program in new[] { pass.progVertex, pass.progFragment, pass.progGeometry, pass.progHull, pass.progDomain, pass.progRayTracing })
++                {
++                    if (program == null) continue;
++                    if (program.m_SubPrograms != null)
++                        result.AddRange(program.m_SubPrograms.Select(sub => (sub.m_GpuProgramType, sub.m_BlobIndex)));
++                    if (program.m_PlayerSubPrograms != null)
++                        result.AddRange(program.m_PlayerSubPrograms.SelectMany(group => group).Select(sub => (sub.m_GpuProgramType, sub.m_BlobIndex)));
++                }
++            }
++            return result;
++        }
++
+         private static string ConvertSerializedShader(
+             Shader shader,
+             byte[] compressedBlob,
+@@ -1038,8 +1059,13 @@ namespace AnimeStudio
+                 throw new InvalidDataException($"HGSCLRU shader blob has {hgPlatforms.Count} platform range tables for {length} platforms.");
+             }
+             var shaderPrograms = new ShaderProgram[length];
++            var planetPrograms = shader.assetsFile.game.Type == GameType.Planet ? GetPlanetReferencedPrograms(shader.m_ParsedForm) : null;
+             for (var i = 0; i < length; i++)
+             {
++                var programIndices = planetPrograms?
++                    .Where(program => CheckGpuProgramUsable(shader.platforms[i], program.Type))
++                    .Select(program => program.BlobIndex)
++                    .ToHashSet();
+                 // A shader without passes serializes empty per-platform rows;
+                 // that platform then simply has no program blob.
+                 if (i >= offsets.Length || i >= compressedLengths.Length || i >= decompressedLengths.Length)
+@@ -1068,8 +1094,16 @@ namespace AnimeStudio
+                         if (IsZstdFrame(compressedSlice))
+                         {
+                             // Endfield's external HGSCLRU blobs (.resS) store each
+-                            // platform program as one Zstandard frame.
++                            // platform program as one Zstandard frame. Petit Planet
++                            // (GameType.Planet, port of Escartem/AnimeStudio PR #147)
++                            // compresses against a per-platform dictionary stored in
++                            // the Shader (programDictionaries).
+                             using var decompressor = new ZstdSharp.Decompressor();
++                            var dictionary = shader.programDictionaries is { } dictionaries && i < dictionaries.Length ? dictionaries[i] : null;
++                            if (dictionary?.Length > 0)
++                            {
++                                decompressor.LoadDictionary(dictionary);
++                            }
+                             var numWrite = decompressor.Unwrap(compressedSlice, decompressedBytes.AsSpan());
+                             if (numWrite != decompressedLength)
+                             {
+@@ -1100,7 +1134,7 @@ namespace AnimeStudio
+                         {
+                             throw new InvalidDataException($"Shader program segment {j} for platform {i} precedes its entry table.");
+                         }
+-                        shaderPrograms[i].Read(blobReader, j);
++                        shaderPrograms[i].Read(blobReader, j, programIndices);
+                     }
+                 }
+             }
+@@ -1999,6 +2033,9 @@ namespace AnimeStudio
+                 case SerializedPropertyType.Float:
+                     sb.Append("Float");
+                     break;
++                case SerializedPropertyType.Int:   // Unity 2021+ integer property (Petit Planet; from PR #147)
++                    sb.Append("Integer");
++                    break;
+                 case SerializedPropertyType.Range:
+                     sb.Append($"Range({m_Prop.m_DefValue[1]}, {m_Prop.m_DefValue[2]})");
+                     break;
+@@ -2037,6 +2074,9 @@ namespace AnimeStudio
+                 case SerializedPropertyType.Range:
+                     sb.Append(m_Prop.m_DefValue[0]);
+                     break;
++                case SerializedPropertyType.Int:
++                    sb.Append(BitConverter.SingleToInt32Bits(m_Prop.m_DefValue[0]));
++                    break;
+                 case SerializedPropertyType.Texture:
+                     sb.Append($"\"{m_Prop.m_DefTexture.m_DefaultName}\" {{ }}");
+                     break;
+@@ -2234,12 +2274,14 @@ namespace AnimeStudio
+             m_SubPrograms = new ShaderSubProgram[entries.Length];
+         }
+ 
+-        public void Read(EndianBinaryReader reader, int segment)
++        public void Read(EndianBinaryReader reader, int segment, ISet<uint> programIndices = null)
+         {
+             for (int i = 0; i < entries.Length; i++)
+             {
+                 var entry = entries[i];
+-                if (entry.Segment == segment)
++                // Petit Planet interleaves GPU programs with parameter blobs; only the entries the
++                // shader references as programs are read (port of Escartem/AnimeStudio PR #147).
++                if (entry.Segment == segment && (programIndices == null || programIndices.Contains((uint)i)))
+                 {
+                     reader.BaseStream.Position = entry.Offset;
+                     m_SubPrograms[i] = new ShaderSubProgram(reader, hasUpdatedGpuProgram, entry.Length);
+diff --git a/AnimeStudio/Classes/AnimationClip.cs b/AnimeStudio/Classes/AnimationClip.cs
+index ceeaca9..e0039f9 100644
+--- a/AnimeStudio/Classes/AnimationClip.cs
++++ b/AnimeStudio/Classes/AnimationClip.cs
+@@ -1433,6 +1433,11 @@ namespace AnimeStudio
+             {
+                 m_ConstantClip = new ConstantClip(reader);
+             }
++            if (reader.Game.Type == GameType.Planet)
++            {
++                // Planet serializes three additional 32-bit fields before the muscle clip timing.
++                reader.Position += 3 * sizeof(uint);
++            }
+             if (reader.Game.Type.IsArknightsEndfieldCB3() || reader.Game.Type.IsArknightsEndfield())
+             {
+                 var m_CompressedCurveCount = reader.ReadUInt32();
+diff --git a/AnimeStudio/Classes/IndexObject.cs b/AnimeStudio/Classes/IndexObject.cs
+index 92c2f38..5c58ec7 100644
+--- a/AnimeStudio/Classes/IndexObject.cs
++++ b/AnimeStudio/Classes/IndexObject.cs
+@@ -28,7 +28,7 @@ namespace AnimeStudio
+             for (int i = 0; i < Count; i++)
+             {
+                 string name = "";
+-                if (reader.Game.Type.IsHYGCB1())
++                if (reader.Game.Type.IsHygGroup())
+                 {
+                     name = reader.ReadUInt32().ToString("x8");
+                 }
+diff --git a/AnimeStudio/Classes/Mesh.cs b/AnimeStudio/Classes/Mesh.cs
+index 5c0f102..2020103 100644
+--- a/AnimeStudio/Classes/Mesh.cs
++++ b/AnimeStudio/Classes/Mesh.cs
+@@ -681,7 +681,7 @@ namespace AnimeStudio
+                         m_CollisionMeshBaked = reader.ReadBoolean();
+                         m_CollisionMeshConvex = reader.ReadBoolean();
+                     }
+-                    if (reader.Game.Type.IsHYGCB1())
++                    if (reader.Game.Type.IsHygGroup())
+                     {
+                         var m_FullPrecisionVertexPosition = reader.ReadBoolean();
+                     }
+@@ -702,7 +702,7 @@ namespace AnimeStudio
+                     var m_PackSkinDataToUV2UV3 = reader.ReadBoolean();
+                     reader.AlignStream();
+                 }
+-                if (reader.Game.Type.IsHYGCB1())
++                if (reader.Game.Type.IsHygGroup())
+                 {
+                     var m_UseForSoftBody = reader.ReadBoolean();
+                     reader.AlignStream();
+diff --git a/AnimeStudio/Classes/MeshRenderer.cs b/AnimeStudio/Classes/MeshRenderer.cs
+index abac055..c7ad813 100644
+--- a/AnimeStudio/Classes/MeshRenderer.cs
++++ b/AnimeStudio/Classes/MeshRenderer.cs
+@@ -11,7 +11,7 @@ namespace AnimeStudio
+         public MeshRenderer(ObjectReader reader) : base(reader)
+         {
+             m_AdditionalVertexStreams = new PPtr<Mesh>(reader);
+-            if (reader.Game.Type.IsHYGCB1())
++            if (reader.Game.Type.IsHygGroup())
+             {
+                 var m_EnlightenVertexStream = new PPtr<Mesh>(reader);
+             }
+diff --git a/AnimeStudio/Classes/Renderer.cs b/AnimeStudio/Classes/Renderer.cs
+index 70bae9c..b03e5d3 100644
+--- a/AnimeStudio/Classes/Renderer.cs
++++ b/AnimeStudio/Classes/Renderer.cs
+@@ -156,7 +156,7 @@ namespace AnimeStudio
+                     {
+                         m_RayTraceProcedural = reader.ReadByte();
+                     }
+-                    if (reader.Game.Type.IsHYGCB1())
++                    if (reader.Game.Type.IsHygGroup())
+                     {
+                         var m_UseOverrideAABBForCulling = reader.ReadByte();
+                     }
+@@ -193,6 +193,10 @@ namespace AnimeStudio
+                 {
+                     m_RendererPriority = reader.ReadInt32();
+                 }
++                if (reader.Game.Type == GameType.Planet)
++                {
++                    reader.ReadUInt32(); // Extra field before the lightmap indices in Planet 1.0.0.
++                }
+ 
+                 m_LightmapIndex = reader.ReadUInt16();
+                 m_LightmapIndexDynamic = reader.ReadUInt16();
+@@ -217,7 +221,7 @@ namespace AnimeStudio
+                 var m_ViewDistanceRatio = reader.ReadSingle();
+                 var m_ShaderLODDistanceRatio = reader.ReadSingle();
+             }
+-            if (reader.Game.Type.IsHYGCB1())
++            if (reader.Game.Type.IsHygGroup())
+             {
+                 var m_ViewDistanceRatio = reader.ReadSingle();
+             }
+diff --git a/AnimeStudio/Classes/Shader.cs b/AnimeStudio/Classes/Shader.cs
+index c2798fe..4f3736b 100644
+--- a/AnimeStudio/Classes/Shader.cs
++++ b/AnimeStudio/Classes/Shader.cs
+@@ -1341,6 +1341,7 @@ namespace AnimeStudio
+         public uint[][] compressedLengths;
+         public uint[][] decompressedLengths;
+         public byte[] compressedBlob;
++        public byte[][] programDictionaries;
+         public uint[] stageCounts;
+         public int m_CompressionType;
+         public ShaderPlatformInfos[] platformInfos;
+@@ -1433,6 +1434,23 @@ namespace AnimeStudio
+                         reader.AlignStream();
+                     }
+ 
++                    if (reader.Game.Type == GameType.Planet)
++                    {
++                        // Planet stores the optional Zstandard dictionary for each compiler platform here.
++                        var count = reader.ReadInt32();
++                        if (count != 0 && count != platforms.Length)
++                        {
++                            throw new System.IO.InvalidDataException($"Unexpected Planet shader dictionary count {count} for {platforms.Length} platforms.");
++                        }
++                        programDictionaries = new byte[count][];
++                        for (var i = 0; i < count; i++)
++                        {
++                            programDictionaries[i] = reader.ReadUInt8Array();
++                            reader.AlignStream();
++                        }
++                        return;
++                    }
++
+                     if ((version[0] == 2021 && version[1] > 3) ||
+                         version[0] == 2021 && version[1] == 3 && version[2] >= 12 || //2021.3.12f1 and up
+                         (version[0] == 2022 && version[1] > 1) ||
+diff --git a/AnimeStudio/Classes/SkinnedMeshRenderer.cs b/AnimeStudio/Classes/SkinnedMeshRenderer.cs
+index 1483447..89777c3 100644
+--- a/AnimeStudio/Classes/SkinnedMeshRenderer.cs
++++ b/AnimeStudio/Classes/SkinnedMeshRenderer.cs
+@@ -22,11 +22,11 @@ namespace AnimeStudio
+         {
+             m_Quality = reader.ReadInt32();
+             m_UpdateWhenOffscreen = reader.ReadBoolean();
+-            if (!reader.Game.Type.IsHYGCB1())
++            if (!reader.Game.Type.IsHygGroup())
+             {
+                 m_SkinNormals = reader.ReadBoolean(); //3.1.0 and below
+             }
+-            if (reader.Game.Type.IsHYGCB1())
++            if (reader.Game.Type.IsHygGroup())
+             {
+                 var m_UpdateBoundsWhenOffscreen = reader.ReadBoolean();
+                 var m_SkinnedMotionVectors = reader.ReadBoolean();
+@@ -58,7 +58,7 @@ namespace AnimeStudio
+                 m_BlendShapeWeights = reader.ReadSingleArray();
+             }
+ 
+-            if (reader.Game.Type.IsGIGroup() || reader.Game.Type.IsZZZ() || reader.Game.Type.IsHYGCB1() || reader.Game.Type.IsArknightsEndfieldCB3() || reader.Game.Type.IsArknightsEndfield())
++            if (reader.Game.Type.IsGIGroup() || reader.Game.Type.IsZZZ() || reader.Game.Type.IsHygGroup() || reader.Game.Type.IsArknightsEndfieldCB3() || reader.Game.Type.IsArknightsEndfield())
+             {
+                 m_RootBone = new PPtr<Transform>(reader);
+                 m_AABB = new AABB(reader);
+diff --git a/AnimeStudio/Classes/Texture2D.cs b/AnimeStudio/Classes/Texture2D.cs
+index 1f512c3..58370b5 100644
+--- a/AnimeStudio/Classes/Texture2D.cs
++++ b/AnimeStudio/Classes/Texture2D.cs
+@@ -65,7 +65,7 @@ namespace AnimeStudio
+             {
+                 var m_TextureGroup = reader.ReadUInt32();
+             }
+-            if (reader.Game.Type.IsHYGCB1())
++            if (reader.Game.Type.IsHygGroup())
+             {
+                 var m_UseGlobalTrilinearSetting = reader.ReadInt32();
+                 reader.AlignStream();
+@@ -145,7 +145,7 @@ namespace AnimeStudio
+             }
+             if (version[0] > 2018 || (version[0] == 2018 && version[1] >= 2)) //2018.2 and up
+             {
+-                if (reader.Game.Type.IsHYGCB1())
++                if (reader.Game.Type.IsHygGroup())
+                 {
+                     reader.AlignStream();
+                 }
+@@ -165,7 +165,7 @@ namespace AnimeStudio
+                 var m_IsCompressed = reader.ReadBoolean();
+                 reader.AlignStream();
+             }
+-            if (reader.Game.Type.IsHYGCB1())
++            if (reader.Game.Type.IsHygGroup())
+             {
+                 reader.AlignStream();
+             }
+diff --git a/AnimeStudio/FileReader.cs b/AnimeStudio/FileReader.cs
+index 31140e6..13ad815 100644
+--- a/AnimeStudio/FileReader.cs
++++ b/AnimeStudio/FileReader.cs
+@@ -189,6 +189,12 @@ namespace AnimeStudio
+     {
+         public static FileReader PreProcessing(this FileReader reader, Game game)
+         {
++            if (game.Type == GameType.Planet && reader.FileType == FileType.HygFile)
++            {
++                reader.FileType = FileType.BlockFile;
++                return reader;
++            }
++
+             Logger.Verbose($"Applying preprocessing to file {reader.FileName}");
+             if (reader.FileType == FileType.ResourceFile || !game.Type.IsNormal())
+             {
+diff --git a/AnimeStudio/GameManager.cs b/AnimeStudio/GameManager.cs
+index 7c9dccb..49fae6e 100644
+--- a/AnimeStudio/GameManager.cs
++++ b/AnimeStudio/GameManager.cs
+@@ -89,6 +89,7 @@ namespace AnimeStudio
+             }
+ 
+             Games.Add(index++, new UnityCNGame(GameType.UnityCNCustomKey, new("UnityCN Custom Key", ""), GameCategory.Unity));
++            Games.Add(index++, new Game(GameType.Planet, "1.0.0", GameCategory.Hoyo));
+         }
+         public static Game GetGameByType(GameType gameType) => Games.FirstOrDefault(x => x.Value.Type == gameType).Value;
+         public static Game GetGame(GameType gameType) => GetGame((int)gameType);
+@@ -262,6 +263,7 @@ namespace AnimeStudio
+         UnityCNCustomKey,
+         RewindingCadence,
+         AzurPromiliaCBT2,
++        Planet,
+     }
+ 
+ 
+@@ -293,6 +295,7 @@ namespace AnimeStudio
+         public static bool IsSR(this GameType type) => type == GameType.SR;
+         public static bool IsHNACB1(this GameType type) => type == GameType.HNA_CB1;
+         public static bool IsHYGCB1(this GameType type) => type == GameType.HYG_CB1;
++        public static bool IsHygGroup(this GameType type) => type is GameType.HYG_CB1 or GameType.Planet;
+         public static bool IsTOT(this GameType type) => type == GameType.TOT;
+         public static bool IsNaraka(this GameType type) => type == GameType.Naraka;
+         public static bool IsOPFP(this GameType type) => type == GameType.OPFP;
+@@ -345,7 +348,7 @@ namespace AnimeStudio
+ 
+         public static bool IsMhyGroup(this GameType type) => type switch
+         {
+-            GameType.GI or GameType.GI_Pack or GameType.GI_CB1 or GameType.GI_CB2 or GameType.GI_CB3 or GameType.GI_CB3Pre or GameType.BH3 or GameType.BH3Pre or GameType.BH3PrePre or GameType.SR_CB2 or GameType.SR or GameType.ZZZ_CB1 or GameType.ZZZ_CB2 or GameType.ZZZ or GameType.HYG_CB1 or GameType.TOT => true,
++            GameType.GI or GameType.GI_Pack or GameType.GI_CB1 or GameType.GI_CB2 or GameType.GI_CB3 or GameType.GI_CB3Pre or GameType.BH3 or GameType.BH3Pre or GameType.BH3PrePre or GameType.SR_CB2 or GameType.SR or GameType.ZZZ_CB1 or GameType.ZZZ_CB2 or GameType.ZZZ or GameType.HYG_CB1 or GameType.Planet or GameType.TOT => true,
+             _ => false,
+         };
+ 
+diff --git a/AnimeStudio/SerializedFile.cs b/AnimeStudio/SerializedFile.cs
+index 556f2e8..87062b1 100644
+--- a/AnimeStudio/SerializedFile.cs
++++ b/AnimeStudio/SerializedFile.cs
+@@ -243,6 +243,10 @@ namespace AnimeStudio
+ 
+         public void SetVersion(string stringVersion)
+         {
++            if (game.Type == GameType.Planet && stringVersion == "2022.3.43f1\n2")
++            {
++                stringVersion = "2022.3.43f1";
++            }
+             if (stringVersion != strippedVersion)
+             {
+                 unityVersion = stringVersion;

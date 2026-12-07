@@ -10,6 +10,8 @@ name: MetalFX for DLSS
 description: Games' NVIDIA DLSS upscaling runs on Apple's MetalFX (Apple's nvngx-on-metalfx as nvngx.dll), for this bottle only.
 author: Gamey
 kind: feature
+version: 1
+scope: generic
 
 needs_engine:
   - d3dmetal

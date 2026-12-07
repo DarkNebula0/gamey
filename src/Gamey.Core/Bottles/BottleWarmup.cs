@@ -108,8 +108,11 @@ public sealed partial class BottleService
 
     private static async Task<bool> DefaultGameRunning(string program, CancellationToken ct)
     {
-        var r = await Util.Proc.RunAsync("/bin/ps", ["-Ao", "command"], ct: ct).ConfigureAwait(false);
-        return r.Stdout.Split('\n').Any(l => l.Contains(program, StringComparison.OrdinalIgnoreCase) && !l.Contains("/warmup/run/", StringComparison.Ordinal) && !l.Contains("warmup ", StringComparison.Ordinal));
+        // pid and command; Gamey's own line is skipped (its arguments can name the game, e.g. --env for one run)
+        var r = await Util.Proc.RunAsync("/bin/ps", ["-Ao", "pid=,command="], ct: ct).ConfigureAwait(false);
+        var self = Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        return r.Stdout.Split('\n').Select(l => l.TrimStart()).Any(l => !l.StartsWith(self + " ", StringComparison.Ordinal) &&
+            l.Contains(program, StringComparison.OrdinalIgnoreCase) && !l.Contains("/warmup/run/", StringComparison.Ordinal) && !l.Contains("warmup ", StringComparison.Ordinal));
     }
 
     private static long DirectoryBytes(string? dir) => dir is not null && Directory.Exists(dir) ? Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories).Sum(f => new FileInfo(f).Length) : 0;
@@ -135,14 +138,17 @@ public sealed partial class BottleService
 
         try
         {
+            // The 'common' tier reads the game's shader assets (Unity games, through the extractor); 'learned' only replays what
+            // play recorded, so it needs nothing from the game's files and works for any DirectX 11 game.
+            var readsAssets = spec.Tiers.Contains("common");
             progress?.Report(new WarmupProgress("check", 0, 1, "checking the game's version"));
             var fingerprint = GameInstall.VersionFingerprint(install, spec.Version, out var versionFiles);
-            if (versionFiles == 0) return new(WarmupStatus.Unavailable, "None of the files that tell the game's version were found, so its shaders can't be prepared.");
+            if (readsAssets && versionFiles == 0) return new(WarmupStatus.Unavailable, "None of the files that tell the game's version were found, so its shaders can't be prepared.");
 
             // 1. the game's shaders, once per version of each block
-            var extractor = WarmupExtractor();
+            var extractor = readsAssets ? WarmupExtractor() : null;
             var dataDir = Path.Combine(install, spec.Data);
-            var blocks = AssetStore.BlocksToRead(dataDir, spec.Blocks);
+            var blocks = readsAssets ? AssetStore.BlocksToRead(dataDir, spec.Blocks) : [];
             var assetsDir = Path.Combine(dir, "assets");
             var store = new AssetStore(assetsDir, Path.Combine(Home, "warmup", "scratch", bottle.Slug));
             var stamps = new Dictionary<string, string>();
@@ -161,8 +167,8 @@ public sealed partial class BottleService
                 try { await store.IngestAsync(extractor, dataDir, block, spec.Game, stamp, ct).ConfigureAwait(false); stamps[block] = stamp; }
                 catch (BottleException ex) { extractorNote = $" (reading {block} failed: {ex.Message.Split('\n')[0]})"; }
             }
-            store.Forget(blocks);
-            if (stamps.Count == 0) return new(WarmupStatus.Unavailable, extractor is null ? $"The shader extractor wasn't found, so this game's shaders can't be prepared. It ships inside Gamey.app (for a build from source set {ShaderExtractor.FolderEnv})." : "The game's shaders couldn't be read" + extractorNote + ".");
+            if (readsAssets) store.Forget(blocks);
+            if (readsAssets && stamps.Count == 0) return new(WarmupStatus.Unavailable, extractor is null ? $"The shader extractor wasn't found, so this game's shaders can't be prepared. It ships inside Gamey.app (for a build from source set {ShaderExtractor.FolderEnv})." : "The game's shaders couldn't be read" + extractorNote + ".");
 
             // 2. the plan, made again only when the assets or what play taught changed
             var record = Path.Combine(dir, "record");

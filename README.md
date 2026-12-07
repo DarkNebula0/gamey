@@ -23,7 +23,7 @@ translation layer, below).
    Gamey picks the file up from your Downloads folder), **Build engine** (for Apple's Command Line Tools and Rosetta it shows
    a button that opens macOS's own installer; the rest Gamey does itself; the first build takes 20 to 40 minutes and can be
    stopped and continued), then **Run installer** (the game's own installer or launcher opens in a window).
-4. **Play.** For games with a shader warm-up (Arknights: Endfield) the first start prepares the game's shaders first: a bar
+4. **Play.** For games with a shader warm-up (Arknights: Endfield, Petit Planet) the first start prepares the game's shaders first: a bar
    shows the progress, it takes about 10 minutes once and you can Skip it. See [docs/shader-warmup.md](docs/shader-warmup.md).
 
 ## Make the app
@@ -49,6 +49,7 @@ dotnet test                       # includes checks that every recipe resolves a
 ```sh
 gamey install overwatch --via Battle.net               # make a bottle for a game
 gamey install endfield --via GRYPHLINK                # Arknights: Endfield through Gryphline's launcher
+gamey install petitplanet                           # Petit Planet through HoYoverse's HoYoPlay launcher
 gamey engine build --bottle <bottle>                   # build the Wine the bottle needs
 gamey start <bottle> [--debug tag,…] [--try feature:option,…]
 gamey bottle feature add <bottle> <feature> [--option x]   # this bottle only

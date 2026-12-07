@@ -28,6 +28,7 @@ public sealed class AssetCatalog
     public void Scan(string folder, CancellationToken ct = default)
     {
         var groups = new Dictionary<string, (string? Vs, string? Ps, string Pass, string Shader)>();
+        var stages = new List<(string Pass, string Group, bool Vertex, HashSet<string> Keywords, string Hash, string PassName, string Shader)>();
         foreach (var file in Directory.EnumerateFiles(folder, "*.dxbc", SearchOption.AllDirectories))
         {
             ct.ThrowIfCancellationRequested();
@@ -50,12 +51,47 @@ public sealed class AssetCatalog
             groups.TryGetValue(key, out var g);
             g = (stage == DxbcStage.Vertex ? hash : g.Vs, stage == DxbcStage.Fragment ? hash : g.Ps, Text("SourcePassName"), shader.Replace(".shader.bytecode", ""));
             groups[key] = g;
+            var keywords = new HashSet<string>((Keywords("SourceCompiledKeywords") + "," + Keywords("SourceLocalKeywords")).Split(',', StringSplitOptions.RemoveEmptyEntries), StringComparer.Ordinal);
+            stages.Add((string.Join('|', shader, Text("SourceSubShaderIndex"), Text("SourcePassIndex")), key, stage == DxbcStage.Vertex, keywords, hash, Text("SourcePassName"), shader.Replace(".shader.bytecode", "")));
         }
-        foreach (var g in groups.Values)
+        var paired = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var (key, g) in groups)
         {
             if (g.Vs is null || g.Ps is null) continue;
             Variants++;
+            paired.Add(key);
             _pairs.TryAdd((g.Vs, g.Ps), new ShaderPair(g.Vs, g.Ps, g.Pass, g.Shader));
+        }
+        PairByKeywords(stages.Where(s => !paired.Contains(s.Group)).ToList());
+    }
+
+    /// <summary>
+    /// Stages that are separate programs (Unity 2022 player sub-programs, e.g. Petit Planet) don't share a program blob, so they
+    /// are paired per pass the way Unity picks a variant for both stages: each stage strips the keywords it doesn't use, so a
+    /// pixel variant goes with the vertex variant whose keywords are the largest part of its own, and a vertex variant left over
+    /// with the pixel variant whose keywords are the largest part of its own. Without such a variant the closest one is taken.
+    /// </summary>
+    private void PairByKeywords(List<(string Pass, string Group, bool Vertex, HashSet<string> Keywords, string Hash, string PassName, string Shader)> stages)
+    {
+        foreach (var pass in stages.GroupBy(s => s.Pass))
+        {
+            var vs = pass.Where(s => s.Vertex).ToList();
+            var ps = pass.Where(s => !s.Vertex).ToList();
+            if (vs.Count == 0 || ps.Count == 0) continue;
+            static int Score(HashSet<string> part, HashSet<string> whole) =>
+                part.IsSubsetOf(whole) ? 1000 + part.Count : part.Count(whole.Contains) * 10 - part.Count(k => !whole.Contains(k));
+            var usedVs = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var p in ps)
+            {
+                var v = vs.OrderByDescending(v => Score(v.Keywords, p.Keywords)).ThenBy(v => v.Hash, StringComparer.Ordinal).First();
+                usedVs.Add(v.Hash);
+                if (_pairs.TryAdd((v.Hash, p.Hash), new ShaderPair(v.Hash, p.Hash, p.PassName, p.Shader))) Variants++;
+            }
+            foreach (var v in vs.Where(v => !usedVs.Contains(v.Hash)))
+            {
+                var p = ps.OrderByDescending(p => Score(p.Keywords, v.Keywords)).ThenBy(p => p.Hash, StringComparer.Ordinal).First();
+                if (_pairs.TryAdd((v.Hash, p.Hash), new ShaderPair(v.Hash, p.Hash, v.PassName, v.Shader))) Variants++;
+            }
         }
     }
 

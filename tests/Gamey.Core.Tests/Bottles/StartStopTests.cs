@@ -99,3 +99,22 @@ public class DetachScriptTests
     public void Without_DYLD_variables_the_script_is_just_the_launch()
         => Assert.StartsWith("log=$1; shift;", ProcessWineRunner.DetachScript(new Dictionary<string, string> { ["A"] = "b" }));
 }
+
+public class StopLeftoversTests
+{
+    [Fact]
+    public void Windows_programs_are_the_candidates()
+    {
+        var ps = "  101 /usr/bin/zsh\n29126 C:\\Program Files\\HoYoPlay\\1.20.1.392\\HYP.exe --disable-gpu\n 300 /Volumes/x/bin/wineserver\n 400 Z:\\Volumes\\dl\\Setup.exe\n";
+        Assert.Equal(new[] { 29126, 400 }, BottleService.LeftoverCandidates(ps));
+    }
+
+    [Fact]
+    public void Only_processes_with_files_in_this_prefix_are_picked()
+    {
+        var lsof = "p29126\nn/Volumes/G/bottles/petitplanet/prefix/drive_c/Program Files/HoYoPlay\nn/usr/lib/dyld\n" +
+                   "p400\nn/Volumes/G/bottles/petitplanet/prefix-other/drive_c/x\n" +
+                   "p500\nn/Volumes/G/bottles/petitplanet/prefix\n";
+        Assert.Equal(new[] { 29126 }, BottleService.PidsUsing(lsof, "/Volumes/G/bottles/petitplanet/prefix"));
+    }
+}

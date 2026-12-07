@@ -1,0 +1,114 @@
+# ─────────────────────────────────────────────────────────────
+#  Petit Planet – shared setup
+#  Everything every version of HoYoverse's Petit Planet needs: DirectX 11 on Metal with
+#  MetalFX, a shader warm-up before each start, raw mouse input and Game Mode. yaagl (its
+#  "hyg" client) runs the game without patching any file and only hides the bundled
+#  vulkan-1.dll, so no anti-cheat features are needed here.
+#  The game recipes build on this one, so fix things here once.
+# ─────────────────────────────────────────────────────────────
+name: "Petit Planet – shared setup"
+description: "DirectX 11 on Metal with MetalFX, shader warm-up, raw mouse input and Game Mode for HoYoverse's Petit Planet."
+author: Gamey
+kind: recipe
+
+# The newest CodeWeavers sources (CrossOver 26.3.0 on 2026-12-06).
+engine: cx-wine-26.3
+
+game_program: PetitPlanet.exe
+# What the game is, so features made for something else are flagged (their scope).
+game_engine: unity
+# DirectX 11: the game's Unity (2022.3) also starts on D3D12 (unity-d3d12 forces it), but needs a D3D11On12
+# device there, which D3DMetal doesn't offer (0x887a0004), so it falls back to D3D11 anyway. Add unity-d3d12
+# again once D3D11On12 works.
+graphics_api: dx11
+
+wine:
+  sync: msync
+  architecture: 64-bit
+  windows_version: Windows 10
+
+uses:
+  - feature: metal
+    options:
+      - hud
+  - feature: d3dmetal-pso-fix   # the pipeline shim; the shader warm-up records through it
+  - feature: metalfx-dlss
+    options:
+      - nvidia
+  - feature: rosetta-compat
+  - feature: raw-mouse
+  - feature: game-mode
+  - feature: smooth-registry-save
+  - feature: object-directory-fix
+  - feature: msync-fixes
+  - feature: hoyo-sdk-webview   # login/account pages load the first time (yaagl's webview fix)
+  - feature: shader-warmup
+  - feature: command-q        # Command-Q quits; off until switched on per bottle (gamey bottle feature add <b> command-q --option on)
+
+# Before the game starts Gamey builds the pipelines it will draw with, so new effects and menus don't stutter
+# the first time (Round 3b: 348 shader pairs cost 2.4 s on their first draw). Nothing leaves this Mac.
+# "common" reads the game's own shaders with AnimeStudio's GameType "Planet": a local port of the open upstream PR
+# Escartem/AnimeStudio#147 (scripts/shader-extract/petitplanet-pr147.patch) until it is merged.
+shader_warmup:
+  extractor: animestudio
+  game: Planet
+  data: PetitPlanet_Data/StreamingAssets/AssetBundle/blocks/00
+  # The 43 blocks (of 1,936, 465 MB) that hold the game's 752 shaders, found by reading all of them once (2026-12-07).
+  # A game update can move shaders into other blocks: read everything again (leave blocks out) and update the list.
+  blocks:
+    - 00000003.blk
+    - 00423365.blk
+    - 00450380.blk
+    - 00554775.blk
+    - 00850066.blk
+    - 01442765.blk
+    - 01824108.blk
+    - 02379159.blk
+    - 03254610.blk
+    - 03270927.blk
+    - 03526524.blk
+    - 03659987.blk
+    - 03871350.blk
+    - 04264157.blk
+    - 04360084.blk
+    - 04368043.blk
+    - 05193599.blk
+    - 06074110.blk
+    - 06252462.blk
+    - 06321278.blk
+    - 06643752.blk
+    - 06719881.blk
+    - 06927168.blk
+    - 07577519.blk
+    - 08225184.blk
+    - 08382501.blk
+    - 08696846.blk
+    - 08727861.blk
+    - 08904313.blk
+    - 09374345.blk
+    - 11166122.blk
+    - 12205929.blk
+    - 12947829.blk
+    - 13136882.blk
+    - 13335363.blk
+    - 13940676.blk
+    - 13941546.blk
+    - 14493856.blk
+    - 15233098.blk
+    - 15415877.blk
+    - 15481680.blk
+    - 15530262.blk
+    - 15709496.blk
+  version:
+    - PetitPlanet_Data/StreamingAssets/res_revision.json
+    - config.ini
+  jobs: 8
+  tiers:
+    - learned
+    - common
+
+# yaagl moves PetitPlanet_Data/Plugins/x86_64/vulkan-1.dll away before every start (as for Star Rail
+# and Zenless Zone Zero). Switching it off here does the same without changing the game's files,
+# so HoYoPlay's file check stays happy.
+dll_overrides:
+  vulkan-1: disabled

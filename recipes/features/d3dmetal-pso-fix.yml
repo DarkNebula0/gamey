@@ -1,15 +1,20 @@
 # ─────────────────────────────────────────────────────────────
 #  D3DMetal pipeline shim
-#  A small Mac library in front of Apple's D3DMetal (GPTK 4.0b3) that repairs what it gets
-#  wrong for some DirectX 12 games: refused dual-source pipelines (option fix), aliased
-#  heap resources (no-aliasing) and missing GPU timestamps (timestamps). Without an option
-#  it only watches: <bottle>/logs/d3dm-pso-<pid>.log. Background: docs/d3dmetal-pso-fix.md
-#  Use (one bottle):  gamey bottle feature add <bottle> d3dmetal-pso-fix --option fix
+#  A small Mac library in front of Apple's D3DMetal (GPTK 4.0b3) that repairs what it gets wrong.
+#  DirectX 12 options (Overwatch 2): fix (refused dual-source pipelines), no-aliasing, timestamps.
+#  DirectX 11 + 12 (Arknights: Endfield): frame-latency. Without an option it only watches:
+#  <bottle>/logs/d3dm-pso-<pid>.log. Each option's scope says its DirectX. Background: docs/d3dmetal-pso-fix.md
+#  Use:  - feature: d3dmetal-pso-fix   with the options your game needs
 # ─────────────────────────────────────────────────────────────
 name: D3DMetal pipeline shim
-description: Repairs what D3DMetal gets wrong for some DirectX 12 games (refused dual-source pipelines, missing GPU timestamps); logging via debug tags.
+description: Repairs what D3DMetal gets wrong for some games (DirectX 12 pipelines, aliasing and timestamps; the swap chain's frame latency); logging via debug tags.
 author: Gamey
 kind: feature
+version: 1
+scope:
+  graphics_api:
+    - dx11
+    - dx12
 
 needs_engine:
   - d3dmetal
@@ -2480,15 +2485,21 @@ environment:
 options:
   fix:
     description: Repairs the refused pipelines; the missing second shader output is treated as 1, so nothing gets darker.
+    scope:
+      graphics_api: dx12
     environment:
       GAMEY_PSO_MODE: "fix"
       GAMEY_PSO_SRC1: "one"
   no-aliasing:
     description: Gives every placed resource its own memory instead of a shared D3D12 heap. Fixes the black 3D scene with AMD FSR 2.2 in Overwatch 2 (D3DMetal mixes up overlapping resources). Costs memory (OW2 ~3 GB).
+    scope:
+      graphics_api: dx12
     environment:
       GAMEY_PSO_NO_ALIASING: "1"
   timestamps:
     description: Gives the game working GPU timestamps (real clock, measured GPU times) instead of D3DMetal's 60 Hz and empty queries – e.g. for Dynamic Render Scale.
+    scope:
+      graphics_api: dx12
     environment:
       GAMEY_PSO_TIMESTAMPS: "1"
   frame-latency:
@@ -2503,7 +2514,7 @@ debug:
     environment:
       GAMEY_PSO_LOG_QUERIES: "1"
   pso-record:
-    description: Saves, per DirectX 11 game, every distinct pipeline it draws with (shaders, colour formats, blend state, vertex layout) and the shader bytecode under the bottle's warmup folder, so a warm-up can compile them before the next start.
+    description: Saves, per DirectX 11 game, every distinct pipeline it draws with (shaders, colour formats, blend state, vertex layout) and the shader bytecode under the bottle's warmup folder – the recording the shader-warmup feature keeps on, here for one run.
     kind: log
     environment:
       GAMEY_PSO_RECORD_DIR: "{bottle}/warmup/record"

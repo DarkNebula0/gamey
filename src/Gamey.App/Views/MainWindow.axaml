@@ -72,6 +72,12 @@
             </ComboBox>
             <TextBlock Text="{Binding SelectedInstall.Description}" Opacity="0.6" FontSize="12" TextWrapping="Wrap" MaxWidth="560" HorizontalAlignment="Left" />
           </StackPanel>
+          <TextBlock Text="{Binding TestedNote}" IsVisible="{Binding TestedNote, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                     Classes.changed="{Binding ChangedSinceTested}" FontSize="12" Opacity="0.7" TextWrapping="Wrap" MaxWidth="560" HorizontalAlignment="Left">
+            <TextBlock.Styles>
+              <Style Selector="TextBlock.changed"><Setter Property="Foreground" Value="DarkOrange" /><Setter Property="Opacity" Value="1" /></Style>
+            </TextBlock.Styles>
+          </TextBlock>
           <Button Content="{Binding ActionLabel}" Command="{Binding ActCommand}" IsEnabled="{Binding CanAct}"
                   FontSize="18" Padding="36,10" HorizontalAlignment="Left" />
           <TextBlock Text="{Binding Message}" TextWrapping="Wrap" MaxWidth="560" Foreground="SteelBlue" HorizontalAlignment="Left" />
@@ -251,6 +257,12 @@
                   <Button Content="{Binding DeleteLabel}" Command="{Binding DeleteCommand}" IsEnabled="{Binding HasSelection}" />
                   <Button Content="Open folder" Command="{Binding OpenFolderCommand}" IsEnabled="{Binding HasSelection}" />
                   <Button Content="Refresh" Command="{Binding RefreshCommand}" />
+                </StackPanel>
+                <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="16" Margin="0,8,0,0" IsVisible="{Binding CommandQAvailable}">
+                  <CheckBox Content="Quit with ⌘Q" IsChecked="{Binding CommandQOn}" IsEnabled="{Binding HasSelection}"
+                            ToolTip.Tip="⌘Q quits the game or launcher in front, like a Mac app (Wine's own shortcut is ⌘⌥Q). Applies from the next start of a program." />
+                  <CheckBox Content="…but not the game itself" IsChecked="{Binding CommandQNotInGame}" IsEnabled="{Binding CommandQOn}"
+                            ToolTip.Tip="For shooters: the game gets ⌘Q as a normal key and can't be quit by accident; its launcher still quits with ⌘Q." />
                 </StackPanel>
                 <TextBlock DockPanel.Dock="Top" Text="{Binding Message}" TextWrapping="Wrap" Margin="0,8" Foreground="SteelBlue" />
                 <views:ProgramsPanel DockPanel.Dock="Top" DataContext="{Binding Programs}" Margin="0,0,0,8" />

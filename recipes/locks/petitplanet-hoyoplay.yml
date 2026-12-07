@@ -1,0 +1,48 @@
+# ─────────────────────────────────────────────────────────────
+#  Tested: petitplanet-hoyoplay
+#  What petitplanet-hoyoplay was last tested with. Written by Gamey, don't edit it by hand.
+#  After testing the game again:  gamey recipe lock petitplanet-hoyoplay --note "…"
+# ─────────────────────────────────────────────────────────────
+name: "Tested: petitplanet-hoyoplay"
+description: The engine, runtimes, features and patches petitplanet-hoyoplay was last tested with.
+author: Gamey
+kind: lock
+recipe: petitplanet-hoyoplay
+tested: "2026-12-07"
+note: "HoYoPlay installs and starts the game; DX11 + shader warm-up (14,342 pipelines), login pages, DPI, Cmd-Q quit all checked while playing the tutorial; DX12 not possible (D3D11On12)"
+engine: "cx-wine-26.3 35efbf45"
+
+runtimes:
+  d3dmetal: "4.0-beta3 slim"
+
+features:
+  command-q: "v2 dccee8702d80"
+  d3dmetal-pso-fix: "v1 0ab79365514e"
+  game-arguments: "v1 0a66fa921073"
+  game-mode: "v1 dd2729881d37"
+  hoyo-sdk-webview: "v1 e6092e7fc91a"
+  hoyoplay-client: "v1 0cf63726deb7"
+  hoyoplay-dpi: "v1 4d55f5556686"
+  metal: "v1 bde781688d2c hud"
+  metalfx-dlss: "v1 413200464a71 nvidia"
+  msync-fixes: "v1 1f18c38cca00"
+  object-directory-fix: "v1 b5e8e883b1ca"
+  raw-mouse: "v1 ed9f98d0a792"
+  retina: "v1 e182be7e499e"
+  rosetta-compat: "v1 9247cb6a6e94"
+  shader-warmup: "v1 daf82e359fd7"
+  smooth-registry-save: "v1 005701ecea43"
+
+patches:
+  wine-d3dkmt-queryregistry: "v1 3ac0739b9fc7"
+  wine-kernelbase-append-game-arguments: "v1 89f1601c8ead"
+  wine-kernelbase-hide-registry-values: "v1 3c3d924a3ba9"
+  wine-mouselook: "v1 4e9d4ab2aff6"
+  wine-msync-server-waiter-node: "v1 77585d52f2cd"
+  wine-msync-waitall-rollback: "v1 954453a491a6"
+  wine-ntdll-syscall-log: "v1 6954daf1e960"
+  wine-portable-directory-boolean: "v1 9c7f811b1eb8"
+  wine-server-registry-save: "v1 8f89556d5daf"
+  wine-v1-canvas: "v1 33d57c155761"
+  wine-win32u-display-log: "v1 802740252933"
+  wine-winemac-command-q: "v2 704d20b1f03c"

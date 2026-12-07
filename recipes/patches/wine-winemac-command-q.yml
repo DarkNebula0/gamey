@@ -1,0 +1,137 @@
+# ─────────────────────────────────────────────────────────────
+#  Patch wine-winemac-command-q
+#  Wine puts its Quit menu item on Command-Option-Q, so a plain Command-Q reaches the Windows
+#  program as a key press and closes nothing. With WINEMAC_COMMAND_Q=1 the item answers to
+#  Command-Q, except in the programs named in WINEMAC_COMMAND_Q_EXCEPT ("Game.exe;Other.exe").
+#  Quit is Wine's own (WM_QUERYENDSESSION/WM_ENDSESSION, then the program ends); launchers refuse it
+#  to stay in the tray, so WINEMAC_COMMAND_Q_FORCE=1 ends them anyway after WM_ENDSESSION (they can save).
+#  Read when a program starts, so it can change from one start to the next. Off when unset.
+#  Touches: dlls/winemac.drv (cocoa_app.m, dllmain.c, macdrv_cocoa.h, macdrv_main.c)
+#  Written by Gamey.
+# ─────────────────────────────────────────────────────────────
+name: "winemac: Command-Q quits"
+description: Command-Q quits the Windows program in front like a Mac app (WINEMAC_COMMAND_Q=1), instead of Wine's Command-Option-Q, also when it would rather stay running (WINEMAC_COMMAND_Q_FORCE=1); programs can be left out.
+author: Gamey
+kind: patch
+version: 2
+scope: generic
+target: wine
+base: crossover-26.3
+license: LGPL-2.1-or-later
+source:
+  sha256: 704d20b1f03c6c55aff07cb63be8a08a6ec74b99e5bc3a6fa23f577b47b71f5b
+  strip: 1
+  diff: |
+    diff --git a/dlls/winemac.drv/cocoa_app.m b/dlls/winemac.drv/cocoa_app.m
+    --- a/dlls/winemac.drv/cocoa_app.m
+    +++ b/dlls/winemac.drv/cocoa_app.m
+    @@ -364,7 +364,9 @@
+                 else
+                     title = WineLocalizedString(STRING_MENU_ITEM_QUIT);
+                 item = [submenu addItemWithTitle:title action:@selector(terminate:) keyEquivalent:@"q"];
+    -            [item setKeyEquivalentModifierMask:NSEventModifierFlagCommand | NSEventModifierFlagOption];
+    +            // Gamey: Command-Q quits when the bottle asks for it (WINEMAC_COMMAND_Q), else Wine's Command-Option-Q.
+    +            [item setKeyEquivalentModifierMask:command_q_quits ? NSEventModifierFlagCommand
+    +                                                               : NSEventModifierFlagCommand | NSEventModifierFlagOption];
+                 item = [[[NSMenuItem alloc] init] autorelease];
+                 [item setTitle:WineLocalizedString(STRING_MENU_WINE)];
+                 [item setSubmenu:submenu];
+    diff --git a/dlls/winemac.drv/dllmain.c b/dlls/winemac.drv/dllmain.c
+    --- a/dlls/winemac.drv/dllmain.c
+    +++ b/dlls/winemac.drv/dllmain.c
+    @@ -43,6 +43,7 @@
+         DWORD               flags;
+         BOOL                result;
+         BOOL                replied;
+    +    BOOL                force;      /* Gamey: WINEMAC_COMMAND_Q_FORCE, a refusal doesn't stop the quit */
+     };
+     
+     
+    @@ -128,6 +129,14 @@
+             if (!result && !IsWindow(hwnd))
+             {
+                 TRACE("win %p no longer exists; ignoring apparent refusal\n", hwnd);
+    +            result = TRUE;
+    +        }
+    +
+    +        /* Gamey: launchers refuse to quit so they can stay in the tray; with WINEMAC_COMMAND_Q_FORCE the
+    +           program still gets WM_ENDSESSION (session ending, so it can save) and is ended. */
+    +        if (!result && qi->force)
+    +        {
+    +            FIXME("win %p refused to quit; quitting anyway (WINEMAC_COMMAND_Q_FORCE)\n", hwnd);
+                 result = TRUE;
+             }
+     
+    @@ -210,6 +219,11 @@
+         qi->flags = params->flags;
+         qi->result = TRUE;
+         qi->replied = FALSE;
+    +    {
+    +        WCHAR force[2] = {0};
+    +        qi->force = GetEnvironmentVariableW(L"WINEMAC_COMMAND_Q_FORCE", force, ARRAY_SIZE(force)) &&
+    +                    (force[0] == '1' || force[0] == 'y' || force[0] == 'Y');
+    +    }
+     
+         for (i = 0; i < qi->count; i++)
+         {
+    diff --git a/dlls/winemac.drv/macdrv_cocoa.h b/dlls/winemac.drv/macdrv_cocoa.h
+    --- a/dlls/winemac.drv/macdrv_cocoa.h
+    +++ b/dlls/winemac.drv/macdrv_cocoa.h
+    @@ -137,6 +137,7 @@
+     extern bool right_option_is_alt;
+     extern bool left_command_is_ctrl;
+     extern bool right_command_is_ctrl;
+    +extern bool command_q_quits;
+     extern bool allow_immovable_windows;
+     extern bool use_confinement_cursor_clipping;
+     extern bool cursor_clipping_locks_windows;
+    diff --git a/dlls/winemac.drv/macdrv_main.c b/dlls/winemac.drv/macdrv_main.c
+    --- a/dlls/winemac.drv/macdrv_main.c
+    +++ b/dlls/winemac.drv/macdrv_main.c
+    @@ -52,6 +52,7 @@
+     bool right_option_is_alt = false;
+     bool left_command_is_ctrl = false;
+     bool right_command_is_ctrl = false;
+    +bool command_q_quits = false;
+     BOOL allow_software_rendering = FALSE;
+     bool allow_immovable_windows = true;
+     bool use_confinement_cursor_clipping = true;
+    @@ -354,6 +355,36 @@
+         if (!get_config_key(hkey, appkey, "RightCommandIsCtrl", buffer, sizeof(buffer)))
+             right_command_is_ctrl = IS_OPTION_TRUE(buffer[0]);
+     
+    +    /* Gamey: Command-Q quits like in a Mac app, instead of Wine's Command-Option-Q. Read from the
+    +       environment, so it can change from one start to the next: WINEMAC_COMMAND_Q=1 switches it on,
+    +       WINEMAC_COMMAND_Q_EXCEPT="Game.exe;Other.exe" keeps it off for those programs (case ignored). */
+    +    {
+    +        const char *on = getenv("WINEMAC_COMMAND_Q"), *except = getenv("WINEMAC_COMMAND_Q_EXCEPT");
+    +
+    +        command_q_quits = on && IS_OPTION_TRUE(on[0]);
+    +        if (command_q_quits && except && *except)
+    +        {
+    +            const char *entry = except;
+    +            while (*entry)
+    +            {
+    +                const char *end = strchr(entry, ';');
+    +                size_t elen = end ? (size_t)(end - entry) : strlen(entry), i;
+    +
+    +                for (i = 0; i < elen && appname[i]; i++)
+    +                {
+    +                    char a = appname[i] < 0x80 ? (char)appname[i] : '?', e = entry[i];
+    +                    if (a >= 'A' && a <= 'Z') a += 'a' - 'A';
+    +                    if (e >= 'A' && e <= 'Z') e += 'a' - 'A';
+    +                    if (a != e) break;
+    +                }
+    +                if (elen && i == elen && !appname[i]) command_q_quits = false;
+    +                if (!end) break;
+    +                entry = end + 1;
+    +            }
+    +        }
+    +        if (on) FIXME("Command-Q %s for %s\n", command_q_quits ? "quits" : "is off", debugstr_w(appname));
+    +    }
+    +
+         if (left_command_is_ctrl && right_command_is_ctrl && !left_option_is_alt && !right_option_is_alt)
+             WARN("Both Command keys have been mapped to Control. There is no way to "
+                  "send an Alt key to Windows applications. Consider enabling "
+provides:
+  - command-q

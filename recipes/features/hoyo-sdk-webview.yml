@@ -1,0 +1,22 @@
+# ─────────────────────────────────────────────────────────────
+#  HoYoverse SDK web pages
+#  The HoYoverse SDK inside the game (login, age check, codes) draws web pages with
+#  Chromium. Its A/B config saves a render method (OSR_LEGACY) in the game's registry;
+#  with it the pages stay blank until refreshed several times. yaagl deletes that value
+#  before every start; here Wine never shows it to the game, so the SDK keeps its default.
+#  Needs an engine patch, so Gamey builds a special engine.
+#  Use:  - feature: hoyo-sdk-webview
+# ─────────────────────────────────────────────────────────────
+name: HoYoverse SDK web pages
+description: The game's login and account pages load the first time, because the SDK never reads the render method its A/B test saved.
+author: Gamey
+kind: feature
+version: 1
+scope:
+  launcher: hoyoplay
+
+patches:
+  - patch: wine-kernelbase-hide-registry-values
+
+environment:
+  WINE_REG_HIDE_HOYO_WEBVIEW: "MIHOYOSDK_WEBVIEW_RENDER_METHOD_*;HOYO_WEBVIEW_RENDER_METHOD_ABTEST_*"

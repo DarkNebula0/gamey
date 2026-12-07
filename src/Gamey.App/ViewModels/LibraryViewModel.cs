@@ -50,6 +50,9 @@ public partial class LibraryViewModel : ViewModelBase
     [ObservableProperty] public partial GameCard? Selected { get; set; }
     [ObservableProperty] public partial InstallChoice? SelectedInstall { get; set; }
     [ObservableProperty] public partial string Message { get; set; } = "";
+    /// <summary>Whether the chosen setup still uses what it was tested with (its lock), in one line; empty without a lock.</summary>
+    [ObservableProperty] public partial string TestedNote { get; set; } = "";
+    [ObservableProperty] public partial bool ChangedSinceTested { get; set; }
     [ObservableProperty] public partial bool IsBusy { get; set; }
     [ObservableProperty] public partial string Empty { get; set; } = "";
     /// <summary>Filters the games by name, description and where you can get them.</summary>
@@ -351,6 +354,32 @@ public partial class LibraryViewModel : ViewModelBase
             foreach (var i in Selected.Game.Installs) Installs.Add(new InstallChoice(i.Name ?? "", i.Description ?? ""));
         SelectedInstall = Installs.FirstOrDefault();
         Notify();
+    }
+
+    partial void OnSelectedInstallChanged(InstallChoice? value) => ShowTested();
+
+    /// <summary>
+    /// Shared features and patches can change for another game. The setup's lock says what it was tested with; when something it
+    /// uses changed since, the player sees that before pressing Play (the game may still work, it just wasn't tried).
+    /// </summary>
+    private void ShowTested()
+    {
+        TestedNote = ""; ChangedSinceTested = false;
+        if (Selected is null) return;
+        var bottle = Library.BottlesOf(Selected.Game, _bottles.Service.List()).FirstOrDefault();
+        var recipe = bottle?.Config.Recipe ?? Selected.Game.Installs.FirstOrDefault(i => i.Name == SelectedInstall?.Name)?.Recipe;
+        if (recipe is null || !File.Exists(System.IO.Path.Combine(_recipesRoot, recipe + ".yml"))) return;
+        try
+        {
+            var file = System.IO.Path.Combine(_recipesRoot, recipe + ".yml");
+            var r = new RecipeResolver(_recipesRoot).Resolve(File.ReadAllText(file), file);
+            if (r.LockTested is null) return;
+            ChangedSinceTested = r.ChangedSinceTested;
+            TestedNote = r.ChangedSinceTested
+                ? $"Shared fixes changed since this setup was tested ({r.LockTested}): {string.Join("; ", r.UntestedChanges.Take(3))}{(r.UntestedChanges.Count > 3 ? $"; and {r.UntestedChanges.Count - 3} more" : "")}. It may work fine, it just wasn't tried yet."
+                : $"Tested {r.LockTested} with the fixes it uses now.";
+        }
+        catch (Exception) { /* the Recipes tab shows what is wrong with the recipe */ }
     }
 
     private void Notify()

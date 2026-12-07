@@ -103,6 +103,23 @@ public class AssetStoreTests : IDisposable
     }
 
     [Fact]
+    public void A_named_block_can_be_a_single_file_and_its_stamp_follows_the_file()
+    {
+        // HoYoverse games (Petit Planet) keep every .blk in one folder: the recipe names the files that hold shaders.
+        var data = Path.Combine(_root, "blocks00");
+        Directory.CreateDirectory(data);
+        var file = Path.Combine(data, "12345678.blk");
+        File.WriteAllBytes(file, new byte[100]);
+        Assert.Equal(["12345678.blk"], AssetStore.BlocksToRead(data, ["12345678.blk", "99999999.blk"]));
+
+        var a = AssetStore.StampOf(file, "v1");
+        Assert.Equal(a, AssetStore.StampOf(file, "v1"));
+        Assert.NotEqual(a, AssetStore.StampOf(file, "v2"));
+        File.WriteAllBytes(file, new byte[200]);                              // a game update rewrites the block
+        Assert.NotEqual(a, AssetStore.StampOf(file, "v1"));
+    }
+
+    [Fact]
     public void Without_a_list_only_small_blocks_are_read_and_a_list_wins()
     {
         var data = Data(_root, ("SMALL", 100), ("BIG", 5000), ("OTHER", 50));

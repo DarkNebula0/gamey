@@ -30,6 +30,42 @@ public class WarmupPlannerTests : IDisposable
 
     private AssetCatalog Scan() { var c = new AssetCatalog(); c.Scan(Path.Combine(_root, "assets")); return c; }
 
+    /// <summary>One stage as its own program (Unity 2022 player sub-programs, Petit Planet): its own blob index and keywords.</summary>
+    private void Stage(string shader, int pass, int blob, byte[] code, params string[] keywords)
+    {
+        var dir = Path.Combine(_root, "assets", shader + ".shader.bytecode");
+        Directory.CreateDirectory(dir);
+        var f = Path.Combine(dir, $"{blob:0000}_d3d_program.dxbc");
+        File.WriteAllBytes(f, code);
+        var kw = string.Join(',', keywords.Select(k => "\"" + k + "\""));
+        File.WriteAllText(f + ".metadata.json", $"{{\"SourceSubShaderIndex\":0,\"SourcePassIndex\":{pass},\"SourcePassName\":\"P{pass}\",\"SourceProgramBlobIndex\":{blob},\"SourceSubProgramIndex\":{blob},\"SourceCompiledKeywords\":[{kw}],\"SourceLocalKeywords\":[]}}");
+    }
+
+    [Fact]
+    public void Separate_stage_programs_are_paired_per_pass_by_their_keywords()
+    {
+        // Petit Planet's ProxyUber: the vertex stage strips the keywords only the pixel stage uses.
+        var vPlain = TestDxbc.Vertex(Mesh);
+        var vArray = TestDxbc.Vertex(Skinned);
+        Stage("Uber", 0, 1, vPlain);
+        Stage("Uber", 0, 2, vArray, "_USE_TEXTURE_ARRAY");
+        Stage("Uber", 0, 3, TestDxbc.Pixel(1));
+        Stage("Uber", 0, 4, TestDxbc.Pixel(2), "_USE_TEXTURE_ARRAY");
+        Stage("Uber", 0, 5, TestDxbc.Pixel(3), "_USE_EMISSION", "_USE_TEXTURE_ARRAY");
+        Stage("Uber", 0, 6, TestDxbc.Pixel(4), "_HLOD_FADE_ON");
+        Stage("Uber", 1, 7, TestDxbc.Pixel(5));                         // another pass: never paired with pass 0's vertex stages
+
+        var c = Scan();
+        string H(byte[] b) => Dxbc.HashText(b);
+        var pairs = c.Pairs.Select(p => (p.Vs, p.Ps)).ToHashSet();
+        Assert.Equal(4, pairs.Count);
+        Assert.Contains((H(vPlain), H(TestDxbc.Pixel(1))), pairs);
+        Assert.Contains((H(vArray), H(TestDxbc.Pixel(2))), pairs);
+        Assert.Contains((H(vArray), H(TestDxbc.Pixel(3))), pairs);       // largest vertex keyword set inside the pixel one
+        Assert.Contains((H(vPlain), H(TestDxbc.Pixel(4))), pairs);       // a pixel-only keyword: the plain vertex stage
+        Assert.DoesNotContain(c.Pairs, p => p.Ps == H(TestDxbc.Pixel(5)));
+    }
+
     [Fact]
     public void Stage_is_read_from_the_bytecode_and_the_hash_matches_the_shim()
     {

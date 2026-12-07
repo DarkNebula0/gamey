@@ -1,5 +1,6 @@
 using System.Text;
 using Gamey.Core.Engines;
+using Gamey.Core.Util;
 
 namespace Gamey.Core.Bottles;
 
@@ -147,5 +148,43 @@ public sealed partial class BottleService
         var server = Path.Combine(Path.GetDirectoryName(plan.Wine)!, "wineserver");
         if (!File.Exists(server)) throw new BottleException($"Couldn't find wineserver next to {plan.Wine}.");
         await _runner.RunAsync(new WineCommand(server, ["-k"], plan.Env, plan.Bottle.Layout.Root), ct).ConfigureAwait(false);
+        await KillLeftoversAsync(plan.Bottle.Layout.Prefix, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// wineserver -k only reaches processes still connected to it. One that lost its server (an earlier start whose
+    /// wineserver went away) keeps running and its window stays open – Petit Planet ended up with two HoYoPlays. Windows
+    /// programs show up in ps with a Windows path (C:\…); those with files open in this bottle's prefix are closed.
+    /// </summary>
+    public static async Task KillLeftoversAsync(string prefix, CancellationToken ct)
+    {
+        await Task.Delay(1500, ct).ConfigureAwait(false);   // let wineserver -k finish first
+        var ps = await Proc.RunAsync("/bin/ps", ["-axo", "pid=,command="], ct: ct).ConfigureAwait(false);
+        var candidates = LeftoverCandidates(ps.Stdout).ToList();
+        if (candidates.Count == 0) return;
+        var lsof = await Proc.RunAsync("/usr/sbin/lsof", ["-p", string.Join(",", candidates), "-Fpn"], ct: ct).ConfigureAwait(false);
+        foreach (var pid in PidsUsing(lsof.Stdout, prefix))
+            try { System.Diagnostics.Process.GetProcessById(pid).Kill(); } catch (Exception) { /* already gone */ }
+    }
+
+    /// <summary>Processes whose command line starts with a Windows drive path, the way Wine shows its programs.</summary>
+    public static IEnumerable<int> LeftoverCandidates(string psOutput) =>
+        psOutput.Split('\n', StringSplitOptions.RemoveEmptyEntries)
+            .Select(l => l.Trim().Split(' ', 2))
+            .Where(f => f.Length == 2 && f[1].Length > 3 && char.IsLetter(f[1][0]) && f[1][1] == ':' && f[1][2] == '\\')
+            .Select(f => int.TryParse(f[0], out var n) ? n : 0).Where(n => n > 0);
+
+    /// <summary>From lsof -Fpn output: the processes with a file open inside <paramref name="prefix"/>.</summary>
+    public static IEnumerable<int> PidsUsing(string lsofOutput, string prefix)
+    {
+        var root = prefix.TrimEnd('/') + "/";
+        var pid = 0;
+        var hit = new HashSet<int>();
+        foreach (var line in lsofOutput.Split('\n'))
+        {
+            if (line.StartsWith('p')) int.TryParse(line[1..], out pid);
+            else if (line.StartsWith('n') && pid > 0 && line[1..].StartsWith(root, StringComparison.Ordinal)) hit.Add(pid);
+        }
+        return hit;
     }
 }

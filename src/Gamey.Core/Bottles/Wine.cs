@@ -35,6 +35,22 @@ public sealed class ProcessWineRunner : IWineRunner
         return restore + "log=$1; shift; \"$@\" >>\"$log\" 2>&1 </dev/null & echo $!";
     }
 
+    /// <summary>
+    /// Variables of the Mac's environment that Wine would hand to Windows programs as Windows settings, with a meaning
+    /// there. NoDefaultCurrentDirectoryInExePath (set by some Mac tools, e.g. Claude Code's shell) stops CreateProcess
+    /// from looking in the current directory: the Petit Planet installer then can't find the 7z.exe it unpacked
+    /// ("zip file size is 0").
+    /// </summary>
+    public static readonly string[] HostOnlyVariables = ["NoDefaultCurrentDirectoryInExePath"];
+
+    /// <summary>The Mac's environment without <see cref="HostOnlyVariables"/>, then the bottle's own settings.</summary>
+    public static void ApplyEnvironment(ProcessStartInfo psi, IReadOnlyDictionary<string, string> env)
+    {
+        foreach (var name in HostOnlyVariables)
+            if (!env.ContainsKey(name)) psi.Environment.Remove(name);
+        foreach (var (k, v) in env) psi.Environment[k] = v;
+    }
+
     /// <summary>Starts the program in the background through the shell, so it outlives Gamey; output goes to the log. Returns "pid N".</summary>
     private static async Task<WineResult> StartDetachedAsync(WineCommand command, CancellationToken ct)
     {
@@ -45,7 +61,7 @@ public sealed class ProcessWineRunner : IWineRunner
         psi.ArgumentList.Add(command.DetachLog!);
         psi.ArgumentList.Add(command.Program);
         foreach (var a in command.Args) psi.ArgumentList.Add(a);
-        foreach (var (k, v) in command.Env) psi.Environment[k] = v;
+        ApplyEnvironment(psi, command.Env);
         try
         {
             using var p = Process.Start(psi)!;
@@ -67,7 +83,7 @@ public sealed class ProcessWineRunner : IWineRunner
             UseShellExecute = false,
         };
         foreach (var a in command.Args) psi.ArgumentList.Add(a);
-        foreach (var (k, v) in command.Env) psi.Environment[k] = v;
+        ApplyEnvironment(psi, command.Env);
 
         using var p = new Process { StartInfo = psi };
         var output = new StringBuilder();

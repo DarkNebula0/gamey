@@ -8,6 +8,9 @@ name: "msync: correct rollback of a lost wait-for-all"
 description: Games that wait for several objects at once (Unity's job threads) don't lose or wrongly own a mutex.
 author: Endfield_FineWine (stoicswe)
 kind: patch
+version: 1
+scope:
+  sync: msync
 target: wine
 base: crossover-26.3
 license: LGPL-2.1-or-later

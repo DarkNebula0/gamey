@@ -1,0 +1,19 @@
+# ─────────────────────────────────────────────────────────────
+#  Game arguments through its launcher
+#  When a launcher starts the game, the recipe's launch.arguments never reach it. With this
+#  Wine adds arguments to a program by its file name while it is being started, read from
+#  every WINE_APPEND_ARGS_<name> variable  ("Game.exe= -arg1 -arg2;Other.exe= -arg").
+#  Game files stay untouched. Each feature that uses it takes its own <name> (unity-d3d12:
+#  WINE_APPEND_ARGS_UNITY_D3D12, hoyoplay-client: WINE_APPEND_ARGS_HOYOPLAY), so they add up.
+#  Needs an engine patch, so Gamey builds a special engine.
+#  Use:  - feature: game-arguments   plus  environment: WINE_APPEND_ARGS_MYGAME: "{game_program}= -arg"
+# ─────────────────────────────────────────────────────────────
+name: Game arguments through its launcher
+description: A game that its own launcher starts still gets the arguments the recipe asks for (WINE_APPEND_ARGS_<name>), without touching game or launcher files.
+author: Gamey
+kind: feature
+version: 1
+scope: generic
+
+patches:
+  - patch: wine-kernelbase-append-game-arguments

@@ -4,7 +4,7 @@ namespace Gamey.Core.Recipes;
 public static class RecipeGroups
 {
     /// <summary>Kinds in the order they are listed. "recipe" are the setups (files directly in the recipes folder).</summary>
-    public static readonly string[] Order = [KeyHints.Game, KeyHints.Recipe, KeyHints.Feature, KeyHints.Engine, KeyHints.Patch, KeyHints.Runtime, KeyHints.Test];
+    public static readonly string[] Order = [KeyHints.Game, KeyHints.Recipe, KeyHints.Feature, KeyHints.Engine, KeyHints.Patch, KeyHints.Runtime, KeyHints.Test, KeyHints.Lock];
 
     public static string Title(string kind) => kind switch
     {
@@ -15,6 +15,7 @@ public static class RecipeGroups
         KeyHints.Patch => "Patches – building blocks",
         KeyHints.Runtime => "Runtimes – building blocks",
         KeyHints.Test => "Tests",
+        KeyHints.Lock => "Locks – what each setup was tested with",
         _ => kind,
     };
 
@@ -28,6 +29,7 @@ public static class RecipeGroups
         KeyHints.Patch => "Changes to Wine's source that features need.",
         KeyHints.Runtime => "Graphics components such as D3DMetal.",
         KeyHints.Test => "Measurements that show a feature really helps.",
+        KeyHints.Lock => "Written by gamey recipe lock. A setup whose shared features changed since then says so.",
         _ => "",
     };
 
@@ -43,6 +45,7 @@ public static class RecipeGroups
         KeyHints.Runtime => "⬇",
         KeyHints.Test => "✓",
         KeyHints.Recipe => "▤",
+        KeyHints.Lock => "≡",
         _ => "",
     };
 

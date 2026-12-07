@@ -1,0 +1,133 @@
+# ─────────────────────────────────────────────────────────────
+#  Patch wine-kernelbase-append-game-arguments
+#  CreateProcess adds arguments to a program by its file name, read from every variable named
+#  WINE_APPEND_ARGS or WINE_APPEND_ARGS_<name>  ("Game.exe= -arg1 -arg2;Other.exe= -arg").
+#  One variable per feature, so they don't overwrite each other. CrossOver's and Proton's
+#  hack_append_command_line does the same from a fixed table in the source.
+#  Touches: dlls/kernelbase/process.c
+#  Written by Gamey for Petit Planet (HoYoPlay starts the game and passes no arguments of ours).
+# ─────────────────────────────────────────────────────────────
+name: "kernelbase: arguments for a launcher-started program"
+description: A program its launcher starts still gets the arguments Gamey asks for (WINE_APPEND_ARGS, WINE_APPEND_ARGS_*), without changing the game's or the launcher's files.
+author: Gamey (after CrossOver's hack_append_command_line)
+kind: patch
+version: 1
+scope: generic
+target: wine
+base: crossover-26.3
+license: LGPL-2.1-or-later
+source:
+  sha256: 89f1601c8eadf8da74bb7df92a1237c94761b3448a9c14d2510d3b0463273409
+  strip: 1
+  diff: |
+    diff --git a/dlls/kernelbase/process.c b/dlls/kernelbase/process.c
+    --- a/dlls/kernelbase/process.c
+    +++ b/dlls/kernelbase/process.c
+    @@ -497,9 +497,88 @@
+         RtlFreeHeap( GetProcessHeap(), 0, cur_dirW );
+         RtlFreeUnicodeString( &desktopW );
+         RtlFreeUnicodeString( &titleW );
+    +    return ret;
+    +}
+    +
+    +/***********************************************************************
+    + *           append_args_from
+    + *
+    + * Gamey: one value of WINE_APPEND_ARGS, "Game.exe= -arg1 -arg2;Other.exe= -arg". Returns cmd_line with
+    + * the arguments for base added (a new string, the caller frees it), or NULL when there is nothing to add.
+    + */
+    +static WCHAR *append_args_from( const WCHAR *value, const WCHAR *base, const WCHAR *cmd_line )
+    +{
+    +    WCHAR *copy, *entry, *next, *args, *ret = NULL;
+    +    DWORD len = lstrlenW( value ) + 1;
+    +
+    +    if (!(copy = HeapAlloc( GetProcessHeap(), 0, len * sizeof(WCHAR) ))) return NULL;
+    +    lstrcpyW( copy, value );
+    +
+    +    for (entry = copy; *entry; entry = next)
+    +    {
+    +        if ((next = wcschr( entry, ';' ))) *next++ = 0;
+    +        else next = entry + lstrlenW( entry );
+    +        if (!(args = wcschr( entry, '=' ))) continue;
+    +        *args++ = 0;
+    +        while (*entry == ' ') entry++;
+    +        if (lstrcmpiW( entry, base )) continue;
+    +        while (*args == ' ') args++;
+    +        if (!*args || wcsstr( cmd_line, args )) break;  /* nothing to add, or already there */
+    +
+    +        len = lstrlenW( cmd_line ) + 1 + lstrlenW( args ) + 1;
+    +        if ((ret = HeapAlloc( GetProcessHeap(), 0, len * sizeof(WCHAR) )))
+    +        {
+    +            lstrcpyW( ret, cmd_line );
+    +            lstrcatW( ret, L" " );
+    +            lstrcatW( ret, args );
+    +            FIXME( "appending %s to the command line of %s\n", debugstr_w(args), debugstr_w(base) );
+    +        }
+    +        break;
+    +    }
+    +    HeapFree( GetProcessHeap(), 0, copy );
+         return ret;
+     }
+     
+    +/***********************************************************************
+    + *           append_game_arguments
+    + *
+    + * Gamey: like CrossOver's hack_append_command_line, but the table comes from the environment, so a
+    + * program its launcher starts can get arguments without touching its files. Every variable named
+    + * WINE_APPEND_ARGS or WINE_APPEND_ARGS_<anything> is read (one per feature, so they don't overwrite
+    + * each other):
+    + *   WINE_APPEND_ARGS_UNITY="Game.exe= -arg1 -arg2;Other.exe= -arg"
+    + * The program is matched by its file name (case ignored). Returns a new command line, or NULL.
+    + */
+    +static WCHAR *append_game_arguments( const WCHAR *app_name, const WCHAR *cmd_line )
+    +{
+    +    static const WCHAR prefix[] = L"WINE_APPEND_ARGS";
+    +    const DWORD prefix_len = ARRAY_SIZE(prefix) - 1;
+    +    WCHAR *block, *var, *eq, *added, *ret = NULL;
+    +    const WCHAR *base, *p;
+    +
+    +    if (!app_name || !cmd_line) return NULL;
+    +    if (!(block = GetEnvironmentStringsW())) return NULL;
+    +
+    +    base = app_name;
+    +    if ((p = wcsrchr( base, '\\' ))) base = p + 1;
+    +    if ((p = wcsrchr( base, '/' ))) base = p + 1;
+    +
+    +    for (var = block; *var; var += lstrlenW( var ) + 1)
+    +    {
+    +        if (wcsncmp( var, prefix, prefix_len )) continue;
+    +        if (!(eq = wcschr( var, '=' ))) continue;
+    +        if (eq != var + prefix_len && var[prefix_len] != '_') continue;
+    +
+    +        if ((added = append_args_from( eq + 1, base, ret ? ret : cmd_line )))
+    +        {
+    +            HeapFree( GetProcessHeap(), 0, ret );
+    +            ret = added;
+    +        }
+    +    }
+    +    FreeEnvironmentStringsW( block );
+    +    return ret;
+    +}
+    +
+     /**********************************************************************
+      *           CreateProcessInternalW   (kernelbase.@)
+      */
+    @@ -545,6 +624,16 @@
+             app_name = name;
+         }
+     
+    +    /* Gamey: arguments for a program its launcher starts (WINE_APPEND_ARGS, WINE_APPEND_ARGS_*) */
+    +    {
+    +        WCHAR *appended = append_game_arguments( app_name, tidy_cmdline );
+    +        if (appended)
+    +        {
+    +            if (tidy_cmdline != cmd_line) HeapFree( GetProcessHeap(), 0, tidy_cmdline );
+    +            tidy_cmdline = appended;
+    +        }
+    +    }
+    +
+         /* CW Hack 24938 */
+         if (cmd_line && wcsstr(cmd_line, L"EpicGamesLauncher.exe"))
+         {
+provides:
+  - append-game-arguments
