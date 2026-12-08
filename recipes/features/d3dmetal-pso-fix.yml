@@ -1,7 +1,7 @@
 # ─────────────────────────────────────────────────────────────
 #  D3DMetal pipeline shim
 #  A small Mac library in front of Apple's D3DMetal (GPTK 4.0b3) that repairs what it gets wrong.
-#  DirectX 12 options (Overwatch 2): fix (refused dual-source pipelines), no-aliasing, timestamps.
+#  DirectX 12 options (Overwatch 2): fix (refused dual-source pipelines), no-aliasing, timestamps; int-targets (PRAGMATA).
 #  DirectX 11 + 12 (Arknights: Endfield): frame-latency. Without an option it only watches:
 #  <bottle>/logs/d3dm-pso-<pid>.log. Each option's scope says its DirectX. Background: docs/d3dmetal-pso-fix.md
 #  Use:  - feature: d3dmetal-pso-fix   with the options your game needs
@@ -10,7 +10,7 @@ name: D3DMetal pipeline shim
 description: Repairs what D3DMetal gets wrong for some games (DirectX 12 pipelines, aliasing and timestamps; the swap chain's frame latency); logging via debug tags.
 author: Gamey
 kind: feature
-version: 1
+version: 2
 scope:
   graphics_api:
     - dx11
@@ -152,7 +152,7 @@ native:
       }
 
       // ── pixel shader: does it write SV_Target1? (DXBC container, chunk OSG1 or OSGN) ──
-      typedef struct { int has_target1; int known; uint8_t hash[8]; int max_target; } ShaderInfo;
+      typedef struct { int has_target1; int known; uint8_t hash[8]; int max_target; uint8_t comp[8]; } ShaderInfo;   // comp: 1 uint, 2 sint, 3 float per SV_Target
 
       static void shader_info(const ShaderBytecode *bc, ShaderInfo *out)
       {
@@ -181,12 +181,13 @@ native:
               {
                   const uint8_t *el = data + 8 + e * stride;
                   if (el + stride > data + csize) break;
-                  uint32_t name_off, sem_index, reg;
-                  memcpy(&name_off, el + first, 4); memcpy(&sem_index, el + first + 4, 4); memcpy(&reg, el + first + 16, 4);
+                  uint32_t name_off, sem_index, reg, comp_type;
+                  memcpy(&name_off, el + first, 4); memcpy(&sem_index, el + first + 4, 4); memcpy(&comp_type, el + first + 12, 4); memcpy(&reg, el + first + 16, 4);
                   if (name_off >= csize) continue;
                   const char *name = (const char *)data + name_off;
                   if (strncasecmp(name, "SV_Target", 9) != 0 || name[9] != 0) continue;
                   if ((int)sem_index > out->max_target) out->max_target = (int)sem_index;
+                  if (sem_index < 8 && comp_type >= 1 && comp_type <= 3) out->comp[sem_index] = (uint8_t)comp_type;
                   if (sem_index == 1) out->has_target1 = 1;
               }
           }
@@ -212,7 +213,7 @@ native:
       // Feature numbers and offsets as in d3d12.idl: OPTIONS=0 (MinPrecisionSupport @8, 16-bit = 0x2), SHADER_MODEL=7
       // (HighestShaderModel @0), OPTIONS1=8 (WaveOps @0, WaveLaneCountMin @4, Max @8, TotalLaneCount @12), OPTIONS4=23
       // (Native16BitShaderOpsSupported @8). FSR 2 picks its FP16 and wave64 shader variants from exactly these answers.
-      enum { FEAT_OPTIONS = 0, FEAT_SHADER_MODEL = 7, FEAT_OPTIONS1 = 8, FEAT_OPTIONS4 = 23 };
+      enum { FEAT_OPTIONS = 0, FEAT_SHADER_MODEL = 7, FEAT_OPTIONS1 = 8, FEAT_OPTIONS4 = 23, FEAT_OPTIONS5 = 27 };
       typedef struct { int no_fp16, wave32, sm65; } CapsSwitches;
 
       static uint32_t rd32(const void *p, size_t off) { uint32_t v; memcpy(&v, (const uint8_t *)p + off, 4); return v; }
@@ -248,6 +249,12 @@ native:
               uint32_t n16 = rd32(data, 8);
               snprintf(desc, n, "OPTIONS4 Native16BitShaderOpsSupported=%u", n16);
               if (sw->no_fp16 && n16) { wr32(data, 8, 0); changed = 1; snprintf(changed_desc, m, "Native16BitShaderOpsSupported=0"); }
+          }
+          else if (feature == FEAT_OPTIONS5 && size >= 12)
+          {
+              // D3D12_FEATURE_DATA_D3D12_OPTIONS5 { BOOL SRVOnlyTiledResourceTier3; RenderPassesTier; RaytracingTier }
+              uint32_t tier = rd32(data, 8);
+              snprintf(desc, n, "OPTIONS5 RaytracingTier=%u (%s) RenderPassesTier=%u", tier, tier == 0 ? "not supported" : tier == 10 ? "DXR 1.0" : tier == 11 ? "DXR 1.1" : "other", rd32(data, 4));
           }
           else snprintf(desc, n, "feature=%u size=%u", feature, size);
           return changed;
@@ -377,8 +384,44 @@ native:
           }
       }
 
-      // Offset of the blend subobject in a pipeline-state stream, or -1 (none, or a subobject type the shim doesn't know).
-      static long stream_blend_offset(const StreamDesc *d)
+      // ── the second repair (GAMEY_PSO_INT_TARGETS=1): integer render targets of the other signedness ──
+      // D3D12 lets a pixel shader write uint into an _SINT target (and the reverse); the bits are the same. Metal refuses
+      // the pipeline ("output of type uint4 is not compatible with a MTLPixelFormatRGBA16Sint color attachment") and
+      // D3DMetal then draws nothing with it. The copy D3DMetal gets names the format the shader writes.
+      static int int_targets;
+      static unsigned long int_target_fixes, int_target_seen;
+      static int32_t int_target_format(int32_t fmt, int comp)
+      {
+          // DXGI_FORMAT pairs (UINT, SINT): R32G32B32A32 3/4, R16G16B16A16 12/14, R32G32 17/18, R8G8B8A8 30/32,
+          // R16G16 36/38, R32 42/43, R8G8 50/52, R16 57/59, R8 62/64
+          static const int32_t pair[][2] = { {3,4}, {12,14}, {17,18}, {30,32}, {36,38}, {42,43}, {50,52}, {57,59}, {62,64} };
+          for (size_t i = 0; i < sizeof pair / sizeof *pair; i++)
+          {
+              if (comp == 1 && fmt == pair[i][1]) return pair[i][0];
+              if (comp == 2 && fmt == pair[i][0]) return pair[i][1];
+          }
+          return fmt;
+      }
+      // Fixes formats[0..n) in place; returns how many were changed.
+      static int fix_int_targets(int32_t *formats, uint32_t n, const ShaderInfo *s)
+      {
+          int changed = 0;
+          if (!int_targets || !s->known) return 0;
+          for (uint32_t i = 0; i < n && i < 8; i++)
+          {
+              int32_t f = int_target_format(formats[i], s->comp[i]);
+              // what integer targets look like (first 40): the format the pipeline names and what its shader writes
+              if (int_target_seen < 40 && (f != formats[i] || int_target_format(formats[i], 1) != formats[i] || int_target_format(formats[i], 2) != formats[i]))
+                  fprintf(stderr, "gamey-shim: integer target %u: format %d, pixel shader writes %s%s\n", (unsigned)i, (int)formats[i], s->comp[i] == 1 ? "uint" : s->comp[i] == 2 ? "int" : s->comp[i] == 3 ? "float" : "unknown", f != formats[i] ? " (repaired)" : ""), int_target_seen++;
+              if (f == formats[i]) continue;
+              if (int_target_fixes++ < 20) fprintf(stderr, "gamey-shim: render target %u: format %d -> %d (the pixel shader writes %s)\n", (unsigned)i, (int)formats[i], (int)f, s->comp[i] == 1 ? "uint" : "int");
+              formats[i] = f; changed++;
+          }
+          return changed;
+      }
+
+      // Offset of a subobject (by type) in a pipeline-state stream, or -1 (none, or a subobject type the shim doesn't know).
+      static long stream_offset(const StreamDesc *d, uint32_t want)
       {
           const uint8_t *s = d->stream, *p = s, *end = s + d->size;
           while (p + 4 <= end)
@@ -386,23 +429,24 @@ native:
               uint32_t type; memcpy(&type, p, 4);
               size_t n = subobject_size(type);
               if (n == 0 || p + n > end) return -1;
-              if (type == 8) return (long)(p - s);
+              if (type == want) return (long)(p - s);
               p += n;
           }
           return -1;
       }
 
-      // Copies of the game's descriptions with the blend repaired; the game's own memory is never written.
-      // Returns 1 when the copy differs (case a or b), 0 when the pipeline is left alone.
+      // Copies of the game's descriptions with what is wrong repaired; the game's own memory is never written.
+      // Returns 1 when the copy differs, 0 when the pipeline is left alone.
       static int repaired_graphics(const GraphicsDesc *d, GraphicsDesc *copy, int as_one)
       {
           PipelineView v; ShaderInfo s; int rt = -1;
           view_from_graphics(d, &v); shader_info(v.ps, &s);
           int c = classify(&v, &s, &rt);
-          if (c != 'a' && c != 'b') return 0;
           memcpy(copy, d, sizeof *copy);
-          rewrite_blend(&copy->blend, as_one);
-          return 1;
+          int changed = 0;
+          if (c == 'a' || c == 'b') { rewrite_blend(&copy->blend, as_one); changed = 1; }
+          if (fix_int_targets(copy->rtv_formats, copy->num_render_targets, &s)) changed = 1;
+          return changed;
       }
 
       // For a stream: returns a malloc'd copy of the stream bytes (free it after the call) and fills *out, or NULL.
@@ -412,14 +456,27 @@ native:
           if (!view_from_stream(d, &v, &def)) return NULL;
           shader_info(v.ps, &s);
           int c = classify(&v, &s, &rt);
-          long off = stream_blend_offset(d);
-          if ((c != 'a' && c != 'b') || off < 0) return NULL;
+          long boff = stream_offset(d, 8), roff = stream_offset(d, 15);
+          int blend_wrong = (c == 'a' || c == 'b') && boff >= 0;
+          int32_t f[8] = {0};
+          uint32_t n = v.num_rt < 8 ? v.num_rt : 8;
+          int formats_wrong = 0;
+          if (int_targets && roff >= 0 && v.rtv_formats)
+          {
+              memcpy(f, v.rtv_formats, sizeof f);
+              formats_wrong = fix_int_targets(f, n, &s) > 0;
+          }
+          if (!blend_wrong && !formats_wrong) return NULL;
           uint8_t *copy = malloc(d->size);
           if (!copy) return NULL;
           memcpy(copy, d->stream, d->size);
-          BlendDesc b; memcpy(&b, copy + off + 4, sizeof b);
-          rewrite_blend(&b, as_one);
-          memcpy(copy + off + 4, &b, sizeof b);
+          if (blend_wrong)
+          {
+              BlendDesc b; memcpy(&b, copy + boff + 4, sizeof b);
+              rewrite_blend(&b, as_one);
+              memcpy(copy + boff + 4, &b, sizeof b);
+          }
+          if (formats_wrong) memcpy(copy + roff + 4, f, sizeof f);
           out->size = d->size; out->stream = copy;
           return copy;
       }
@@ -617,7 +674,7 @@ native:
           memcpy(before, data, bn);
           char desc[256], changed_desc[160];
           int changed = caps_apply(feature, data, size, &switches, desc, sizeof desc, changed_desc, sizeof changed_desc);   // every call
-          int known = feature == FEAT_OPTIONS || feature == FEAT_SHADER_MODEL || feature == FEAT_OPTIONS1 || feature == FEAT_OPTIONS4;
+          int known = feature == FEAT_OPTIONS || feature == FEAT_SHADER_MODEL || feature == FEAT_OPTIONS1 || feature == FEAT_OPTIONS4 || feature == FEAT_OPTIONS5;
           uint64_t key = fnv(0x9e3779b97f4a7c15ULL, &feature, 4);
           if (known) key = fnv(key, before, bn);                 // the four that matter: every distinct answer; others once
           pthread_mutex_lock(&lock);
@@ -2435,6 +2492,7 @@ native:
           fix_mode = strcmp(mode, "fix") == 0;
           const char *src1 = getenv("GAMEY_PSO_SRC1");
           src1_as_one = !(src1 && strcmp(src1, "zero") == 0);
+          int_targets = env_on("GAMEY_PSO_INT_TARGETS");
           switches.no_fp16 = env_on("GAMEY_CAPS_NO_FP16");
           switches.wave32 = env_on("GAMEY_CAPS_WAVE32");
           switches.sm65 = env_on("GAMEY_CAPS_SM65");
@@ -2490,6 +2548,13 @@ options:
     environment:
       GAMEY_PSO_MODE: "fix"
       GAMEY_PSO_SRC1: "one"
+  int-targets:
+    description: A pixel shader that writes uint into an _SINT render target (or the reverse) makes Metal refuse the pipeline, and D3DMetal draws nothing with it. The pipeline D3DMetal gets names the format the shader writes (PRAGMATA's black screen).
+    scope:
+      graphics_api: dx12
+    environment:
+      GAMEY_PSO_MODE: "fix"
+      GAMEY_PSO_INT_TARGETS: "1"
   no-aliasing:
     description: Gives every placed resource its own memory instead of a shared D3D12 heap. Fixes the black 3D scene with AMD FSR 2.2 in Overwatch 2 (D3DMetal mixes up overlapping resources). Costs memory (OW2 ~3 GB).
     scope:
@@ -2557,7 +2622,7 @@ debug:
     environment:
       GAMEY_PSO_LOG_PIPELINES: "1"
   caps:
-    description: Logs what D3DMetal tells the game in CheckFeatureSupport (16-bit math, wave lanes, shader model) and what the caps flags changed.
+    description: Logs what D3DMetal tells the game in CheckFeatureSupport (16-bit math, wave lanes, shader model, ray tracing tier) and what the caps flags changed.
     kind: log
     environment:
       GAMEY_PSO_LOG_CAPS: "1"

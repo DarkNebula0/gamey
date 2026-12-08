@@ -15,6 +15,7 @@ public class PsoShimTests
     private const string Harness = """
 
         // ── test main ──
+        static uint32_t g_comp = 3;                                    // component type the test shader's outputs have: 1 uint, 2 sint, 3 float
         static size_t dxbc(uint8_t *b, int with_target1)
         {
             int n = with_target1 ? 2 : 1;
@@ -29,7 +30,7 @@ public class PsoShimTests
             uint8_t *d = b + off_osg + 8; uint32_t nn = n, eight = 8, name = 8 + n * 32; memcpy(d, &nn, 4); memcpy(d + 4, &eight, 4);
             for (uint32_t e = 0; e < (uint32_t)n; e++)
             {
-                uint8_t *el = d + 8 + e * 32; uint32_t sysv = 64, comp = 3;
+                uint8_t *el = d + 8 + e * 32; uint32_t sysv = 64, comp = g_comp;
                 memcpy(el + 4, &name, 4); memcpy(el + 8, &e, 4); memcpy(el + 12, &sysv, 4); memcpy(el + 16, &comp, 4); memcpy(el + 20, &e, 4); el[24] = 0xf;
             }
             memcpy(d + name, "SV_Target", 10);
@@ -150,6 +151,27 @@ public class PsoShimTests
             printf("busy %llu %llu %llu\n", (unsigned long long)gpu_busy(100, 50, 300), (unsigned long long)gpu_busy(100, 250, 300), (unsigned long long)gpu_busy(100, 400, 300));
             Ema e = { 0, 0 }; ema_add(&e, 10e6); double first = e.ns; ema_add(&e, 20e6);
             printf("ema %.0f %.0f qpc %llu freq %llu\n", first, e.ns, (unsigned long long)ns_to_qpc(123456789ull), (unsigned long long)TS_FREQUENCY);
+
+            // ── integer render targets: a shader that writes uint into an _SINT target gets the _UINT format in the copy ──
+            int_targets = 1; g_comp = 1;
+            static uint8_t ic[512]; GraphicsDesc ig; memset(&ig, 0, sizeof ig);
+            ig.ps.code = ic; ig.ps.length = dxbc(ic, 0); ig.num_render_targets = 1; ig.rtv_formats[0] = 14;   // R16G16B16A16_SINT
+            GraphicsDesc icopy; int i1 = repaired_graphics(&ig, &icopy, 1); int32_t i1f = icopy.rtv_formats[0]; int i1game = ig.rtv_formats[0];
+            ig.rtv_formats[0] = 12; int i2 = repaired_graphics(&ig, &icopy, 1);                              // already UINT: left alone
+            g_comp = 2; dxbc(ic, 0); ig.rtv_formats[0] = 12; int i3 = repaired_graphics(&ig, &icopy, 1); int32_t i3f = icopy.rtv_formats[0];   // int shader, UINT target
+            g_comp = 3; dxbc(ic, 0); ig.rtv_formats[0] = 14; int i4 = repaired_graphics(&ig, &icopy, 1);   // float shader: left alone
+            g_comp = 1; ShaderBytecode ips = { ic, dxbc(ic, 0) };
+            _Alignas(8) uint8_t is[24 + 40]; memset(is, 0, sizeof is);
+            uint32_t it = 2; memcpy(is, &it, 4); memcpy(is + 8, &ips, sizeof ips);
+            it = 15; memcpy(is + 24, &it, 4); int32_t ifmt = 14; uint32_t inrt = 1; memcpy(is + 28, &ifmt, 4); memcpy(is + 60, &inrt, 4);
+            StreamDesc isd = { sizeof is, is }; StreamDesc iout; uint8_t *ibuf = repaired_stream(&isd, &iout, 1);
+            int32_t isf = 0; if (ibuf) memcpy(&isf, ibuf + 28, 4);
+            int32_t still; memcpy(&still, is + 28, 4);
+            uint32_t o5[3] = { 0, 2, 11 }; char d5[256], c5[160];
+            int ch5 = caps_apply(27, o5, sizeof o5, &all, d5, sizeof d5, c5, sizeof c5);
+            printf("opts5 changed=%d desc=%s\n", ch5, d5);
+            printf("int-targets sint=%d:%d game=%d uint=%d int-shader=%d:%d float=%d stream=%d:%d game_untouched=%d\n", i1, i1f, i1game, i2, i3, i3f, i4, ibuf != NULL, isf, still == 14);
+            free(ibuf);
             return 0;
         }
         """;
@@ -198,6 +220,10 @@ public class PsoShimTests
             Assert.Equal("busy 200 50 0", lines[14]);
             // EMA starts at the first value, then 80/20; QPC = ns / 100 (Wine's 10 MHz counter); frequency 1 GHz
             Assert.Equal("ema 10000000 12000000 qpc 1234567 freq 1000000000", lines[15]);
+            // uint shader + R16G16B16A16_SINT (14) → UINT (12) in the copy only; already matching, an int shader on the
+            // matching SINT-side format and a float shader are left alone (the int shader on UINT 12 becomes SINT 14)
+            Assert.Equal("opts5 changed=0 desc=OPTIONS5 RaytracingTier=11 (DXR 1.1) RenderPassesTier=2", lines[16]);   // only reported, never changed
+            Assert.Equal("int-targets sint=1:12 game=14 uint=0 int-shader=1:14 float=0 stream=1:12 game_untouched=1", lines[17]);
         }
         finally { Directory.Delete(dir, true); }
     }

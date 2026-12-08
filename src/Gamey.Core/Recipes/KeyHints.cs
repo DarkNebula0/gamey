@@ -27,7 +27,7 @@ public static class KeyHints
 
     private static Dictionary<string, string[]> Places => new()
     {
-        ["@recipe"] = ["name", "description", "author", "kind", "engine", "game_program", "game_engine", "graphics_api", "uses", "shader_warmup", "wine", "environment", "dll_overrides", "registry", "setup", "launch", "scripts"],
+        ["@recipe"] = ["name", "description", "author", "kind", "wip", "engine", "game_program", "game_engine", "graphics_api", "uses", "shader_warmup", "wine", "environment", "dll_overrides", "registry", "setup", "launch", "scripts"],
         ["@feature"] = ["name", "description", "author", "kind", "version", "scope", "uses", "needs_engine", "conflicts", "patches", "tests", "native", "wine_dlls", "debug", "options", "wine", "environment", "dll_overrides", "registry", "setup", "launch", "scripts"],
         ["native"] = ["name", "language", "output", "arch", "source"],
         ["shader-warmup"] = ["extractor", "game", "data", "blocks", "version", "jobs", "tiers"],
@@ -36,7 +36,7 @@ public static class KeyHints
         ["@patch"] = ["name", "description", "author", "kind", "version", "scope", "target", "base", "license", "source", "after", "provides"],
         ["@engine"] = ["name", "description", "author", "kind", "base", "architecture", "needs", "dependencies", "build", "environment", "provides"],
         ["@test"] = ["name", "description", "author", "kind", "type", "checks", "program", "libraries", "driver", "input", "runs", "arms", "metrics"],
-        ["@game"] = ["name", "description", "author", "kind", "installs"],
+        ["@game"] = ["name", "description", "author", "kind", "wip", "installs"],
         ["@lock"] = ["name", "description", "author", "kind", "recipe", "tested", "note", "engine", "runtimes", "features", "patches"],
         ["game-install"] = ["name", "recipe", "description"],
         ["test-check"] = ["id", "level"],

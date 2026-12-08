@@ -1,0 +1,14 @@
+# ─────────────────────────────────────────────────────────────
+#  PRAGMATA – the game as people see it
+#  A game only points at the setup recipes that install it.
+# ─────────────────────────────────────────────────────────────
+name: PRAGMATA
+description: Capcom's sci-fi action game. Needs a Steam account that owns it.
+author: Gamey
+kind: game
+wip: "it runs, but is still being tuned."
+
+installs:
+  - name: Steam
+    recipe: pragmata-steam
+    description: Through the one Steam all Steam games share.

@@ -1,6 +1,6 @@
 # ─────────────────────────────────────────────────────────────
 #  Arknights: Endfield – via Steam
-#  The shared Endfield setup, started through Steam (install Steam by hand for now).
+#  The shared Endfield setup, started through Steam (one Steam shared by all Steam games).
 #  Use:  gamey bottle create <name> --recipe endfield-steam
 # ─────────────────────────────────────────────────────────────
 name: "Arknights: Endfield (Steam)"
@@ -9,11 +9,12 @@ author: Gamey
 kind: recipe
 
 uses:
+  - feature: steam-client   # the one shared Steam install
   - recipe: endfield-base
 
-# Steam itself isn't installed automatically yet: after creating the bottle,
-# install it by hand with  gamey run <bottle> SteamSetup.exe  (from steampowered.com).
 
 launch:
   program: C:\Program Files (x86)\Steam\steam.exe
-  arguments: -applaunch 4732690
+  arguments:
+    - -applaunch
+    - "4732690"

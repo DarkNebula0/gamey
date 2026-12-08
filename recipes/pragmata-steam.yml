@@ -1,0 +1,22 @@
+# ─────────────────────────────────────────────────────────────
+#  PRAGMATA – via Steam
+#  The shared PRAGMATA setup, started through the one Steam all Steam games share.
+#  Use:  gamey bottle create <name> --recipe pragmata-steam
+# ─────────────────────────────────────────────────────────────
+name: PRAGMATA (Steam)
+description: PRAGMATA installed and started through Steam.
+author: Gamey
+kind: recipe
+wip: "Runs, but still being tuned (performance and some effects)."
+
+uses:
+  - feature: steam-client   # the one shared Steam install
+  - feature: retina         # the game renders at the display's full resolution
+  - feature: steam-dpi      # …and Steam scales itself up to stay readable
+  - recipe: pragmata-base
+
+launch:
+  program: C:\Program Files (x86)\Steam\steam.exe
+  arguments:
+    - -applaunch
+    - "3357650"

@@ -129,6 +129,17 @@ public sealed partial class BottleService
         }
         await Engines.RuntimeOverlay.ApplyAsync(Home, _recipesRoot, bottle.Layout, settings.Runtimes, ct).ConfigureAwait(false);
         WineDllLinks.Apply(bottle.Layout, plan.Wine, settings, Home);
+        var steam = SharedSteam.Uses(settings);
+        if (steam)
+        {
+            SharedSteam.Acquire(Home, bottle.Slug);   // one Steam at a time: refuses while another bottle's Steam runs
+            SharedSteam.LinkInto(Home, bottle.Layout);
+            // Bottles made before the shared machine id existed get it now (about a second; writing the same value again changes nothing).
+            await _runner.RunAsync(new WineCommand(plan.Wine, SharedSteam.MachineGuidArguments(Home), plan.Env, bottle.Layout.Root), ct).ConfigureAwait(false);
+            // A prefix that has Steam's login keeps it for the others; one that has none (new, recreated) gets the saved one.
+            if (!SharedSteam.CaptureLogin(Home, bottle.Layout) && SharedSteam.RestoreLoginArguments(Home) is { } restore)
+                await _runner.RunAsync(new WineCommand(plan.Wine, restore, plan.Env, bottle.Layout.Root), ct).ConfigureAwait(false);
+        }
 
         Directory.CreateDirectory(bottle.Layout.Logs);
         var logFile = Path.Combine(bottle.Layout.Logs, (options.LogName ?? $"start-{DateTime.Now:yyyyMMdd-HHmmss}") + ".log");
@@ -136,8 +147,9 @@ public sealed partial class BottleService
         var args = new List<string> { program };
         args.AddRange(arguments);
         var result = await _runner.RunAsync(new WineCommand(plan.Wine, args, plan.Env, options.WorkDir ?? bottle.Layout.Root, logFile), ct).ConfigureAwait(false);
-        if (result.ExitCode != 0) throw new BottleException(result.Output);
+        if (result.ExitCode != 0) { if (steam) SharedSteam.Release(Home, bottle.Slug); throw new BottleException(result.Output); }
         var pid = result.Output.StartsWith("pid ") && int.TryParse(result.Output[4..], out var n) ? n : 0;
+        if (steam) SharedSteam.Bind(Home, bottle.Slug, pid);
         return new StartResult(pid, logFile, program, arguments, note);
     }
 
@@ -148,7 +160,9 @@ public sealed partial class BottleService
         var server = Path.Combine(Path.GetDirectoryName(plan.Wine)!, "wineserver");
         if (!File.Exists(server)) throw new BottleException($"Couldn't find wineserver next to {plan.Wine}.");
         await _runner.RunAsync(new WineCommand(server, ["-k"], plan.Env, plan.Bottle.Layout.Root), ct).ConfigureAwait(false);
-        await KillLeftoversAsync(plan.Bottle.Layout.Prefix, ct).ConfigureAwait(false);
+        await KillLeftoversAsync(plan.Bottle.Layout.Prefix, ct, SharedSteam.Uses(plan.Settings) ? SharedSteam.Dir(Home) : null).ConfigureAwait(false);
+        if (SharedSteam.Uses(plan.Settings)) SharedSteam.CaptureLogin(Home, plan.Bottle.Layout);   // wineserver has written the registry out by now
+        SharedSteam.Release(Home, plan.Bottle.Slug);
     }
 
     /// <summary>
@@ -156,14 +170,14 @@ public sealed partial class BottleService
     /// wineserver went away) keeps running and its window stays open – Petit Planet ended up with two HoYoPlays. Windows
     /// programs show up in ps with a Windows path (C:\…); those with files open in this bottle's prefix are closed.
     /// </summary>
-    public static async Task KillLeftoversAsync(string prefix, CancellationToken ct)
+    public static async Task KillLeftoversAsync(string prefix, CancellationToken ct, string? alsoUnder = null)
     {
         await Task.Delay(1500, ct).ConfigureAwait(false);   // let wineserver -k finish first
         var ps = await Proc.RunAsync("/bin/ps", ["-axo", "pid=,command="], ct: ct).ConfigureAwait(false);
         var candidates = LeftoverCandidates(ps.Stdout).ToList();
         if (candidates.Count == 0) return;
         var lsof = await Proc.RunAsync("/usr/sbin/lsof", ["-p", string.Join(",", candidates), "-Fpn"], ct: ct).ConfigureAwait(false);
-        foreach (var pid in PidsUsing(lsof.Stdout, prefix))
+        foreach (var pid in PidsUsing(lsof.Stdout, prefix).Concat(alsoUnder is null ? [] : PidsUsing(lsof.Stdout, alsoUnder)).Distinct())
             try { System.Diagnostics.Process.GetProcessById(pid).Kill(); } catch (Exception) { /* already gone */ }
     }
 

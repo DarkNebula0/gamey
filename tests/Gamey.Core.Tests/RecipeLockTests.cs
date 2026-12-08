@@ -40,7 +40,9 @@ public class RecipeLockTests : IDisposable
     }
 
     public static IEnumerable<object[]> Setups() =>
-        GameDefinition.LoadAll(Shipped).SelectMany(g => g.Installs).Select(i => new object[] { i.Recipe! }).Distinct();
+        GameDefinition.LoadAll(Shipped).SelectMany(g => g.Installs).Select(i => i.Recipe!)
+            .Where(setup => WorkInProgress.ForRecipe(Shipped, setup) is null)   // wip: still being tuned, not play-tested to the end, so not locked yet
+            .Distinct().Select(setup => new object[] { setup });
 
     [Theory]
     [MemberData(nameof(Setups))]
@@ -77,7 +79,7 @@ public class RecipeLockTests : IDisposable
         var r = Resolve(_root, "endfield-steam");
         Assert.Contains("feature msync-fixes: v1 → v2", r.UntestedChanges);
         Assert.Contains(r.UntestedChanges, c => c.StartsWith("feature d3dmetal-pso-fix: options frame-latency → frame-latency, timestamps"));
-        Assert.Empty(Resolve(_root, "overwatch-steam").UntestedChanges);    // Overwatch uses neither
+        Assert.Empty(Resolve(_root, "overwatch-battlenet").UntestedChanges);    // Overwatch uses neither
     }
 
     [Fact]

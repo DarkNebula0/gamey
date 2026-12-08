@@ -225,7 +225,7 @@ public class BottleLifecycleTests : BottleTestBase
         Assert.False(File.Exists(Path.Combine(again.Layout.Prefix, "junk-from-a-broken-experiment.txt")));
         Assert.True(File.Exists(Path.Combine(again.Layout.Mods, "my-hook.dll")));
         Assert.True(File.Exists(again.Layout.SystemReg));                 // initialized again
-        Assert.Equal(2, Wine.Commands.Count);
+        Assert.Equal(6, Wine.Commands.Count);   // wineboot, winecfg, the three shared-Steam registry values and the shared machine id
         Assert.Equal(BottleStatus.Ready, again.Status);
         Assert.Equal("2026-12-02T12:00:00Z", again.Config.Created);        // original creation date kept
         Assert.NotNull(again.Config.Recreated);

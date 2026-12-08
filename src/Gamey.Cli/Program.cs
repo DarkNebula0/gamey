@@ -129,12 +129,22 @@ static int Games_(string recipesRoot, Func<string> home)
     return 0;
 }
 
+static void PrintWip(string? warning)
+{
+    if (warning is null) return;
+    var old = Console.ForegroundColor;
+    Console.ForegroundColor = ConsoleColor.Yellow;
+    Console.WriteLine($"⚠ {warning}");
+    Console.ForegroundColor = old;
+}
+
 static async Task<int> Install_(string game, string? via, string recipesRoot, Func<string> home)
 {
     var all = GameDefinition.LoadAll(recipesRoot);
     var def = all.FirstOrDefault(g => string.Equals(g.Id, game, StringComparison.OrdinalIgnoreCase) || string.Equals(g.Title, game, StringComparison.OrdinalIgnoreCase))
         ?? throw new BottleException($"There is no game called '{game}'. Games: {(all.Count == 0 ? "none" : string.Join(", ", all.Select(g => g.Id)))}");
     var service = new BottleService(home(), recipesRoot, new ProcessWineRunner());
+    PrintWip(def.WipWarning(recipesRoot, via));
     Console.WriteLine($"Installing {def.Title} ({(def.Pick(via)?.Name ?? via)}) in {service.Home}…");
     var b = await Library.InstallAsync(service, def, via);
     Console.WriteLine($"'{b.Config.Name}' is {b.Status}.");
@@ -344,6 +354,7 @@ static async Task<int> Start_(string bottle, string? program, string? arguments,
 {
     // gamey start <bottle> [program.exe] [--args "…"]   – no program: the recipe's own entry (launch:)
     var service = new BottleService(home(), recipesRoot, new ProcessWineRunner());
+    if (service.Get(bottle).Config.Recipe is { Length: > 0 } wipRecipe) PrintWip(WorkInProgress.ForRecipe(recipesRoot, wipRecipe));
     var list = arguments is null ? null : (IReadOnlyList<string>)arguments.Split(' ', StringSplitOptions.RemoveEmptyEntries);
     // a number or a name from "gamey programs <bottle>" starts that entry; a path (C:\… or Z:\…) starts exactly that
     if (program is not null && !program.Contains('\\') && !program.Contains('/') && !program.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
@@ -439,6 +450,7 @@ static int Inspect(string name, string recipesRoot, Func<string> home, bool fits
     if (fits) return Fits(name, r, resolver);
 
     Console.WriteLine($"Recipe: {name}");
+    PrintWip(WorkInProgress.Read(file));
     if (r.Engine is not null)
     {
         var fp = r.EngineFingerprint;

@@ -31,6 +31,9 @@ public sealed class GameCard
     public required IBrush StateBrush { get; init; }
     public string Title => Game.Title;
     public string Description => Game.Description ?? "";
+    /// <summary>The work-in-progress warning of this game; empty when it is finished.</summary>
+    public string Wip { get; init; } = "";
+    public bool IsWip => Wip.Length > 0;
 }
 
 /// <summary>The front door for normal users: pick a game, press one button.</summary>
@@ -114,7 +117,7 @@ public partial class LibraryViewModel : ViewModelBase
             var state = Library.StateOf(g, bottles);
             var icon = new IconViewModel(g.Title, KeyHints.Game);
             icon.Load(cache, g.Icon, g.IconSha256, g.FilePath);
-            _all.Add(new GameCard { Game = g, Icon = icon, State = state, StateBrush = Brush(state) });
+            _all.Add(new GameCard { Game = g, Icon = icon, State = state, StateBrush = Brush(state), Wip = g.WipWarning(_recipesRoot) ?? "" });
         }
         Filter();
         ShowRecipeStatus();

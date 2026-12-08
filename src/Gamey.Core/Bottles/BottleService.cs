@@ -146,6 +146,11 @@ public sealed partial class BottleService
             }
             catch (BottleException ex) { ok = false; log.AppendLine(ex.Message); }
         }
+        if (ok && SharedSteam.Uses(settings))
+        {
+            try { SharedSteam.LinkInto(Home, layout); log.AppendLine("shared Steam linked in: C:\\Program Files (x86)\\Steam"); }
+            catch (BottleException ex) { ok = false; log.AppendLine(ex.Message); }
+        }
         File.WriteAllText(layout.InitLog, log.ToString());
         return SetStatus(bottle, ok ? BottleStatus.Ready : BottleStatus.Failed, wine);
     }
@@ -194,6 +199,8 @@ public sealed partial class BottleService
         if (!Directory.Exists(layout.Root)) throw new BottleException($"There is no bottle called '{slug}'.");
         if (new DirectoryInfo(layout.Root).LinkTarget is not null)
             throw new BottleException($"'{slug}' is a link, not a bottle. Gamey won't delete it.");
+        if (SharedSteam.Uses(Get(slug).Config.Settings)) SharedSteam.CaptureLogin(Home, layout);   // the login outlives the bottle
+        SharedSteam.Unlink(layout);   // never delete the shared Steam through the link
         Directory.Delete(layout.Root, recursive: true);
     }
 
@@ -205,6 +212,13 @@ public sealed partial class BottleService
         await BuildNativesAsync(resolved, ct);
         var layout = bottle.Layout;
 
+        if (SharedSteam.Uses(bottle.Config.Settings))
+        {
+            // Steam's saved login lives in this prefix: stop what runs (so the registry is written out), keep it, put it back after.
+            try { await StopAsync(slug, ct).ConfigureAwait(false); } catch (BottleException) { /* not ready: nothing runs */ }
+            SharedSteam.CaptureLogin(Home, layout);
+        }
+        SharedSteam.Unlink(layout);
         if (Directory.Exists(layout.Prefix)) Directory.Delete(layout.Prefix, recursive: true);
         if (Directory.Exists(layout.Logs)) Directory.Delete(layout.Logs, recursive: true);
         Directory.CreateDirectory(layout.Prefix);

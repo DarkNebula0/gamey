@@ -1,0 +1,14 @@
+# ─────────────────────────────────────────────────────────────
+#  Counter-Strike 2 – the game as people see it
+#  A game only points at the setup recipes that install it.
+# ─────────────────────────────────────────────────────────────
+name: Counter-Strike 2
+description: Valve's competitive shooter, free to play. Needs a Steam account.
+author: Gamey
+kind: game
+wip: "it runs on DirectX 11, but frame rate and input latency are still being tuned."
+
+installs:
+  - name: Steam
+    recipe: cs2-steam
+    description: Through the one Steam all Steam games share.

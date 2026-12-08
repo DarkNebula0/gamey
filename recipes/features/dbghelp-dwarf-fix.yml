@@ -1,0 +1,16 @@
+# ─────────────────────────────────────────────────────────────
+#  dbghelp DWARF fix
+#  Wine's debug-info reader (dbghelp) divided by zero when a DWARF expression did (DW_OP_div / DW_OP_mod), so every program that reads the
+#  debug info of Wine's DLLs to show a stack – Steam's error reporter, a game's crash handler, winedbg –
+#  crashed itself instead (the "Programmfehler" dialog for steamerrorreporter64.exe). One engine patch.
+#  Use:  - feature: dbghelp-dwarf-fix      (steam-client already uses it)
+# ─────────────────────────────────────────────────────────────
+name: dbghelp DWARF fix
+description: Crash reporters and debuggers can read the debug info of Wine's DLLs again instead of crashing on a division by zero.
+author: Gamey
+kind: feature
+version: 1
+scope: generic
+
+patches:
+  - patch: wine-dbghelp-dwarf-div

@@ -1,0 +1,36 @@
+# ─────────────────────────────────────────────────────────────
+#  Counter-Strike 2 – shared setup
+#  Everything every CS2 bottle needs (so far only the Steam one).
+#  Valve's Source 2 game started with -dx11, so Apple's D3DMetal draws it, with Overwatch's raw mouse input.
+# ─────────────────────────────────────────────────────────────
+name: Counter-Strike 2 – shared setup
+description: DirectX 11 on Metal, Rosetta tweaks, raw mouse input and Game Mode for Counter-Strike 2.
+author: Gamey
+kind: recipe
+
+engine: cx-wine-26.3
+
+# The game's own program (steamapps/common/Counter-Strike Global Offensive/game/bin/win64/cs2.exe); features use it as {game_program}.
+game_program: cs2.exe
+game_engine: source2
+graphics_api: dx11
+
+wine:
+  sync: msync
+  architecture: 64-bit
+  windows_version: Windows 10
+
+uses:
+  - feature: metal
+    options:
+      - hud
+  - feature: d3dmetal-pso-fix
+    options:
+      - frame-latency   # DirectX 11 only: the DirectX 12 options of the shim do nothing here
+  - feature: rosetta-compat
+  - feature: raw-mouse    # as in Overwatch; for even less delay try precise-mouse per bottle
+  - feature: game-mode
+  - feature: smooth-registry-save
+  - feature: object-directory-fix
+  - feature: msync-fixes
+  - feature: command-q

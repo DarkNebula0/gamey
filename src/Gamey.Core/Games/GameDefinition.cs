@@ -23,6 +23,8 @@ public sealed class GameDefinition
     public string? Author { get; set; }
     public string? Icon { get; set; }
     public string? IconSha256 { get; set; }
+    /// <summary>`wip: true` or `wip: "what is missing"`: the game runs but isn't finished (see WorkInProgress).</summary>
+    public string? Wip { get; set; }
     public List<GameInstall> Installs { get; set; } = new();
 
     [YamlIgnore] public string Id { get; set; } = "";
@@ -49,6 +51,15 @@ public sealed class GameDefinition
             try { list.Add(Load(f)); } catch (Exception) { /* shown as an error when the file is opened in the Studio */ }
         }
         return list.OrderBy(g => g.Name ?? g.Id, StringComparer.OrdinalIgnoreCase).ToList();
+    }
+
+    /// <summary>The warning to show for this game: its own flag, else the one of the install asked for (or of every install).</summary>
+    public string? WipWarning(string recipesRoot, string? via = null)
+    {
+        if (WorkInProgress.FromValue(Wip) is { } own) return own;
+        var picked = via is null ? Installs : Installs.Where(i => string.Equals(i.Name, via, StringComparison.OrdinalIgnoreCase)).ToList();
+        return picked.Count > 0 && picked.All(i => i.Recipe is not null && WorkInProgress.ForRecipe(recipesRoot, i.Recipe) is not null)
+            ? WorkInProgress.ForRecipe(recipesRoot, picked[0].Recipe!) : null;
     }
 
     public string Title => string.IsNullOrWhiteSpace(Name) ? Id : Name!;

@@ -35,7 +35,11 @@ provides:
 
 # Every bottle that uses this engine starts with these settings.
 environment:
-  DYLD_FALLBACK_LIBRARY_PATH: "{engine}/lib:/usr/lib"
+  DYLD_FALLBACK_LIBRARY_PATH: "{engine}/lib:{engine}/gstreamer/lib:/usr/lib"
+  # GStreamer (Media Foundation video and audio in Wine): its plugins live in the engine, nowhere else is searched.
+  # No plugin-scanner process: plugins are read in the process that needs them.
+  GST_PLUGIN_SYSTEM_PATH_1_0: "{engine}/gstreamer/lib/gstreamer-1.0"
+  GST_REGISTRY_FORK: "no"
 
 # Things the build needs, built or unpacked in this order before Wine.
 #   tool    – runs while building (installed once into <storage>/toolchains and shared)
@@ -281,6 +285,53 @@ dependencies:
         arguments:
           - install
 
+  # ── GStreamer: what Wine's Media Foundation decodes video and audio with (winegstreamer) ──
+  # The official Intel+Apple universal packages, unpacked (not installed) into <deps>/gstreamer and cut down
+  # to their Intel half. Without it Wine has no video decoder: games that play movies stop with c00d36c4.
+  - name: gstreamer
+    role: library
+    url: https://gstreamer.freedesktop.org/data/pkg/osx/1.28.9/gstreamer-1.0-1.28.9-universal.pkg
+    sha256: 05d27c8e9b4374bbcf1788cf1604bb4b1a4bdcbdc13bc37b67d3a225c8aa86a6
+    steps:
+      - name: install
+        script: |
+          set -e
+          rm -rf "{build}/runtime" "{deps}/gstreamer"
+          pkgutil --expand-full "{home}/downloads/gstreamer-1.0-1.28.9-universal.pkg" "{build}/runtime"
+          mkdir -p "{deps}/gstreamer"
+          # core, the base libraries, playback (decodebin), the codecs and libav (H.264, WMV, AAC), Apple's own media plugins;
+          # effects has deinterlace (Wine's video decoder builds a pipeline with it), codecs-restricted has asf (WMV/WMA)
+          for c in base-system-1.0 base-crypto gstreamer-1.0-core gstreamer-1.0-playback gstreamer-1.0-codecs gstreamer-1.0-codecs-restricted gstreamer-1.0-effects gstreamer-1.0-libav gstreamer-1.0-system; do
+            cp -R "{build}/runtime/$c-1.28.9-universal.pkg/Payload/." "{deps}/gstreamer/"
+          done
+          # keep the Intel half only (Wine runs under Rosetta), then sign again
+          find "{deps}/gstreamer" -type f -name "*.dylib" | while read -r f; do
+            if lipo -archs "$f" | grep -q arm64; then lipo -thin x86_64 "$f" -output "$f.thin" && mv "$f.thin" "$f"; fi
+            codesign -f -s - "$f" 2>/dev/null || true
+          done
+          rm -rf "{build}/runtime"
+      - name: check
+        script: |
+          lipo -archs "{deps}/gstreamer/lib/libgstreamer-1.0.0.dylib"
+          ls "{deps}/gstreamer/lib/gstreamer-1.0" | grep -c libgst
+  - name: gstreamer-devel               # headers and pkg-config files, to build winegstreamer against
+    role: library
+    url: https://gstreamer.freedesktop.org/data/pkg/osx/1.28.9/gstreamer-1.0-devel-1.28.9-universal.pkg
+    sha256: 54e27ccc9af096f7f12cff32b6111b7f1b867d968cb8888e80719ad46a97c777
+    steps:
+      - name: install
+        script: |
+          set -e
+          rm -rf "{build}/devel"
+          pkgutil --expand-full "{home}/downloads/gstreamer-1.0-devel-1.28.9-universal.pkg" "{build}/devel"
+          for c in base-system-1.0 base-crypto gstreamer-1.0-core gstreamer-1.0-playback gstreamer-1.0-codecs gstreamer-1.0-libav gstreamer-1.0-system; do
+            rsync -a --exclude='*.a' --exclude='*.la' "{build}/devel/$c-devel-1.28.9-universal.pkg/Payload/" "{deps}/gstreamer/"
+          done
+          rm -rf "{build}/devel"
+      - name: check
+        script: |
+          PKG_CONFIG_LIBDIR="{deps}/gstreamer/lib/pkgconfig" pkgconf --cflags --libs gstreamer-1.0 gstreamer-video-1.0 gstreamer-audio-1.0 gstreamer-tag-1.0
+
 # DRAFT build steps for Wine itself – the first real build will settle them.
 # Changing a step redoes that step and what follows; earlier work is kept.
 build:
@@ -296,8 +347,8 @@ build:
     environment:
       CC: "clang -arch x86_64"
       CXX: "clang++ -arch x86_64"
-      PKG_CONFIG_PATH: "{deps}/lib/pkgconfig"
-      PKG_CONFIG_LIBDIR: "{deps}/lib/pkgconfig"
+      PKG_CONFIG_PATH: "{deps}/lib/pkgconfig:{deps}/gstreamer/lib/pkgconfig"
+      PKG_CONFIG_LIBDIR: "{deps}/lib/pkgconfig:{deps}/gstreamer/lib/pkgconfig"
       FREETYPE_CFLAGS: "-I{deps}/include/freetype2"
       FREETYPE_LIBS: "-L{deps}/lib -lfreetype"
       GNUTLS_CFLAGS: "-I{deps}/include"
@@ -352,7 +403,13 @@ build:
           install_name_tool -change "$dep" "@rpath/$(basename "$dep")" "$lib"
         done
         install_name_tool -add_rpath @loader_path "$lib" 2>/dev/null || true
+        codesign -f -s - "$lib" 2>/dev/null || true
       done
+      # GStreamer stays in its own folder: its libraries share names with Wine's own (freetype, …)
+      if [ -d "{deps}/gstreamer/lib" ]; then
+        mkdir -p "{engine}/gstreamer"
+        rsync -a --exclude=pkgconfig --exclude=cmake --exclude='*.a' --exclude='*.la' "{deps}/gstreamer/lib" "{engine}/gstreamer/"
+      fi
       cat > "{work}/entitlements.plist" <<'PLIST'
       <?xml version="1.0" encoding="UTF-8"?>
       <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">

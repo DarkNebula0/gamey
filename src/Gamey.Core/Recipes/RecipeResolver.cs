@@ -13,7 +13,7 @@ namespace Gamey.Core.Recipes;
 /// </summary>
 public sealed class RecipeResolver
 {
-    private static readonly string[] MetaKeys = ["name", "description", "author", "kind", "uses", "engine", "game_program", "shader_warmup", "patches", "options", "needs_engine", "conflicts", "icon", "icon_sha256", "installs", "tests", "native", "wine_dlls", "debug",
+    private static readonly string[] MetaKeys = ["name", "description", "author", "kind", "uses", "engine", "game_program", "shader_warmup", "patches", "options", "needs_engine", "conflicts", "icon", "icon_sha256", "wip", "installs", "tests", "native", "wine_dlls", "debug",
         "version", "scope", "game_engine", "graphics_api", "recipe", "tested", "note", "runtimes", "features"];
     private readonly string _root;
 

@@ -95,6 +95,35 @@ public class WineDllTests : IDisposable
     }
 
     [Fact]
+    public void The_dlls_are_also_real_files_in_system32_replacing_wines_stand_ins()
+    {
+        var engine = Path.Combine(_root, "engine2");
+        Write("engine2/lib/wine/x86_64-windows/nvngx-on-metalfx.dll", "the-real-dll-bytes");
+        Directory.CreateDirectory(Path.Combine(engine, "bin"));
+        var wine = Path.Combine(engine, "bin", "wine");
+        var layout = new BottleLayout(Path.Combine(_root, "bottle2"));
+        var system32 = Path.Combine(layout.DriveC, "windows", "system32");
+        Directory.CreateDirectory(system32);
+        File.WriteAllText(Path.Combine(system32, "nvngx.dll"), "stub");                  // what Wine leaves for a name it found on WINEDLLPATH
+        var settings = new BottleSettings
+        {
+            WineDlls =
+            [
+                new WineDll { Name = "nvngx.dll", From = "{engine}/lib/wine/x86_64-windows/nvngx-on-metalfx.dll", Feature = "fx" },
+                new WineDll { Name = "_nvngx.dll", From = "{engine}/lib/wine/x86_64-windows/nvngx-on-metalfx.dll", Feature = "fx" },
+            ]
+        };
+
+        var first = WineDllLinks.Apply(layout, wine, settings);
+
+        Assert.Equal("the-real-dll-bytes", File.ReadAllText(Path.Combine(system32, "nvngx.dll")));     // the stand-in is replaced
+        Assert.Equal("the-real-dll-bytes", File.ReadAllText(Path.Combine(system32, "_nvngx.dll")));    // and the missing one made
+        Assert.Null(new FileInfo(Path.Combine(system32, "nvngx.dll")).LinkTarget);                     // real files, not links
+        Assert.Contains("_nvngx.dll copied into system32", first);
+        Assert.Empty(WineDllLinks.Apply(layout, wine, settings));                                      // cheap to repeat
+    }
+
+    [Fact]
     public async Task An_inline_patch_is_pinned_by_its_text_and_written_for_the_build()
     {
         var recipes = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../../recipes"));

@@ -163,6 +163,7 @@ environment:
   WINEDLLPATH: "{engine}/lib/wine:{mods}/wine-dlls"                   # the engine first, then the bottle's links
 ```
 Before each start Gamey links them into `{mods}/wine-dlls/x86_64-windows` and `x86_64-unix` and removes links no feature asks for any more. Example: `features/metalfx-dlss.yml`.
+The DLLs are also copied as real files into the prefix's `C:\windows\system32` (a Wine stand-in there is replaced), because NVIDIA's NGX and Streamline load NGXCore by that full path; without the copies Streamline logs `failed to load NGXCore: 126` and the game never offers DLSS (found with PRAGMATA's `sl.log`: debug tag `streamline-log` of `metalfx-dlss`).
 
 ### Features for one bottle only, and refreshing a bottle
 - `gamey bottle feature add <bottle> <feature> [--option x]` switches a feature on for **that bottle only**. It is saved in the bottle's `bottle.yml` (`extra_features`), applied after the recipe (so it wins), and kept across refresh and recreate. Other bottles made from the same recipe don't get it. `gamey bottle feature remove <bottle> <feature>` switches it off again.
@@ -286,6 +287,10 @@ installs:                       # the first one is the default
 Everything else stays where it was: **setups** (`recipes/*.yml`, how a bottle is made) and **building blocks** (features, engines, patches, runtimes, tests). The Recipes tab lists them in that order, each under its own heading. You can still make a bottle straight from a setup (`gamey bottle create <name> --recipe <setup>`, or the Bottles tab). That is meant for developers and debugging.
 
 On the command line: `gamey games` lists games, `gamey install overwatch --via Steam` makes the bottle.
+
+### Work in progress
+
+A game or setup recipe that runs but isn't finished can say so with `wip: true`, or `wip: "what is missing"`, right after `kind:`. The CLI prints a warning (`gamey install`, `gamey start`, `gamey recipe inspect`) and the desktop app shows a ⚠ WIP mark and a note in the Library. Remove the line once the setup is play-tested and locked.
 
 ### Icons
 

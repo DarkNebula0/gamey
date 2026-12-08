@@ -1,0 +1,42 @@
+# ─────────────────────────────────────────────────────────────
+#  Shared Steam
+#  One Steam install for every Steam game. Its files (the client, your login, all downloaded
+#  games) live once in <Home>/shared/steam and are linked into this bottle as
+#  C:\Program Files (x86)\Steam. The bottle keeps its own prefix, engine and settings.
+#  Only one Steam bottle runs at a time. Steam itself is installed by the first Steam bottle.
+#  Steam's window (Chromium) draws on the CPU, because on the GPU it stays black under D3DMetal.
+#  Use:  - feature: steam-client
+# ─────────────────────────────────────────────────────────────
+name: Shared Steam
+description: Uses the one Steam install shared by all Steam games, so you log in and download each game only once.
+author: Gamey
+kind: feature
+version: 1
+scope: generic
+
+uses:
+  - feature: game-arguments
+  - feature: dbghelp-dwarf-fix   # Steam's error reporter crashed in dbghelp (division by zero) every time the game asserted
+
+# Steam draws its window with Chromium (CEF) in steamwebhelper.exe. Its GPU process shows nothing
+# under D3DMetal (a black window, no login), so, as with Battle.net and HoYoPlay, it draws on the
+# CPU (SwiftShader) inside the process. Steam starts steamwebhelper itself, hence game-arguments.
+environment:
+  WINE_APPEND_ARGS_STEAM: "steamwebhelper.exe= --no-sandbox --disable-gpu-compositing --in-process-gpu --use-gl=angle --use-angle=swiftshader"
+
+registry:
+  HKCU\Software\Valve\Steam:
+    SteamPath: 'C:/Program Files (x86)/Steam'
+    SteamExe: 'C:/Program Files (x86)/Steam/steam.exe'
+  HKLM\SOFTWARE\Wow6432Node\Valve\Steam:
+    InstallPath: 'C:\Program Files (x86)\Steam'
+
+setup:
+  # Valve's official installer. It writes into the shared folder (linked in before it runs) and only runs while
+  # Steam isn't installed there yet. If Valve publishes a newer installer the hash no longer matches and Gamey
+  # tells you; update sha256 once you trust the new file.
+  - download:
+      url: https://cdn.fastly.steamstatic.com/client/installer/SteamSetup.exe
+      sha256: 7d3654531c32d941b8cae81c4137fc542172bfa9635f169cb392f245a0a12bcb
+      as: SteamSetup.exe
+  - install_from_file: SteamSetup.exe

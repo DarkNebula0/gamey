@@ -43,6 +43,6 @@ public static class RecipeTemplates
         # What starts when you press Play.
         # launch:
         #   program: C:\Program Files (x86)\Steam\steam.exe
-        #   arguments: -applaunch 12345
+        #   arguments: [-applaunch, "12345"]
         """.Replace("\r\n", "\n") + "\n";
 }

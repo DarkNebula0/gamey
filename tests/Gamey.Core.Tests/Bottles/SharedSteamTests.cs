@@ -1,0 +1,185 @@
+using Gamey.Core.Bottles;
+
+namespace Gamey.Core.Tests.Bottles;
+
+public sealed class SharedSteamTests : IDisposable
+{
+    private readonly string _home = Path.Combine(Path.GetTempPath(), "gamey-steam-" + Guid.NewGuid().ToString("N"));
+    private BottleLayout Layout(string slug) => new(Path.Combine(_home, "bottles", slug));
+
+    public SharedSteamTests() => Directory.CreateDirectory(_home);
+    public void Dispose() { try { Directory.Delete(_home, true); } catch (IOException) { } }
+
+    [Fact]
+    public void Link_points_at_the_shared_folder_and_can_be_repeated()
+    {
+        var a = Layout("a");
+        SharedSteam.LinkInto(_home, a);
+        SharedSteam.LinkInto(_home, a);
+        Assert.Equal(Path.GetFullPath(SharedSteam.Dir(_home)), new DirectoryInfo(SharedSteam.LinkPath(a)).LinkTarget);
+    }
+
+    [Fact]
+    public void Two_bottles_see_the_same_files()
+    {
+        SharedSteam.LinkInto(_home, Layout("a"));
+        SharedSteam.LinkInto(_home, Layout("b"));
+        File.WriteAllText(Path.Combine(SharedSteam.LinkPath(Layout("a")), "steam.exe"), "x");
+        Assert.True(File.Exists(Path.Combine(SharedSteam.LinkPath(Layout("b")), "steam.exe")));
+        Assert.False(SharedSteam.NeedsInstall(_home));
+    }
+
+    [Fact]
+    public void A_real_folder_with_files_is_never_replaced()
+    {
+        var a = Layout("a");
+        Directory.CreateDirectory(SharedSteam.LinkPath(a));
+        File.WriteAllText(Path.Combine(SharedSteam.LinkPath(a), "mine.txt"), "x");
+        Assert.Throws<BottleException>(() => SharedSteam.LinkInto(_home, a));
+    }
+
+    [Fact]
+    public void Unlink_and_deleting_the_bottle_keep_the_shared_games()
+    {
+        var a = Layout("a");
+        SharedSteam.LinkInto(_home, a);
+        var game = Path.Combine(SharedSteam.Dir(_home), "steamapps", "common", "g.txt");
+        Directory.CreateDirectory(Path.GetDirectoryName(game)!);
+        File.WriteAllText(game, "x");
+        SharedSteam.Unlink(a);
+        Directory.Delete(a.Root, true);
+        Assert.True(File.Exists(game));
+    }
+
+    [Fact]
+    public void Only_one_bottle_runs_Steam_and_a_dead_holder_is_ignored()
+    {
+        SharedSteam.Acquire(_home, "a");
+        SharedSteam.Acquire(_home, "a");   // the same bottle again is fine
+        var ex = Assert.Throws<BottleException>(() => SharedSteam.Acquire(_home, "b"));
+        Assert.Contains("'a'", ex.Message);
+        SharedSteam.Release(_home, "a");
+        SharedSteam.Acquire(_home, "b");
+
+        File.WriteAllText(SharedSteam.LockFile(_home), "2147483000 b");   // a pid that doesn't exist
+        Assert.Null(SharedSteam.Holder(_home));
+        SharedSteam.Acquire(_home, "c");
+    }
+}
+
+public sealed class SteamLoginStateTests
+{
+    private const string UserReg = """
+        WINE REGISTRY Version 2
+        ;; All keys relative to \\User\\S-1-5-21-0-0-0-1000
+
+        [Software\\Valve\\Steam] 1733600000
+        #time=1db1234567890ab
+        "AutoLoginUser"="someone"
+        "CompletedOOBEStage1"=dword:00000001
+        "Language"="german"
+        "RememberPassword"=dword:00000001
+        "SteamExe"="c:/program files (x86)/steam/steam.exe"
+
+        [Software\\Valve\\Steam\\ActiveProcess] 1733600001
+        #time=1db1234567890ac
+        "pid"=dword:00000020
+
+        [Software\\Valve\\Steam\\ConnectCache] 1733600002
+        #time=1db1234567890ad
+        "a1b2c3d4"=hex:01,02,03,04,\
+          05,06,07,08
+        "e5f6a7b8"=hex:0a,0b
+
+        [Software\\Wine\\Mac Driver] 1733600003
+        "RetinaMode"="Y"
+
+        """;
+
+    [Fact]
+    public void Only_the_saved_login_is_taken_and_written_as_a_reg_file()
+    {
+        var reg = SharedSteam.LoginStateFrom(UserReg)!;
+        Assert.StartsWith("Windows Registry Editor Version 5.00\r\n\r\n[HKEY_CURRENT_USER\\Software\\Valve\\Steam]\r\n", reg);
+        Assert.Contains("\"AutoLoginUser\"=\"someone\"", reg);
+        Assert.Contains("\"RememberPassword\"=dword:00000001", reg);
+        Assert.Contains("\"CompletedOOBEStage1\"=dword:00000001", reg);
+        Assert.Contains("[HKEY_CURRENT_USER\\Software\\Valve\\Steam\\ConnectCache]\r\n\"a1b2c3d4\"=hex:01,02,03,04,\\\r\n  05,06,07,08\r\n\"e5f6a7b8\"=hex:0a,0b", reg);
+        // what belongs to this prefix stays behind
+        Assert.DoesNotContain("SteamExe", reg);
+        Assert.DoesNotContain("Language", reg);
+        Assert.DoesNotContain("ActiveProcess", reg);
+        Assert.DoesNotContain("pid", reg);
+        Assert.DoesNotContain("RetinaMode", reg);
+        Assert.DoesNotContain("#time", reg);
+    }
+
+    [Fact]
+    public void A_prefix_without_a_saved_login_gives_nothing()
+    {
+        Assert.Null(SharedSteam.LoginStateFrom("WINE REGISTRY Version 2\n\n[Software\\\\Valve\\\\Steam] 1\n\"RememberPassword\"=dword:00000001\n\n"));
+        Assert.Null(SharedSteam.LoginStateFrom("WINE REGISTRY Version 2\n\n[Software\\\\Valve\\\\Steam\\\\ConnectCache] 1\n#time=1\n\n"));
+    }
+
+    [Fact]
+    public void Capture_keeps_a_good_login_and_never_replaces_it_with_nothing()
+    {
+        var home = Path.Combine(Path.GetTempPath(), "gamey-login-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var layout = new BottleLayout(Path.Combine(home, "bottles", "a"));
+            Directory.CreateDirectory(layout.Prefix);
+            File.WriteAllText(Path.Combine(layout.Prefix, "user.reg"), UserReg);
+            Assert.True(SharedSteam.CaptureLogin(home, layout));
+            var saved = File.ReadAllText(SharedSteam.LoginStateFile(home));
+
+            var fresh = new BottleLayout(Path.Combine(home, "bottles", "b"));          // a new prefix: no login yet
+            Directory.CreateDirectory(fresh.Prefix);
+            File.WriteAllText(Path.Combine(fresh.Prefix, "user.reg"), "WINE REGISTRY Version 2\n\n");
+            Assert.False(SharedSteam.CaptureLogin(home, fresh));
+            Assert.Equal(saved, File.ReadAllText(SharedSteam.LoginStateFile(home)));
+
+            var args = SharedSteam.RestoreLoginArguments(home)!;
+            Assert.Equal(["reg", "import"], args.Take(2));
+            Assert.StartsWith("Z:\\", args[2]);
+        }
+        finally { try { Directory.Delete(home, true); } catch (IOException) { } }
+    }
+
+    [Fact]
+    public void The_per_user_folder_is_linked_even_when_the_Steam_folder_already_was()
+    {
+        var home = Path.Combine(Path.GetTempPath(), "gamey-appdata2-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var a = new BottleLayout(Path.Combine(home, "bottles", "a"));
+            SharedSteam.LinkInto(home, a);                                           // before the wine user exists: only Steam itself
+            var local = Path.Combine(a.DriveC, "users", "crossover", "AppData", "Local");
+            Directory.CreateDirectory(local);                                         // the prefix has made its user folder since
+            SharedSteam.LinkInto(home, a);
+            Assert.Equal(Path.GetFullPath(SharedSteam.AppDataDir(home)), new DirectoryInfo(Path.Combine(local, "Steam")).LinkTarget);
+        }
+        finally { try { Directory.Delete(home, true); } catch (IOException) { } }
+    }
+
+    [Fact]
+    public void Steams_per_user_files_are_shared_and_survive_deleting_a_prefix()
+    {
+        var home = Path.Combine(Path.GetTempPath(), "gamey-appdata-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var a = new BottleLayout(Path.Combine(home, "bottles", "a"));
+            var local = Path.Combine(a.DriveC, "users", "crossover", "AppData", "Local");
+            Directory.CreateDirectory(Path.Combine(local, "Steam"));
+            File.WriteAllText(Path.Combine(local, "Steam", "local.vdf"), "token");   // what the prefix made on its own
+            SharedSteam.LinkInto(home, a);
+            Assert.Equal(Path.GetFullPath(SharedSteam.AppDataDir(home)), new DirectoryInfo(Path.Combine(local, "Steam")).LinkTarget);
+            Assert.Equal("token", File.ReadAllText(Path.Combine(SharedSteam.AppDataDir(home), "local.vdf")));   // the first prefix hands it over
+
+            SharedSteam.Unlink(a);
+            Directory.Delete(a.Root, true);
+            Assert.Equal("token", File.ReadAllText(Path.Combine(SharedSteam.AppDataDir(home), "local.vdf")));
+        }
+        finally { try { Directory.Delete(home, true); } catch (IOException) { } }
+    }
+}

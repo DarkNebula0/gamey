@@ -10,7 +10,7 @@ name: MetalFX for DLSS
 description: Games' NVIDIA DLSS upscaling runs on Apple's MetalFX (Apple's nvngx-on-metalfx as nvngx.dll), for this bottle only.
 author: Gamey
 kind: feature
-version: 1
+version: 2
 scope: generic
 
 needs_engine:
@@ -45,6 +45,12 @@ options:
       D3DM_VENDOR_ID: "0x10DE"
 
 debug:
+  streamline-log:
+    description: Logs what Streamline games (Overwatch 2, PRAGMATA, …) decided about DLSS, to C:\users\crossover\sl-logs (SL_LOG_LEVEL=2, SL_LOG_PATH) – why a feature was or wasn't offered.
+    kind: log
+    environment:
+      SL_LOG_LEVEL: "2"
+      SL_LOG_PATH: 'C:\users\crossover\sl-logs'
   metalfx-off:
     description: For one run, turns MetalFX off again (D3DM_ENABLE_METALFX=0), so DLSS calls are not available.
     kind: flag

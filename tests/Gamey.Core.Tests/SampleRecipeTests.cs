@@ -31,8 +31,8 @@ public class SampleRecipeTests
         Assert.Equal("Overwatch.exe", r.Get("environment.WINEMAC_MOUSELOOK"));       // raw-mouse
         Assert.Equal(@"C:\Program Files (x86)\Steam\steam.exe", r.Get("launch.program"));
         Assert.Equal("cx-wine-26.3", r.Engine);
-        Assert.Equal(new[] { "wine-v1-canvas", "wine-mouselook", "wine-ntdll-syscall-log", "wine-server-registry-save", "wine-portable-directory-boolean", "wine-msttsengine-macos", "wine-sapi-voice-status", "wine-winemac-command-q" }, r.Patches.Select(p => p.Name));
-        Assert.True(r.Patches[0].AddedAsDependency);                                 // canvas comes in because mouselook comes after it
+        Assert.Equal(new[] { "wine-kernelbase-append-game-arguments", "wine-dbghelp-dwarf-div", "wine-v1-canvas", "wine-mouselook", "wine-ntdll-syscall-log", "wine-server-registry-save", "wine-portable-directory-boolean", "wine-msttsengine-macos", "wine-sapi-voice-status", "wine-winemac-command-q" }, r.Patches.Select(p => p.Name));
+        Assert.True(r.Patches.Single(p => p.Name == "wine-v1-canvas").AddedAsDependency);   // canvas comes in because mouselook comes after it
         Assert.NotNull(r.EngineFingerprint);
         Assert.Equal("d3dmetal", Assert.Single(r.Runtimes).Name);
     }

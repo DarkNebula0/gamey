@@ -1,0 +1,38 @@
+# ─────────────────────────────────────────────────────────────
+#  PRAGMATA – shared setup
+#  Everything every PRAGMATA bottle needs (so far only the Steam one).
+#  Capcom's RE Engine game, DirectX 12, so Apple's D3DMetal draws it.
+# ─────────────────────────────────────────────────────────────
+name: PRAGMATA – shared setup
+description: Metal graphics, Rosetta tweaks, raw mouse input and Game Mode for PRAGMATA.
+author: Gamey
+kind: recipe
+
+engine: cx-wine-26.3
+
+# The game's own program (steamapps/common/PRAGMATA/PRAGMATA.exe); features use it as {game_program}.
+game_program: PRAGMATA.exe
+graphics_api: dx12
+
+wine:
+  sync: msync
+  architecture: 64-bit
+  windows_version: Windows 10
+
+uses:
+  - feature: metal
+    options:
+      - hud
+  - feature: d3dmetal-pso-fix
+    options:
+      - int-targets   # a pass writes uint into an _SINT target: Metal refuses it and D3DMetal draws nothing
+  - feature: metalfx-dlss
+    options:
+      - nvidia        # Streamline (sl.*.dll) offers DLSS only on an NVIDIA GPU; the calls run on MetalFX
+  - feature: rosetta-compat
+  - feature: raw-mouse
+  - feature: game-mode
+  - feature: smooth-registry-save
+  - feature: object-directory-fix
+  - feature: msync-fixes
+  - feature: command-q

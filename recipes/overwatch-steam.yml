@@ -1,6 +1,6 @@
 # ─────────────────────────────────────────────────────────────
 #  Overwatch 2 – via Steam
-#  The shared Overwatch setup, started through Steam (install Steam by hand for now).
+#  The shared Overwatch setup, started through Steam (one Steam shared by all Steam games).
 #  Use:  gamey bottle create <name> --recipe overwatch-steam
 # ─────────────────────────────────────────────────────────────
 name: Overwatch 2 (Steam)
@@ -9,12 +9,13 @@ author: Gamey
 kind: recipe
 
 uses:
+  - feature: steam-client   # the one shared Steam install
   - recipe: overwatch-base     # the shared setup, found by its file name
 
-# Steam itself isn't installed automatically yet: after creating the bottle,
-# install it by hand with  gamey run <bottle> SteamSetup.exe  (from steampowered.com).
 
 # What starts when you press Play. Write Windows paths exactly as Windows does.
 launch:
   program: C:\Program Files (x86)\Steam\steam.exe
-  arguments: -applaunch 2357570
+  arguments:
+    - -applaunch
+    - "2357570"

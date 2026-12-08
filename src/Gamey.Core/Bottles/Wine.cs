@@ -204,6 +204,10 @@ public static class WineInitializer
         foreach (var (key, values) in settings.Registry.OrderBy(k => k.Key, StringComparer.Ordinal))
             foreach (var (name, value) in values.OrderBy(v => v.Key, StringComparer.Ordinal))
                 commands.Add(new WineCommand(wineProgram, ["reg", "add", key, "/v", name, "/t", value.WineType, "/d", value.Data, "/f"], env, layout.Root));
+        if (home is not null && SharedSteam.Uses(settings))
+            commands.Add(new WineCommand(wineProgram, SharedSteam.MachineGuidArguments(home), env, layout.Root));   // so Steam's saved login opens in every Steam bottle
+        if (home is not null && SharedSteam.Uses(settings) && SharedSteam.RestoreLoginArguments(home) is { } restore)
+            commands.Add(new WineCommand(wineProgram, restore, env, layout.Root));   // Steam's saved login, so a new or recreated prefix doesn't ask for it again
         return commands;
     }
 }

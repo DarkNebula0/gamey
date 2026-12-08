@@ -41,7 +41,9 @@ uses:
 
 launch:
   program: C:\Program Files (x86)\Steam\steam.exe
-  arguments: -applaunch 12345
+  arguments:
+    - -applaunch
+    - "12345"
 ```
 
 `game_program` is the one game-specific line the generic features need. Without it, a recipe that uses `game-mode` or
@@ -68,7 +70,7 @@ gamey recipe inspect mygame-steam --fits
 | any game on msync | `msync-fixes` |
 | DirectX 11 / 12 | `metal`, `d3dmetal-pso-fix` (options: `fix`, `no-aliasing`, `timestamps` DX12; `frame-latency` both) |
 | DirectX 11 | `shader-warmup` (alone: what play recorded; Unity games also their whole shader set) |
-| one launcher | `battlenet-client`, `battlenet-dpi`, `battlenet-services`, `gryphlink-dpi`, `hoyoplay-client`, `hoyoplay-dpi` |
+| one launcher | `battlenet-client`, `battlenet-dpi`, `battlenet-services`, `gryphlink-dpi`, `hoyoplay-client`, `hoyoplay-dpi`, `steam-dpi` |
 | one anti-cheat | `ace-anticheat` (Tencent ACE) |
 | one game | `tenprotect-compat` (its gate patch names Endfield's programs; another tpshell game needs a new patch version with its name) |
 
@@ -94,6 +96,8 @@ gamey recipe inspect mygame-steam --fits
 | `command-q` | ⌘Q quits the game or launcher in front (Wine's own is ⌘⌥Q), also a launcher that would rather stay in the tray (it still gets the "session ends" message to save first); every game recipe carries it **off**, a bottle switches it on (`--option on`, `not-in-game` for shooters) or the Bottles tab's switch | every game |
 | `game-arguments` | Wine adds arguments to a program by name while it starts (`WINE_APPEND_ARGS_<name>="Game.exe= -arg"`, one variable per feature) | games their own launcher starts, so `launch.arguments` never reach them |
 | `hoyoplay-client`, `hoyoplay-dpi` | HoYoPlay draws on the CPU (its window is empty otherwise) and is readable on Retina | HoYoverse games |
+| `steam-client` | one Steam for every Steam game: its files, your login and the downloaded games live once under `<Home>/shared/steam` (the per-user folder under `shared/steam-appdata`); each bottle links them in and keeps its own prefix. Steam's window draws on the CPU (black otherwise); only one Steam bottle runs at a time | every game you own on Steam |
+| `steam-dpi` | Steam, its overlay and its helper windows get 200% scaling so they are readable with `retina`; the game keeps full resolution | Steam games, together with `retina` |
 | `unity-d3d12` | the Unity game starts with DirectX 12 (`-force-d3d12 -use-d3d12`, through `game-arguments`) | Unity games with a D3D12 renderer (Petit Planet, HoYoverse games) |
 
 Features with patches (`raw-mouse`, `game-mode`, `battlenet-*`, `precise-mouse`, …) need an engine build; Gamey

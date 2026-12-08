@@ -14,9 +14,12 @@ public static class BottleSetup
     public static bool NeedsInstaller(Bottle bottle)
     {
         var s = bottle.Config.Settings;
+        if (SharedSteam.Uses(s)) return SharedSteam.NeedsInstall(HomeOf(bottle.Layout));   // Steam is installed once, for all
         if (s.Installs.Count == 0 || s.Launch.Program is not { } program || !program.StartsWith("C:\\", StringComparison.OrdinalIgnoreCase)) return false;
         return !File.Exists(Path.Combine(bottle.Layout.Prefix, "drive_c", program[3..].Replace('\\', '/')));
     }
+
+    private static string HomeOf(BottleLayout layout) => Path.GetDirectoryName(Path.GetDirectoryName(layout.Root))!;   // <Home>/bottles/<slug>
 
     public static async Task<IReadOnlyList<Step>> RunAsync(BottleService service, string slug,
         Action<string>? say = null, Action<DownloadStep, long, long?>? progress = null, TimeSpan? installerTimeout = null, CancellationToken ct = default)
@@ -24,6 +27,13 @@ public static class BottleSetup
         var bottle = service.Get(slug);
         var settings = bottle.Config.Settings;
         var done = new List<Step>();
+        var sharedSteam = SharedSteam.Uses(settings);
+        if (sharedSteam) SharedSteam.LinkInto(service.Home, bottle.Layout);   // before the installer, so it writes into the shared folder
+        if (sharedSteam && !SharedSteam.NeedsInstall(service.Home))
+        {
+            say?.Invoke("Steam is already installed (shared with your other Steam games), nothing to install.");
+            return done;
+        }
         if (settings.Downloads.Count > 0)
         {
             say?.Invoke($"Downloading {settings.Downloads.Count} file(s), checking each hash…");

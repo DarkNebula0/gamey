@@ -5,7 +5,8 @@ namespace Gamey.Core.Bottles;
 /// <summary>
 /// Makes the Wine DLLs a bottle's features ask for (`wine_dlls:`) available under their new names: symbolic links in
 /// {mods}/wine-dlls/x86_64-windows (the DLL) and x86_64-unix (its Mac part). Wine finds them through WINEDLLPATH, which
-/// the feature sets. Only this bottle's folder is touched; the engine and other bottles stay as they are.
+/// the feature sets, and as real files in the prefix's system32 for programs that load them by full path. Only this
+/// bottle's folders are touched; the engine and other bottles stay as they are.
 /// </summary>
 public static class WineDllLinks
 {
@@ -56,6 +57,22 @@ public static class WineDllLinks
             File.CreateSymbolicLink(link, target);
             done.Add($"{Path.GetFileName(link)} → {target}");
         }
+
+        // NVIDIA's NGX/Streamline load NGXCore by its full path from the driver store (C:\windows\system32, the feature's
+        // registry FullPath), so the DLLs must also be real files there. Wine itself only puts 1 KB stand-ins for names
+        // it found on WINEDLLPATH – and none for a name nobody has loaded yet (_nvngx.dll) – so a fresh prefix gave
+        // Streamline "error 126" and "unsupported" and the game never offered DLSS.
+        var system32 = Path.Combine(layout.DriveC, "windows", "system32");
+        if (Directory.Exists(system32))
+            foreach (var (link, target) in wanted.Where(w => w.Key.StartsWith(win + Path.DirectorySeparatorChar, StringComparison.Ordinal)))
+            {
+                var copy = Path.Combine(system32, Path.GetFileName(link));
+                var dst = new FileInfo(copy);
+                if (dst.LinkTarget is null && dst.Exists && dst.Length == new FileInfo(target).Length) continue;
+                if (dst.Exists || dst.LinkTarget is not null) dst.Delete();
+                File.Copy(target, copy);
+                done.Add($"{Path.GetFileName(link)} copied into system32");
+            }
         return done;
     }
 }

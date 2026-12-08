@@ -1,0 +1,23 @@
+# ─────────────────────────────────────────────────────────────
+#  Counter-Strike 2 – via Steam
+#  The shared CS2 setup, started through the one Steam all Steam games share.
+#  Use:  gamey bottle create <name> --recipe cs2-steam
+# ─────────────────────────────────────────────────────────────
+name: Counter-Strike 2 (Steam)
+description: Counter-Strike 2 installed and started through Steam, on DirectX 11.
+author: Gamey
+kind: recipe
+wip: "Runs on DirectX 11, but frame rate and input latency are still being tuned."
+
+uses:
+  - feature: steam-client   # the one shared Steam install
+  - feature: retina         # the game renders at the display's full resolution
+  - feature: steam-dpi      # …and Steam scales itself up to stay readable
+  - recipe: cs2-base
+
+launch:
+  program: C:\Program Files (x86)\Steam\steam.exe
+  arguments:
+    - -applaunch
+    - "730"
+    - -dx11

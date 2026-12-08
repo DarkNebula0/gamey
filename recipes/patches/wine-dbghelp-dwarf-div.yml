@@ -1,0 +1,47 @@
+# ─────────────────────────────────────────────────────────────
+#  Patch wine-dbghelp-dwarf-div
+#  dbghelp's DWARF reader evaluates DW_OP_div / DW_OP_mod with whatever the expression leaves on its stack, so an
+#  expression that divides by 0 (debug info it can't fully read) made dbghelp itself fault with "division by zero".
+#  Any program that reads the debug info of Wine's own DLLs to show a stack – Steam's error reporter, winedbg –
+#  crashed that way. A zero divisor now gives 0 (the expression is useless then anyway). Both copies of the code
+#  (location expressions and the call-frame unwinder).
+#  Touches: dlls/dbghelp/dwarf.c
+#  Written for Gamey; the diff is inline below, pinned by hash.
+# ─────────────────────────────────────────────────────────────
+name: dbghelp DWARF division by zero (DW_OP_div, DW_OP_mod)
+description: A DWARF expression that divides by zero gives 0 instead of crashing dbghelp (Steam's error reporter crashed on it).
+author: Gamey
+kind: patch
+version: 1
+scope: generic
+target: wine
+base: crossover-26.3
+license: LGPL-2.1-or-later
+source:
+  sha256: 58f86def0b1827694a4c751f347867b9951755afbb0935552382f7b178f4e3fe
+  strip: 1
+  diff: |
+    --- a/dlls/dbghelp/dwarf.c
+    +++ b/dlls/dbghelp/dwarf.c
+    @@ -1032,8 +1032,8 @@
+             case DW_OP_shr:         stack[stk-1] >>= stack[stk]; stk--; break;
+             case DW_OP_plus_uconst: stack[stk] += dwarf2_leb128_as_unsigned(ctx); break;
+             case DW_OP_shra:        stack[stk-1] = stack[stk-1] / (1 << stack[stk]); stk--; break;
+    -        case DW_OP_div:         stack[stk-1] = stack[stk-1] / stack[stk]; stk--; break;
+    -        case DW_OP_mod:         stack[stk-1] = stack[stk-1] % stack[stk]; stk--; break;
+    +        case DW_OP_div:         stack[stk-1] = stack[stk] ? stack[stk-1] / stack[stk] : 0; stk--; break;
+    +        case DW_OP_mod:         stack[stk-1] = stack[stk] ? stack[stk-1] % stack[stk] : 0; stk--; break;
+             case DW_OP_ge:          stack[stk-1] = (stack[stk-1] >= stack[stk]); stk--; break;
+             case DW_OP_gt:          stack[stk-1] = (stack[stk-1] >  stack[stk]); stk--; break;
+             case DW_OP_le:          stack[stk-1] = (stack[stk-1] <= stack[stk]); stk--; break;
+    @@ -3789,8 +3789,8 @@
+             case DW_OP_shr:         stack[sp-1] >>= stack[sp]; sp--; break;
+             case DW_OP_plus_uconst: stack[sp] += dwarf2_leb128_as_unsigned(&ctx); break;
+             case DW_OP_shra:        stack[sp-1] = (LONG_PTR)stack[sp-1] / (1 << stack[sp]); sp--; break;
+    -        case DW_OP_div:         stack[sp-1] = (LONG_PTR)stack[sp-1] / (LONG_PTR)stack[sp]; sp--; break;
+    -        case DW_OP_mod:         stack[sp-1] = (LONG_PTR)stack[sp-1] % (LONG_PTR)stack[sp]; sp--; break;
+    +        case DW_OP_div:         stack[sp-1] = stack[sp] ? (LONG_PTR)stack[sp-1] / (LONG_PTR)stack[sp] : 0; sp--; break;
+    +        case DW_OP_mod:         stack[sp-1] = stack[sp] ? (LONG_PTR)stack[sp-1] % (LONG_PTR)stack[sp] : 0; sp--; break;
+             case DW_OP_ge:          stack[sp-1] = ((LONG_PTR)stack[sp-1] >= (LONG_PTR)stack[sp]); sp--; break;
+             case DW_OP_gt:          stack[sp-1] = ((LONG_PTR)stack[sp-1] >  (LONG_PTR)stack[sp]); sp--; break;
+             case DW_OP_le:          stack[sp-1] = ((LONG_PTR)stack[sp-1] <= (LONG_PTR)stack[sp]); sp--; break;
