@@ -21,10 +21,8 @@ base:
 
 architecture: arm64
 
-# What the build needs. 'gamey engine doctor' checks these; 'gamey engine prepare'
-# installs the ones listed under "dependencies" as role "tool".
 needs:
-  - cross-arch-signing                  # your identity + provisioning profile (settings.yml)
+  - cross-arch-signing
   - bison 3.8
   - mingw
   - flex
@@ -34,22 +32,16 @@ needs:
 provides:
   - vulkan
   - x86-emulation
-  - fex-hw-tso            # libwow64fex.so for macOS (unix helper); on only with GAMEY_FEX_HW_TSO
+  - fex-hw-tso
 
-# Every bottle that uses this engine starts with these settings.
 environment:
   DYLD_FALLBACK_LIBRARY_PATH: "{engine}/lib:{engine}/gstreamer/lib:/usr/lib"
   GST_PLUGIN_SYSTEM_PATH_1_0: "{engine}/gstreamer/lib/gstreamer-1.0"
   GST_REGISTRY_FORK: "no"
 
-# Things the build needs, built or unpacked in this order before Wine.
-#   tool    – runs while building (installed once into <storage>/toolchains and shared with the other engines)
-#   library – an Apple silicon library Wine loads (built into <storage>/deps/<engine>)
-# Placeholders: {source} {build} {prefix} {deps} {tools} {install} {engine} {work} {home} {jobs} {sdk}
-#               {codesign_identity} {provisioning_profile}
 dependencies:
   # ── tools ────────────────────────────────────────────────
-  - name: ccache                        # compiler cache: a rebuild after a patch change takes minutes, not 20+
+  - name: ccache
     role: tool
     url: https://github.com/ccache/ccache/releases/download/v4.14.4/ccache-4.14.4-darwin.tar.gz
     sha256: de1429cbcd37d761c5b01153aa99f6f7df7b9a6796d0bd6661bea72782954c72
@@ -62,7 +54,7 @@ dependencies:
       - name: check
         script: |
           "{prefix}/bin/ccache" --version
-  - name: llvm-mingw                    # compiles Wine's Windows side (ARM64 and 32-bit x86)
+  - name: llvm-mingw
     role: tool
     url: https://github.com/mstorsjo/llvm-mingw/releases/download/20251216/llvm-mingw-20251216-ucrt-macos-universal.tar.xz
     sha256: 38bb5e48ec3e0ce95fb901f4efff0bd6ffa966d1b32539a6510af816a959d160
@@ -99,7 +91,7 @@ dependencies:
         script: |
           "{prefix}/bin/bison" --version
 
-  - name: pkgconf                       # tells configure scripts where libraries are
+  - name: pkgconf
     role: tool
     url: https://distfiles.ariadne.space/pkgconf/pkgconf-2.3.0.tar.xz
     sha256: 3a9080ac51d03615e7c1910a0a2a8df08424892b5f13b0628a204d3fcce0ea8b
@@ -148,7 +140,7 @@ dependencies:
         arguments:
           - install
 
-  - name: gmp                           # big-number maths, needed by nettle and gnutls
+  - name: gmp
     role: library
     url: https://ftp.gnu.org/gnu/gmp/gmp-6.3.0.tar.xz
     sha256: a3c2b80201b89e68616f4ad30bc66aee4927c3ce50e33929ca819d5c43538898
@@ -176,7 +168,7 @@ dependencies:
         arguments:
           - install
 
-  - name: nettle                        # cryptography, needed by gnutls
+  - name: nettle
     role: library
     url: https://ftp.gnu.org/gnu/nettle/nettle-3.10.1.tar.gz
     sha256: b0fcdd7fc0cdea6e80dcf1dd85ba794af0d5b4a57e26397eee3bc193272d9132
@@ -206,7 +198,7 @@ dependencies:
         arguments:
           - install
 
-  - name: libtasn1                      # reads the certificate formats TLS uses (gnutls needs it separately)
+  - name: libtasn1
     role: library
     url: https://ftp.gnu.org/gnu/libtasn1/libtasn1-4.20.0.tar.gz
     sha256: 92e0e3bd4c02d4aeee76036b2ddd83f0c732ba4cda5cb71d583272b23587a76c
@@ -232,7 +224,7 @@ dependencies:
         arguments:
           - install
 
-  - name: gnutls                        # TLS: lets Windows programs open https connections (Battle.net sign-in)
+  - name: gnutls
     role: library
     url: https://www.gnupg.org/ftp/gcrypt/gnutls/v3.8/gnutls-3.8.14.tar.xz
     sha256: 7e2d258071f5db9620aa7ff34259331d004f7beafa3eb18560cfaf60acfbf02a
@@ -302,7 +294,7 @@ dependencies:
         script: |
           lipo -archs "{deps}/gstreamer/lib/libgstreamer-1.0.0.dylib"
           ls "{deps}/gstreamer/lib/gstreamer-1.0" | grep -c libgst
-  - name: gstreamer-devel               # headers and pkg-config files, to build winegstreamer against
+  - name: gstreamer-devel
     role: library
     url: https://gstreamer.freedesktop.org/data/pkg/osx/1.28.9/gstreamer-1.0-devel-1.28.9-universal.pkg
     sha256: 54e27ccc9af096f7f12cff32b6111b7f1b867d968cb8888e80719ad46a97c777
@@ -359,7 +351,6 @@ dependencies:
         script: |
           file "{deps}/fex/libwow64fex.dll"
 
-# Build steps for Wine itself. Changing a step redoes that step and what follows; earlier work is kept.
 build:
   # The kernel honours the profile's entitlement only if wine.app's bundle ID is the profile's app ID.
   # Wine says org.winehq.wine; take the ID from your profile instead (com.example.Name from TEAMID.com.example.Name).
@@ -381,7 +372,7 @@ build:
     cwd: build
     run: "{source}/configure"
     arguments:
-      - --enable-archs=aarch64,i386     # ARM64 Wine plus 32-bit x86 DLLs for WoW64 (add arm64ec for x86_64 games)
+      - --enable-archs=aarch64,i386
       - --without-x
       - --disable-tests
       - --prefix=/usr/local

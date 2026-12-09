@@ -45,9 +45,6 @@ checks:
   - id: dev_gpu_capture
     level: advisory
 
-# ─── Sources (part of the recipe, nothing lives next to it) ───
-
-# The Windows program: runs inside the bottle, built with the mingw compiler the first time.
 program: |
   /* Gamey Metal probe – runs INSIDE a bottle and reports, as key=value lines, what Direct3D can really do there.
    *
@@ -291,7 +288,6 @@ program: |
       return 0;
   }
 
-# The Mac program: runs on the Mac and describes it.
 driver: |
   // Gamey Mac helper – tells the Metal test what this Mac is, as key=value lines.
   //

@@ -11,7 +11,6 @@ protocol: 1
 
 engine: cx-wine-26.3
 
-# The game's own program (steamapps/common/Counter-Strike Global Offensive/game/bin/win64/cs2.exe); features use it as {game_program}.
 game_program: cs2.exe
 game_engine: source2
 graphics_api: dx11

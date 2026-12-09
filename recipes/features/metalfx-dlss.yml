@@ -26,7 +26,7 @@ wine_dlls:
   - name: nvngx.dll
     from: "{engine}/lib/wine/x86_64-windows/nvngx-on-metalfx.dll"
     unix: "{engine}/lib/external/libd3dshared.dylib"
-  - name: _nvngx.dll        # the name newer NVIDIA components look for in the driver store
+  - name: _nvngx.dll
     from: "{engine}/lib/wine/x86_64-windows/nvngx-on-metalfx.dll"
     unix: "{engine}/lib/external/libd3dshared.dylib"
 

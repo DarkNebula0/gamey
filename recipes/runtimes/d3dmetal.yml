@@ -15,9 +15,9 @@ license_notice: Proprietary Apple software. Download it from Apple yourself; do 
 versions:
   "4.0-beta3":
     download:
-      type: login            # the link only works when you are signed in to Apple – Gamey opens it in your browser
+      type: login
       url: https://download.developer.apple.com/Developer_Tools/Game_Porting_Toolkit_4.0_beta_1/Game_Porting_Toolkit_4.0_beta_3.dmg
-      file: Game_Porting_Toolkit_4.0_beta_3.dmg     # the name it has once it is in your Downloads folder
+      file: Game_Porting_Toolkit_4.0_beta_3.dmg
       sha256: 32ce206597e392267574a6c423ef80b9eab8b3c710d8957f011d2b106393b87b
       steps:
         - Sign in with your (free) Apple Developer account when the browser asks.
@@ -43,7 +43,6 @@ versions:
       - from: redist/lib/wine/x86_64-unix/*.so
         to: lib/wine/x86_64-unix/
 
-    # Switches a recipe can turn on.
     options:
       slim:
         description: The files most games need (DirectX 10, 11, 12 and DXGI).

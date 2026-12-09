@@ -29,7 +29,17 @@ checked by `tests/Gamey.Core.Tests/RecipeStyleTests.cs` (`dotnet test`); the Dia
 # ─────────────────────────────────────────────────────────────
 ```
 
-Comments further down (above a block) are welcome when they explain *why* something is set.
+A game's banner is only its title:
+
+```yaml
+# ─────────────────────────────────────────────────────────────
+#  Arknights: Endfield
+# ─────────────────────────────────────────────────────────────
+```
+
+Comments further down are for what the editor can't tell you: why a value is set or left out, an order that
+matters, a workaround and its cause. Don't repeat what a line or the extension's hover already says
+(`sync: msync # fastest way…`, `- hud # shows the overlay`), and don't explain the format.
 
 ## 2. Keys in a fixed order
 

@@ -15,23 +15,23 @@ wip: "native ARM64 Wine 12.0-rc1 with FEX-Emu and mtld3d (Direct3D 9 on Metal); 
 engine: wine-12.0-rc1-arm64
 
 wine:
-  sync: none                # upstream Wine has no msync
-  architecture: 64-bit      # a WoW64 prefix; the 32-bit game runs inside it
+  sync: none
+  architecture: 64-bit
   windows_version: Windows 10
 
 uses:
   - recipe: tmnf-base
-  - feature: arm64-cpu-id-regs   # macOS traps CTR_EL0 reads that FEX-Emu makes at start-up
-  - feature: x86-emulator   # FEX-Emu runs the 32-bit x86 game
-  - feature: legacy-hlsl    # Wine can compile the game's run-time HLSL materials
-  - feature: metal-d3d-host   # winemac publishes the table a Metal translator (mtld3d) needs
-  - feature: retina         # the game offers the display's real resolutions
-  - feature: mtld3d         # DirectX 9 → Metal, one translation step
+  - feature: arm64-cpu-id-regs
+  - feature: x86-emulator
+  - feature: legacy-hlsl
+  - feature: metal-d3d-host
+  - feature: retina
+  - feature: mtld3d
     options:
       - hud
-  - feature: fex-hw-tso     # Apple silicon's hardware x86 memory ordering instead of FEX's emulated barriers (private kernel interface)
-  - feature: fex-tuning     # the game does its maths on the x87 FPU, which FEX emulates in software at 80 bits
+  - feature: fex-hw-tso
+  - feature: fex-tuning
     options:
       - reduced-x87         # 64-bit host maths instead: race 59 → 100-200+ fps (check physics/replays)
       - no-smc-checks       # the game doesn't patch its own code
-      - code-cache          # FEX keeps its translated code in the bottle (experimental): less hitching from the second start on
+      - code-cache

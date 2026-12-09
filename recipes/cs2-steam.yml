@@ -11,9 +11,9 @@ protocol: 1
 wip: "Runs on DirectX 11, but frame rate and input latency are still being tuned."
 
 uses:
-  - feature: steam-client   # the one shared Steam install
-  - feature: retina         # the game renders at the display's full resolution
-  - feature: steam-dpi      # …and Steam scales itself up to stay readable
+  - feature: steam-client
+  - feature: retina
+  - feature: steam-dpi
   - recipe: cs2-base
 
 launch:

@@ -9,33 +9,25 @@ author: Gamey
 kind: recipe
 protocol: 1
 
-# Which Wine to run the game with. Gamey builds it, including the patches
-# that the features below need.
 engine: cx-wine-26.3
 
-# The game's own program. Features that treat the game specially (Game Mode,
-# mouselook) use it as {game_program}, so they work for any game.
 game_program: Overwatch.exe
-# Which DirectX the game draws with here, so features made for another one are flagged (their scope).
-# Overwatch 2 runs DirectX 12 on Gamey (the pipeline shim's fixes are for its D3D12 renderer).
+# The pipeline shim's fixes are for the D3D12 renderer.
 graphics_api: dx12
 
-# Which Wine settings to use.
 wine:
-  sync: msync            # fastest way to keep game threads in step on macOS
+  sync: msync
   architecture: 64-bit
-  windows_version: Windows 10   # which Windows the game believes it runs on
+  windows_version: Windows 10
 
-# Features are ready-made behaviours. Each one can add settings, files and
-# even changes to Wine itself. "options" switch on optional parts.
 uses:
   - feature: metal
     options:
-      - hud           # show Apple's performance overlay while testing
+      - hud
   - feature: rosetta-compat
   - feature: raw-mouse
   - feature: game-mode
   - feature: smooth-registry-save
   - feature: object-directory-fix
-  - feature: macos-tts          # text chat read aloud with the Mac's voices
-  - feature: command-q        # Command-Q quits; off until switched on per bottle (gamey bottle feature add <b> command-q --option on)
+  - feature: macos-tts
+  - feature: command-q

@@ -15,13 +15,12 @@ protocol: 1
 libraries: [user32, gdi32]
 
 input:
-  rate_hz: 1000     # mouse moves per second (a fast gaming mouse)
+  rate_hz: 1000
   seconds: 3
   dx: 3             # counts per move → 3000 moves × 3 = 9000 counts in total
 
-runs: 3             # every arm runs this many times; the middle value counts
+runs: 3
 
-# The ways of running that are compared. The first one is the baseline.
 arms:
   - name: stock
     description: Wine's normal mouse handling.
@@ -66,9 +65,6 @@ metrics:
     label: Counts received per count sent
     better: info
 
-# ─── Sources (part of the recipe, nothing lives next to it) ───
-
-# The Windows program: runs inside the bottle, built with the mingw compiler the first time.
 program: |
   /* Gamey mouse probe – a tiny Windows program that behaves like a shooter's mouse code:
    * it hides the cursor, confines it to its window, puts it back in the middle every "frame",
@@ -156,7 +152,6 @@ program: |
       return 0;
   }
 
-# The Mac program: runs on the Mac and produces the input.
 driver: |
   // Gamey mouse injector – posts exact, timed mouse movement on the Mac, so a test can be repeated.
   //

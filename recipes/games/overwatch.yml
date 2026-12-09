@@ -1,7 +1,5 @@
 # ─────────────────────────────────────────────────────────────
-#  Overwatch 2 – the game as people see it
-#  A game only points at things: the setup recipes that install it and
-#  (optionally) a picture. Gamey never ships a game's files or pictures.
+#  Overwatch 2
 # ─────────────────────────────────────────────────────────────
 name: Overwatch 2
 description: Blizzard's team shooter. Choose where you own it.
@@ -9,14 +7,7 @@ author: Gamey
 kind: game
 protocol: 1
 
-# A picture is optional. Three ways to give one – use whichever you like:
-#   icon: icons/overwatch.png                  a file next to this one (inside the recipes folder)
-#   icon: https://example.com/overwatch.png    a link (Gamey downloads it once, on your machine)
-#   icon: data:image/png;base64,iVBORw0KGgo…   the picture written into this file
-# Add  icon_sha256: <hash>  to make sure a link still gives the same picture.
-# No icon → Gamey shows the game's initials.
-
-installs:             # the first one is the default
+installs:
   - name: Battle.net
     recipe: overwatch-battlenet
     description: Blizzard's own launcher. Needs a Battle.net account.

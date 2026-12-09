@@ -10,9 +10,8 @@ kind: recipe
 protocol: 1
 
 uses:
-  - feature: steam-client   # the one shared Steam install
+  - feature: steam-client
   - recipe: endfield-base
-
 
 launch:
   program: C:\Program Files (x86)\Steam\steam.exe

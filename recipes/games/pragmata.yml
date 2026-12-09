@@ -1,6 +1,5 @@
 # ─────────────────────────────────────────────────────────────
-#  PRAGMATA – the game as people see it
-#  A game only points at the setup recipes that install it.
+#  PRAGMATA
 # ─────────────────────────────────────────────────────────────
 name: PRAGMATA
 description: Capcom's sci-fi action game. Needs a Steam account that owns it.

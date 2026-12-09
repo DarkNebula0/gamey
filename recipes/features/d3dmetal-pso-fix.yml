@@ -22,7 +22,7 @@ needs_engine:
 
 native:
   - name: d3dm-pso-shim
-    arch: x86_64            # Wine runs as an Intel program under Rosetta
+    arch: x86_64
     source: |
       // Gamey: D3DMetal pipeline shim (feature d3dmetal-pso-fix).
       // Loaded into the bottle's Wine processes with DYLD_INSERT_LIBRARIES. When Apple's D3DMetal is loaded, it swaps the
@@ -2534,7 +2534,6 @@ native:
           _dyld_register_func_for_add_image(on_image);
       }
       #endif
-
 
 environment:
   DYLD_INSERT_LIBRARIES: "{native:d3dm-pso-shim}"

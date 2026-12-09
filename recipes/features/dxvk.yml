@@ -15,19 +15,18 @@ scope:
   graphics_api: dx9
 
 uses:
-  - runtime: moltenvk-macos    # the MoltenVK this DXVK build runs on, merged into the bottle's engine
+  - runtime: moltenvk-macos
     version: "3.1.1-macos.5"
   - runtime: dxvk
     version: "3.1.1-macos.5"
     options:
       - dx9
 
-# The Wine needs a Vulkan driver (MoltenVK).
 needs_engine:
   - vulkan
 
 environment:
-  DXVK_LOG_PATH: "{bottle}/logs"        # d3d9.log next to Gamey's own logs: the Vulkan device, extensions DXVK misses
+  DXVK_LOG_PATH: "{bottle}/logs"
   # DXVK-MacOS 3.1.1-macos.4 and .5 come with a MoltenVK (VKD3D-Proton-MacOS v6.0) whose SPIRV-Cross declares the
   # emulated sampler LOD bias word only in a shader's entry function; DXVK's fixed-function pixel shader reads it in a
   # helper function and Metal refuses to compile it ("use of undeclared identifier 'sampler_heapReduction'").

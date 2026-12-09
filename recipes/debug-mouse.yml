@@ -15,6 +15,6 @@ protocol: 1
 
 uses:
   - recipe: overwatch-base
-  - feature: retina          # same display mode as the game bottles, so results are comparable
+  - feature: retina
   - feature: battlenet-dpi   # only here so the Wine patches match the Battle.net recipe exactly: same engine, no rebuild
                              # (its settings only affect Battle.net programs, not the test)

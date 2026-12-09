@@ -38,7 +38,8 @@ public class RecipeStyleTests
         var lines = Lines(rel);
         Assert.True(Rule.IsMatch(lines[0]), $"{rel}: the first line must be the banner rule  # ───…");
         var close = Array.FindIndex(lines, 1, l => Rule.IsMatch(l));
-        Assert.True(close >= 3, $"{rel}: the banner needs a title line and a line saying what it is for");
+        var minClose = KindOf(lines) == "game" ? 2 : 3; // a game's banner is just its title; its description says the rest
+        Assert.True(close >= minClose, $"{rel}: the banner needs a title line" + (minClose > 2 ? " and a line saying what it is for" : ""));
         Assert.True(close <= 11, $"{rel}: the banner has {close + 1} lines; keep it at 12 at most and put background in docs/");
     }
 

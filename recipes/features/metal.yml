@@ -20,7 +20,6 @@ uses:
     options:
       - slim
 
-# The Wine must be able to hand graphics to D3DMetal.
 needs_engine:
   - d3dmetal
 
@@ -33,7 +32,6 @@ environment:
   D3DMETAL_FRAMEWORK_PATH: "{engine}/lib/external/D3DMetal.framework/D3DMetal"
   DYLD_FALLBACK_LIBRARY_PATH: "{engine}/lib/external:{engine}/lib:/usr/lib"
 
-# The proof that this feature works in a bottle: gamey bottle verify <bottle>   (or: gamey test run metal --bottle <bottle>)
 tests:
   - metal
 
@@ -44,7 +42,6 @@ options:
       MTL_HUD_ENABLED: "1"
       MTL_HUD_DISABLE_MENU_BAR: "1"
 
-# Debug tags: off unless asked for (gamey start <bottle> --debug <tag>, or gamey bottle debug on <bottle> <tag>).
 debug:
   d3dmetal-stderr:
     description: Logs D3DMetal's unified-log messages into the start log too (OS_ACTIVITY_DT_MODE), readable without the log command.

@@ -10,11 +10,9 @@ kind: recipe
 protocol: 1
 
 uses:
-  - feature: steam-client   # the one shared Steam install
-  - recipe: overwatch-base     # the shared setup, found by its file name
+  - feature: steam-client
+  - recipe: overwatch-base
 
-
-# What starts when you press Play. Write Windows paths exactly as Windows does.
 launch:
   program: C:\Program Files (x86)\Steam\steam.exe
   arguments:

@@ -1,7 +1,5 @@
 # ─────────────────────────────────────────────────────────────
-#  Petit Planet – the game as people see it
-#  A game only points at things: the setup recipes that install it and
-#  (optionally) a picture. Gamey never ships a game's files or pictures.
+#  Petit Planet
 # ─────────────────────────────────────────────────────────────
 name: Petit Planet
 description: HoYoverse's cozy life-sim on your own little planet. Installed through HoYoPlay.
@@ -9,7 +7,7 @@ author: Gamey
 kind: game
 protocol: 1
 
-installs:             # the first one is the default
+installs:
   - name: HoYoPlay
     recipe: petitplanet-hoyoplay
     description: HoYoverse's own launcher. Needs a HoYoverse account.

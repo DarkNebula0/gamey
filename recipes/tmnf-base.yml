@@ -16,7 +16,7 @@ game_engine: gamebox
 graphics_api: dx9
 
 uses:
-  - feature: start-in-program-folder   # TmForever.exe opens GameData\… relative to where it starts
+  - feature: start-in-program-folder
 
 setup:
   # Nadeo's official installer (Inno Setup, unchanged since 2011). The installer window stays
@@ -29,6 +29,5 @@ setup:
     arguments:
       - /DIR=C:\Program Files (x86)\TmNationsForever
 
-# The launcher picks resolution and graphics, then starts TmForever.exe.
 launch:
   program: C:\Program Files (x86)\TmNationsForever\TmForeverLauncher.exe

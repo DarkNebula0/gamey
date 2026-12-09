@@ -13,7 +13,6 @@ protocol: 1
 engine: cx-wine-26.3
 
 game_program: Endfield.exe
-# What the game is, so features made for something else are flagged (their scope).
 game_engine: unity
 graphics_api: dx11
 
@@ -43,10 +42,8 @@ uses:
   - feature: ace-anticheat
   - feature: tenprotect-compat
   - feature: shader-warmup
-  - feature: command-q        # Command-Q quits; off until switched on per bottle (gamey bottle feature add <b> command-q --option on)
+  - feature: command-q
 
-# Before the game starts Gamey reads the shaders out of the game's own data (once per game version) and builds
-# their pipelines, so the first draw of a new effect or map part doesn't stutter. Nothing leaves this Mac.
 shader_warmup:
   extractor: animestudio
   game: ArknightsEndfield

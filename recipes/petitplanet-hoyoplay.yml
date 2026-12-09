@@ -12,9 +12,9 @@ protocol: 1
 
 uses:
   - recipe: petitplanet-base
-  - feature: retina           # the game renders at the display's full resolution (sharp text)
-  - feature: hoyoplay-dpi     # …and the launcher scales itself up to stay readable
-  - feature: hoyoplay-client  # HoYoPlay draws on the CPU, otherwise its window stays empty
+  - feature: retina
+  - feature: hoyoplay-dpi
+  - feature: hoyoplay-client
 
 setup:
   # HoYoverse's official Petit Planet installer (HoYoPlay). If HoYoverse publishes a newer one the

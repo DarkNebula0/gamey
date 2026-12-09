@@ -14,7 +14,6 @@ scope: generic
 patches:
   - patch: wine-mouselook
 
-# Which programs get raw mouse input.
 environment:
   WINEMAC_MOUSELOOK: "{game_program}"
 

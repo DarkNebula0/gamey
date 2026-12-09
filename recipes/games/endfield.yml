@@ -1,7 +1,5 @@
 # ─────────────────────────────────────────────────────────────
-#  Arknights: Endfield – the game as people see it
-#  A game only points at things: the setup recipes that install it and
-#  (optionally) a picture. Gamey never ships a game's files or pictures.
+#  Arknights: Endfield
 # ─────────────────────────────────────────────────────────────
 name: "Arknights: Endfield"
 description: Gryphline's 3D real-time RPG with factory building. Choose where you get it.
@@ -9,7 +7,7 @@ author: Gamey
 kind: game
 protocol: 1
 
-installs:             # the first one is the default
+installs:
   - name: GRYPHLINK
     recipe: endfield-gryphlink
     description: Gryphline's own launcher. Needs a Gryphline account.

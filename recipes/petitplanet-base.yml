@@ -12,11 +12,9 @@ author: Gamey
 kind: recipe
 protocol: 1
 
-# The newest CodeWeavers sources (CrossOver 26.3.0 on 2026-12-06).
 engine: cx-wine-26.3
 
 game_program: PetitPlanet.exe
-# What the game is, so features made for something else are flagged (their scope).
 game_engine: unity
 # DirectX 11: the game's Unity (2022.3) also starts on D3D12 (unity-d3d12 forces it), but needs a D3D11On12
 # device there, which D3DMetal doesn't offer (0x887a0004), so it falls back to D3D11 anyway. Add unity-d3d12
@@ -42,9 +40,9 @@ uses:
   - feature: smooth-registry-save
   - feature: object-directory-fix
   - feature: msync-fixes
-  - feature: hoyo-sdk-webview   # login/account pages load the first time (yaagl's webview fix)
+  - feature: hoyo-sdk-webview
   - feature: shader-warmup
-  - feature: command-q        # Command-Q quits; off until switched on per bottle (gamey bottle feature add <b> command-q --option on)
+  - feature: command-q
 
 # Before the game starts Gamey builds the pipelines it will draw with, so new effects and menus don't stutter
 # the first time (Round 3b: 348 shader pairs cost 2.4 s on their first draw). Nothing leaves this Mac.
