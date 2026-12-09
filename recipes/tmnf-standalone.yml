@@ -1,9 +1,7 @@
 # ─────────────────────────────────────────────────────────────
 #  TrackMania Nations Forever – Apple silicon (standalone)
 #  Native ARM64 Wine 12.0-rc1: the 32-bit game runs through FEX-Emu (x86 emulator),
-#  DirectX 9 through DXVK and MoltenVK. No Rosetta.
-#  The engine is signed with your Apple identity (settings.yml), see engines/wine-12.0-rc1-arm64.yml.
-#  Use:  gamey bottle create <name> --recipe tmnf-standalone
+#  DirectX 9 goes straight to Metal through mtld3d. No Rosetta.
 # ─────────────────────────────────────────────────────────────
 name: TrackMania Nations Forever (Apple silicon)
 description: TrackMania Nations Forever on native Apple silicon Wine, with FEX-Emu for the 32-bit game and mtld3d (DirectX 9 straight to Metal).
@@ -32,6 +30,6 @@ uses:
   - feature: fex-hw-tso
   - feature: fex-tuning
     options:
-      - reduced-x87         # 64-bit host maths instead: race 59 → 100-200+ fps (check physics/replays)
+      - reduced-x87         # 64-bit host maths TODO: Test physics differences
       - no-smc-checks       # the game doesn't patch its own code
       - code-cache
