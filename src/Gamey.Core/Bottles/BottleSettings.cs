@@ -40,6 +40,8 @@ public sealed class BottleSettings
 {
     public WineSettings Wine { get; set; } = new();
     public Dictionary<string, string> Environment { get; set; } = new();
+    /// <summary>Destination path (placeholders allowed, inside the bottle) → text, written before each start. See <see cref="RecipeFiles"/>.</summary>
+    public Dictionary<string, string> Files { get; set; } = new();
     public Dictionary<string, string> DllOverrides { get; set; } = new();
     public LaunchSettings Launch { get; set; } = new();
     public List<string> Setup { get; set; } = new();
@@ -101,6 +103,7 @@ public sealed class BottleSettings
         {
             if (e.Path.StartsWith("environment.")) s.Environment[e.Path["environment.".Length..]] = e.Last.Text;
             else if (e.Path.StartsWith("dll_overrides.")) s.DllOverrides[e.Path["dll_overrides.".Length..]] = e.Last.Text;
+            else if (e.Path.StartsWith("files.")) s.Files[e.Path["files.".Length..]] = e.Last.Text;
             else if (e.Path == "setup") s.Setup = e.Values.Select(v => v.Text).ToList();
             else if (e.Path == "launch.arguments")
             {

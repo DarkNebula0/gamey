@@ -1,0 +1,51 @@
+# ─────────────────────────────────────────────────────────────
+#  Patch wine-arm64-macos-cpu-id-regs
+#  Wine's ARM64 SIGILL handler emulates "mrs xN, CurrentEL" only. On Linux the kernel lets programs read
+#  CTR_EL0 and DCZID_EL0, on macOS those reads trap and reach Windows code as an illegal instruction.
+#  FEX-Emu's WoW64 module (libwow64fex.dll, the x86 emulator on ARM64) reads CTR_EL0 at start-up
+#  (cache maintenance for its JIT); the trap makes Wine call FEX's BTCpuResetToConsistentState before FEX
+#  has set up its thread data, which faults again and again until the 1 MB stack is gone.
+#  The handler now answers both reads: CTR_EL0 with 64-byte cache lines (never larger than the real ones),
+#  DCZID_EL0 with DZP set (DC ZVA prohibited). Only on macOS (#ifdef __APPLE__), only for AArch64 code.
+#  Touches: dlls/ntdll/unix/signal_arm64.c
+#  Written by Gamey. Found with Wine 12.0-rc1, see the TrackMania notes (Round 2).
+# ─────────────────────────────────────────────────────────────
+name: "ntdll: emulate CTR_EL0 and DCZID_EL0 reads on ARM64 macOS"
+description: Answers "mrs xN, CTR_EL0" and "mrs xN, DCZID_EL0" in Wine's SIGILL handler on ARM64 macOS, so FEX-Emu's WoW64 module can start.
+author: Gamey
+kind: patch
+protocol: 1
+version: 1
+scope: generic
+target: wine
+base: wine-12.0-rc1
+license: LGPL-2.1-or-later
+source:
+  sha256: eb3ebe9d0f44a39731d29e61137e28f6edaa905817f04bf9a11b16fad49ef356
+  strip: 1
+  diff: |
+    diff --git a/dlls/ntdll/unix/signal_arm64.c b/dlls/ntdll/unix/signal_arm64.c
+    --- a/dlls/ntdll/unix/signal_arm64.c
+    +++ b/dlls/ntdll/unix/signal_arm64.c
+    @@ -1307,6 +1307,21 @@
+                 leave_handler( data, sigcontext );
+                 return;
+             }
+    +#ifdef __APPLE__
+    +        /* emulate mrs xN, CTR_EL0 and mrs xN, DCZID_EL0: Linux lets EL0 read them, macOS traps them.
+    +         * JIT compilers (FEX-Emu's WoW64 module) read CTR_EL0 at start-up for cache maintenance.
+    +         * Line sizes of 64 bytes are never larger than the real ones, so cache maintenance loops stay correct;
+    +         * DZP is set so that nobody uses DC ZVA with a block size we cannot vouch for. */
+    +        if ((instr & ~0x1f) == 0xd53b0020 || (instr & ~0x1f) == 0xd53b00e0)
+    +        {
+    +            ULONG reg = instr & 0x1f;
+    +            ULONG64 value = (instr & ~0x1f) == 0xd53b0020 ? 0x8444c004 /* CTR_EL0 */ : 0x10 /* DCZID_EL0: DZP */;
+    +            if (reg != 31) REGn_sig(reg, sigcontext) = value;
+    +            PC_sig(sigcontext) += 4;
+    +            leave_handler( data, sigcontext );
+    +            return;
+    +        }
+    +#endif
+         }
+     
+         save_context( &context, sigcontext );

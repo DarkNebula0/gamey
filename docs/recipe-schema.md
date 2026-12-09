@@ -88,6 +88,8 @@ versions:
     into: engine              # "engine": Wine only finds these inside its own folder, so bottles that use this runtime run on a copy of the built engine with the files merged in (free on APFS). Without it the DLLs go into the bottle's system32.
 ```
 
+Open-source runtimes that may be passed on (DXVK) say `type: direct`: Gamey downloads the pinned `url` itself, checks the `sha256` and unpacks it (`.tar`, `.tar.gz`, `.tar.xz`, `.tar.zst` or `.dmg`). DLLs copied to `lib/wine/i386-windows/` go into the bottle's `syswow64` (32-bit programs), those in `x86_64-windows`/`aarch64-windows` into `system32`.
+
 `gamey runtime get d3dmetal` opens the link in your browser, waits for the file to appear in Downloads (Gamey never sees your Apple login), checks the checksum and imports it. A bottle whose recipe needs a runtime that isn't imported yet waits in the state `needs-runtime` and tells you what to do. `{runtime:name}` in a feature's settings is the folder of an imported runtime.
 
 ## Features: ready-made behaviour
@@ -345,6 +347,7 @@ A recipe is the whole recipe. Anything we own – test programs, native librarie
       SomeNumber: { dword: 2 }         # number (REG_DWORD); also { dword: 0x10 }
   ```
   A bare number (`SomeNumber: 2`) is refused – say `{ dword: 2 }` for a number or `"2"` for text, so the type is never a guess.
+  The key's unnamed default value is written `"(default)": "…"` (Gamey uses `reg add … /ve`).
 - `setup:` can **download** a pinned file: `- download: {url: …, sha256: …, as: Setup.exe}`, then `- install_from_file: Setup.exe` (with `arguments:`). `gamey recipe fetch <recipe>` downloads them.
 - Placeholders in settings: `{bottle}`, `{prefix}`, `{mods}` and `{engine}` (folders), `{runtime:<name>}` (an
   imported runtime's folder), `{native:<name>}` (a library a feature builds) and `{game_program}` (the recipe's

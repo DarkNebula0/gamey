@@ -79,6 +79,18 @@ public sealed class RuntimeFetcher
         if (new RuntimeStore(_home).IsImported(runtimeName, version)) return new FetchOutcome(true, null, null);
 
         var download = ver.Download;
+        // Freely redistributable runtimes (DXVK): Gamey downloads the pinned file itself.
+        if (download is { Type: "direct", Url: { Length: > 0 } directUrl })
+        {
+            if (download.Sha256 is not { Length: 64 } pinned)
+                throw new BottleException($"{runtimeName} {version} has no sha256, so Gamey won't download it. Add it to recipes/runtimes/{runtimeName}.yml.");
+            var name = download.File is { Length: > 0 } f ? f : Path.GetFileName(new Uri(directUrl).AbsolutePath);
+            var dest = Path.Combine(SetupDownloads.DownloadsDir(_home), name);
+            status?.Invoke($"Downloading {name}…");
+            await Downloader.DownloadAsync(directUrl, dest, pinned, null, ct).ConfigureAwait(false);
+            var imported = await new RuntimeImporter(_home, _recipesRoot).ImportAsync(runtimeName, version, dest, ct).ConfigureAwait(false);
+            return new FetchOutcome(false, dest, imported);
+        }
         if (download?.File is not { Length: > 0 } fileName)
             throw new BottleException($"{runtimeName} {version} can't be fetched automatically. Download it yourself and run:  gamey runtime import {runtimeName} <file.dmg> --version {version}\n" +
                                       string.Join("\n", (download?.Steps ?? []).Select(s => "  • " + s)));

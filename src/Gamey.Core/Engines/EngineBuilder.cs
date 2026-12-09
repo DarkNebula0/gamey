@@ -48,13 +48,15 @@ public sealed class EngineBuilder
     private readonly string _home;
     private readonly EngineStore _store;
     private readonly Func<string> _sdkPath;
+    private readonly Func<CodeSigning> _signing;
     private string? _sdkCache;
 
-    public EngineBuilder(string home, Func<string>? sdkPath = null)
+    public EngineBuilder(string home, Func<string>? sdkPath = null, Func<CodeSigning>? signing = null)
     {
         _home = home;
         _store = new EngineStore(home);
         _sdkPath = sdkPath ?? DefaultSdkPath;
+        _signing = signing ?? (() => CodeSigning.Current());
     }
 
     public string ToolsDir => Path.Combine(_home, "toolchains");
@@ -133,6 +135,9 @@ public sealed class EngineBuilder
         var finalDir = _store.DirFor(name, fingerprint);
         if (_store.IsBuilt(name, fingerprint) && !options.Force)
             return new BuildResult(finalDir, true, TimeSpan.Zero, [], []);
+        // Fail before an hour of building, not at the first launch: ARM64 Wine signed without the entitlement crashes.
+        if (engine.Needs.Any(n => n.Split(' ')[0] == "cross-arch-signing") && _signing().Problem() is { } signingProblem)
+            throw new EngineBuildException($"{signingProblem}\n{CodeSigning.Hint}");
         if (string.IsNullOrWhiteSpace(engine.Base?.Sha256))
             throw new EngineBuildException("The engine's source isn't pinned yet. Run  gamey engine fetch " + engine.Id + "  and add the printed sha256 to the engine file.");
 
@@ -299,12 +304,14 @@ public sealed class EngineBuilder
         Directory.CreateDirectory(build);
         Directory.CreateDirectory(source);
         var prefix = dep is { Role: "tool" } ? ToolPrefix(dep) : DepsDir(id);
+        var signing = _signing();
         return new Dictionary<string, string>
         {
             ["home"] = _home, ["work"] = work, ["downloads"] = Path.Combine(_home, "downloads"),
             ["tools"] = ToolsDir, ["deps"] = DepsDir(id), ["install"] = Path.Combine(work, "install"),
             ["engine"] = engineDir, ["jobs"] = options.Jobs.ToString(), ["sdk"] = Sdk,
             ["source"] = source, ["build"] = build, ["prefix"] = prefix,
+            ["codesign_identity"] = signing.Identity ?? "", ["provisioning_profile"] = signing.ProvisioningProfile ?? "",
         };
     }
 
@@ -348,6 +355,7 @@ public sealed class EngineBuilder
         "cc", "c++", "clang", "clang++", "gcc", "g++",
         "x86_64-w64-mingw32-clang", "x86_64-w64-mingw32-clang++", "x86_64-w64-mingw32-gcc", "x86_64-w64-mingw32-g++",
         "i686-w64-mingw32-clang", "i686-w64-mingw32-clang++", "i686-w64-mingw32-gcc", "i686-w64-mingw32-g++",
+        "aarch64-w64-mingw32-clang", "aarch64-w64-mingw32-clang++", "arm64ec-w64-mingw32-clang", "arm64ec-w64-mingw32-clang++",
     ];
 
     public string CompilerCacheDir => Path.Combine(_home, "cache", "ccache");

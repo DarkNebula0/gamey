@@ -171,6 +171,9 @@ public static class WineInitializer
 
         var overrides = forInit ? "mscoree,mshtml=" : "";
         if (settings.DllOverrides.Count > 0) overrides += (overrides.Length > 0 ? ";" : "") + DllOverrides.ToWineString(settings.DllOverrides);
+        // A WINEDLLOVERRIDES set under 'environment' (a debug tag such as wined3d-instead) is added after the computed ones, so it wins.
+        if (env.TryGetValue("WINEDLLOVERRIDES", out var explicitOverrides) && explicitOverrides.Length > 0)
+            overrides += (overrides.Length > 0 ? ";" : "") + explicitOverrides;
         if (overrides.Length > 0) env["WINEDLLOVERRIDES"] = overrides;
         switch (w.Sync)
         {
@@ -203,7 +206,9 @@ public static class WineInitializer
 
         foreach (var (key, values) in settings.Registry.OrderBy(k => k.Key, StringComparer.Ordinal))
             foreach (var (name, value) in values.OrderBy(v => v.Key, StringComparer.Ordinal))
-                commands.Add(new WineCommand(wineProgram, ["reg", "add", key, "/v", name, "/t", value.WineType, "/d", value.Data, "/f"], env, layout.Root));
+                commands.Add(new WineCommand(wineProgram,
+                    [.. (Recipes.KeyHints.IsDefaultRegistryValue(name) ? new[] { "reg", "add", key, "/ve" } : ["reg", "add", key, "/v", name]),
+                     "/t", value.WineType, "/d", value.Data, "/f"], env, layout.Root));
         if (home is not null && SharedSteam.Uses(settings))
             commands.Add(new WineCommand(wineProgram, SharedSteam.MachineGuidArguments(home), env, layout.Root));   // so Steam's saved login opens in every Steam bottle
         if (home is not null && SharedSteam.Uses(settings) && SharedSteam.RestoreLoginArguments(home) is { } restore)

@@ -33,8 +33,8 @@ public static class KeyHints
 
     private static Dictionary<string, string[]> Places => new()
     {
-        ["@recipe"] = ["name", "description", "author", "kind", "wip", "engine", "game_program", "game_engine", "graphics_api", "uses", "shader_warmup", "wine", "environment", "dll_overrides", "registry", "setup", "launch", "scripts"],
-        ["@feature"] = ["name", "description", "author", "kind", "version", "scope", "uses", "needs_engine", "conflicts", "patches", "tests", "native", "wine_dlls", "debug", "options", "wine", "environment", "dll_overrides", "registry", "setup", "launch", "scripts"],
+        ["@recipe"] = ["name", "description", "author", "kind", "wip", "engine", "game_program", "game_engine", "graphics_api", "uses", "shader_warmup", "wine", "environment", "dll_overrides", "registry", "files", "setup", "launch", "scripts"],
+        ["@feature"] = ["name", "description", "author", "kind", "version", "scope", "uses", "needs_engine", "conflicts", "patches", "tests", "native", "wine_dlls", "debug", "options", "wine", "environment", "dll_overrides", "registry", "files", "setup", "launch", "scripts"],
         ["native"] = ["name", "language", "output", "arch", "source"],
         ["shader-warmup"] = ["extractor", "game", "data", "blocks", "version", "jobs", "tiers"],
         ["wine-dll"] = ["name", "from", "unix"],
@@ -103,6 +103,9 @@ public static class KeyHints
     public static readonly string[] Architectures = ["64-bit", "32-bit"];
     public static readonly string[] SyncModes = ["msync", "esync", "none"];
 
+    /// <summary>A registry value written as <c>(default)</c> in a recipe is the key's unnamed default value (reg add /ve).</summary>
+    public static bool IsDefaultRegistryValue(string name) => string.Equals(name, "(default)", StringComparison.OrdinalIgnoreCase);
+
     public static readonly string[] DllOverrideValues =
         ["native", "builtin", "native then builtin", "builtin then native", "disabled"];
 
@@ -125,6 +128,7 @@ public static class KeyHints
         ["needs_engine"] = "Abilities the Wine must have for this feature to work.",
         ["conflicts"] = "Features that can't be used together with this one.",
         ["registry.*"] = "A Windows registry value set when the bottle is created.",
+        ["files"] = "Small text files written into the bottle (destination path: |-block with the content), before each start. The path must stay inside the bottle; {bottle}, {prefix} and {mods} are filled in. Later settings win per path.",
         ["wine"] = "Which Wine (the Windows compatibility layer) to run the game with.",
         ["wine.version"] = "Name of the Wine build.",
         ["wine.sync"] = "How Wine keeps game threads in sync. msync is the fast choice on macOS.",

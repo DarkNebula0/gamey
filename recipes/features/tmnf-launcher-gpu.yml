@@ -1,0 +1,25 @@
+# ─────────────────────────────────────────────────────────────
+#  TrackMania launcher GPU identity
+#  TmForeverLauncher.exe looks the graphics card up by PCI ID in GfxDevicePerfs.txt. Apple GPUs aren't listed, so it
+#  runs "TmForever.exe /bench", which never finishes, and the Play button does nothing. DXVK can report another card
+#  to one program only: here the launcher sees a GeForce 8800 GT, the game itself keeps the real GPU.
+#  Use:  - feature: tmnf-launcher-gpu
+# ─────────────────────────────────────────────────────────────
+name: TrackMania launcher GPU identity
+description: Makes TrackMania's launcher recognise the graphics card so its Play button works.
+author: Gamey
+kind: feature
+protocol: 1
+version: 1
+scope:
+  game: TmForever.exe          # the launcher belongs to this game
+  graphics_api: dx9
+
+environment:
+  DXVK_CONFIG_FILE: "{prefix}/drive_c/gamey-dxvk.conf"
+
+files:
+  "{prefix}/drive_c/gamey-dxvk.conf": |
+    [TmForeverLauncher.exe]
+    d3d9.customVendorId = 10de
+    d3d9.customDeviceId = 0611

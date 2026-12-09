@@ -1,0 +1,439 @@
+# ─────────────────────────────────────────────────────────────
+#  Wine 12.0-rc1 (Intel, under Rosetta) – upstream Wine built from source on this Mac
+#  The same upstream source as wine-12.0-rc1-arm64, built as an Intel program so it needs no
+#  Apple signing (no provisioning profile). Rosetta runs the Wine and the 32-bit game;
+#  MoltenVK gives it Vulkan for DXVK. No CodeWeavers changes, so no CodeWeavers patches fit.
+#  Run:  gamey engine build --recipe <your recipe>
+# ─────────────────────────────────────────────────────────────
+name: Wine 12.0-rc1 (Intel, Rosetta)
+description: Upstream Wine 12.0-rc1 built as an Intel program (runs under Rosetta), with MoltenVK for Vulkan.
+author: Gamey
+kind: engine
+protocol: 1
+
+base:
+  id: wine-12.0-rc1
+  url: https://dl.winehq.org/wine/source/12.0/wine-12.0-rc1.tar.xz
+  sha256: 1ed95bd2335f6c8d576132bdb7b8c98db389085cf56d718ca875a8c3b2381508
+  subtree: wine-12.0-rc1
+
+architecture: x86_64
+
+needs:
+  - rosetta
+  - bison 3.8
+  - mingw
+  - flex
+  - make
+  - m4
+
+provides:
+  - vulkan
+
+environment:
+  DYLD_FALLBACK_LIBRARY_PATH: "{engine}/lib:{engine}/gstreamer/lib:/usr/lib"
+  GST_PLUGIN_SYSTEM_PATH_1_0: "{engine}/gstreamer/lib/gstreamer-1.0"
+  GST_REGISTRY_FORK: "no"
+
+dependencies:
+  # ── tools ────────────────────────────────────────────────
+  - name: ccache                        # compiler cache: a rebuild after a patch change takes minutes, not 20+
+    role: tool
+    url: https://github.com/ccache/ccache/releases/download/v4.14.4/ccache-4.14.4-darwin.tar.gz
+    sha256: de1429cbcd37d761c5b01153aa99f6f7df7b9a6796d0bd6661bea72782954c72
+    subtree: ccache-4.14.4-darwin
+    steps:
+      - name: install
+        script: |
+          mkdir -p "{prefix}/bin"
+          cp ccache "{prefix}/bin/ccache"
+      - name: check
+        script: |
+          "{prefix}/bin/ccache" --version
+  - name: llvm-mingw                    # compiles Wine's Windows side (32-bit and 64-bit)
+    role: tool
+    url: https://github.com/mstorsjo/llvm-mingw/releases/download/20251216/llvm-mingw-20251216-ucrt-macos-universal.tar.xz
+    sha256: 38bb5e48ec3e0ce95fb901f4efff0bd6ffa966d1b32539a6510af816a959d160
+    subtree: llvm-mingw-20251216-ucrt-macos-universal
+    steps:
+      - name: install
+        script: |
+          mkdir -p "{prefix}"
+          cp -R ./ "{prefix}/"
+      - name: check
+        script: |
+          "{prefix}/bin/x86_64-w64-mingw32-clang" --version
+          "{prefix}/bin/i686-w64-mingw32-clang" --version
+
+  - name: bison                         # macOS ships version 2.3; Wine needs 3 or newer
+    role: tool
+    url: https://ftp.gnu.org/gnu/bison/bison-3.8.2.tar.xz
+    sha256: 9bba0214ccf7f1079c5d59210045227bcf619519840ebfa80cd3849cff5a5bf2
+    subtree: bison-3.8.2
+    steps:
+      - name: configure
+        run: ./configure
+        arguments:
+          - --prefix={prefix}
+      - name: compile
+        run: make
+        arguments:
+          - -j{jobs}
+      - name: install
+        run: make
+        arguments:
+          - install
+      - name: check
+        script: |
+          "{prefix}/bin/bison" --version
+
+  - name: pkgconf                       # tells configure scripts where libraries are
+    role: tool
+    url: https://distfiles.ariadne.space/pkgconf/pkgconf-2.3.0.tar.xz
+    sha256: 3a9080ac51d03615e7c1910a0a2a8df08424892b5f13b0628a204d3fcce0ea8b
+    subtree: pkgconf-2.3.0
+    steps:
+      - name: configure
+        run: ./configure
+        arguments:
+          - --prefix={prefix}
+      - name: compile
+        run: make
+        arguments:
+          - -j{jobs}
+      - name: install
+        script: |
+          make install
+          ln -sf pkgconf "{prefix}/bin/pkg-config"
+
+  # ── libraries (Intel, built with Rosetta) ────────────────
+  - name: freetype                      # fonts (the release version; CodeWeavers' copy is a git snapshot that needs git)
+    role: library
+    url: https://download.savannah.gnu.org/releases/freetype/freetype-2.13.3.tar.gz
+    sha256: 5c3a8e78f7b24c20b25b54ee575d6daa40007a5f4eea2845861c3409b3021747
+    subtree: freetype-2.13.3
+    steps:
+      - name: configure
+        arch: x86_64
+        run: ./configure
+        arguments:
+          - --prefix={deps}
+          - --build=x86_64-apple-darwin
+          - --host=x86_64-apple-darwin
+          - --enable-shared
+          - --disable-static
+          - --without-harfbuzz
+          - --without-png
+          - --without-brotli
+          - --without-bzip2
+        environment:
+          CC: "clang -arch x86_64"
+      - name: compile
+        arch: x86_64
+        run: make
+        arguments:
+          - -j{jobs}
+      - name: install
+        arch: x86_64
+        run: make
+        arguments:
+          - install
+
+  - name: gmp                           # big-number maths, needed by nettle and gnutls
+    role: library
+    url: https://ftp.gnu.org/gnu/gmp/gmp-6.3.0.tar.xz
+    sha256: a3c2b80201b89e68616f4ad30bc66aee4927c3ce50e33929ca819d5c43538898
+    subtree: gmp-6.3.0
+    steps:
+      - name: configure
+        arch: x86_64
+        run: ./configure
+        arguments:
+          - --prefix={deps}
+          - --build=x86_64-apple-darwin
+          - --host=x86_64-apple-darwin
+          - --enable-shared
+          - --disable-static
+          - --with-pic
+        environment:
+          CC: "clang -arch x86_64"
+          ABI: "64"
+      - name: compile
+        arch: x86_64
+        run: make
+        arguments:
+          - -j{jobs}
+      - name: install
+        arch: x86_64
+        run: make
+        arguments:
+          - install
+
+  - name: nettle                        # cryptography, needed by gnutls
+    role: library
+    url: https://ftp.gnu.org/gnu/nettle/nettle-3.10.1.tar.gz
+    sha256: b0fcdd7fc0cdea6e80dcf1dd85ba794af0d5b4a57e26397eee3bc193272d9132
+    subtree: nettle-3.10.1
+    steps:
+      - name: configure
+        arch: x86_64
+        run: ./configure
+        arguments:
+          - --prefix={deps}
+          - --build=x86_64-apple-darwin
+          - --host=x86_64-apple-darwin
+          - --enable-shared
+          - --disable-static
+          - --disable-documentation
+          - --with-include-path={deps}/include
+          - --with-lib-path={deps}/lib
+        environment:
+          CC: "clang -arch x86_64"
+          CPPFLAGS: "-I{deps}/include"
+          LDFLAGS: "-L{deps}/lib"
+      - name: compile
+        arch: x86_64
+        run: make
+        arguments:
+          - -j{jobs}
+      - name: install
+        arch: x86_64
+        run: make
+        arguments:
+          - install
+
+  - name: libtasn1                      # reads the certificate formats TLS uses (gnutls needs it separately)
+    role: library
+    url: https://ftp.gnu.org/gnu/libtasn1/libtasn1-4.20.0.tar.gz
+    sha256: 92e0e3bd4c02d4aeee76036b2ddd83f0c732ba4cda5cb71d583272b23587a76c
+    subtree: libtasn1-4.20.0
+    steps:
+      - name: configure
+        arch: x86_64
+        run: ./configure
+        arguments:
+          - --prefix={deps}
+          - --build=x86_64-apple-darwin
+          - --host=x86_64-apple-darwin
+          - --enable-shared
+          - --disable-static
+          - --disable-doc
+        environment:
+          CC: "clang -arch x86_64"
+      - name: compile
+        arch: x86_64
+        run: make
+        arguments:
+          - -j{jobs}
+      - name: install
+        arch: x86_64
+        run: make
+        arguments:
+          - install
+
+  - name: gnutls                        # TLS: lets Windows programs open https connections (Battle.net sign-in)
+    role: library
+    url: https://www.gnupg.org/ftp/gcrypt/gnutls/v3.8/gnutls-3.8.14.tar.xz
+    sha256: 7e2d258071f5db9620aa7ff34259331d004f7beafa3eb18560cfaf60acfbf02a
+    subtree: gnutls-3.8.14
+    steps:
+      - name: configure
+        arch: x86_64
+        run: ./configure
+        arguments:
+          - --prefix={deps}
+          - --build=x86_64-apple-darwin
+          - --host=x86_64-apple-darwin
+          - --enable-shared
+          - --disable-static
+          - --disable-doc
+          - --disable-tests
+          - --disable-tools
+          - --disable-guile
+          - --disable-cxx
+          - --disable-libdane
+          - --disable-nls
+          - --without-p11-kit
+          - --without-tpm
+          - --without-tpm2
+          - --without-idn
+          - --with-included-unistring
+        environment:
+          CC: "clang -arch x86_64"
+          CPPFLAGS: "-I{deps}/include"
+          LDFLAGS: "-L{deps}/lib"
+          PKG_CONFIG_PATH: "{deps}/lib/pkgconfig"
+          PKG_CONFIG_LIBDIR: "{deps}/lib/pkgconfig"
+      - name: compile
+        arch: x86_64
+        run: make
+        arguments:
+          - -j{jobs}
+      - name: install
+        arch: x86_64
+        run: make
+        arguments:
+          - install
+
+  # ── GStreamer: what Wine's Media Foundation decodes video and audio with (winegstreamer) ──
+  # The official Intel+Apple universal packages, unpacked (not installed) into <deps>/gstreamer and cut down
+  # to their Intel half. Without it Wine has no video decoder: games that play movies stop with c00d36c4.
+  - name: gstreamer
+    role: library
+    url: https://gstreamer.freedesktop.org/data/pkg/osx/1.28.9/gstreamer-1.0-1.28.9-universal.pkg
+    sha256: 05d27c8e9b4374bbcf1788cf1604bb4b1a4bdcbdc13bc37b67d3a225c8aa86a6
+    steps:
+      - name: install
+        script: |
+          set -e
+          rm -rf "{build}/runtime" "{deps}/gstreamer"
+          pkgutil --expand-full "{home}/downloads/gstreamer-1.0-1.28.9-universal.pkg" "{build}/runtime"
+          mkdir -p "{deps}/gstreamer"
+          # core, the base libraries, playback (decodebin), the codecs and libav (H.264, WMV, AAC), Apple's own media plugins;
+          # effects has deinterlace (Wine's video decoder builds a pipeline with it), codecs-restricted has asf (WMV/WMA)
+          for c in base-system-1.0 base-crypto gstreamer-1.0-core gstreamer-1.0-playback gstreamer-1.0-codecs gstreamer-1.0-codecs-restricted gstreamer-1.0-effects gstreamer-1.0-libav gstreamer-1.0-system; do
+            cp -R "{build}/runtime/$c-1.28.9-universal.pkg/Payload/." "{deps}/gstreamer/"
+          done
+          # keep the Intel half only (Wine runs under Rosetta), then sign again
+          find "{deps}/gstreamer" -type f -name "*.dylib" | while read -r f; do
+            if lipo -archs "$f" | grep -q arm64; then lipo -thin x86_64 "$f" -output "$f.thin" && mv "$f.thin" "$f"; fi
+            codesign -f -s - "$f" 2>/dev/null || true
+          done
+          rm -rf "{build}/runtime"
+      - name: check
+        script: |
+          lipo -archs "{deps}/gstreamer/lib/libgstreamer-1.0.0.dylib"
+          ls "{deps}/gstreamer/lib/gstreamer-1.0" | grep -c libgst
+  - name: gstreamer-devel               # headers and pkg-config files, to build winegstreamer against
+    role: library
+    url: https://gstreamer.freedesktop.org/data/pkg/osx/1.28.9/gstreamer-1.0-devel-1.28.9-universal.pkg
+    sha256: 54e27ccc9af096f7f12cff32b6111b7f1b867d968cb8888e80719ad46a97c777
+    steps:
+      - name: install
+        script: |
+          set -e
+          rm -rf "{build}/devel"
+          pkgutil --expand-full "{home}/downloads/gstreamer-1.0-devel-1.28.9-universal.pkg" "{build}/devel"
+          for c in base-system-1.0 base-crypto gstreamer-1.0-core gstreamer-1.0-playback gstreamer-1.0-codecs gstreamer-1.0-libav gstreamer-1.0-system; do
+            rsync -a --exclude='*.a' --exclude='*.la' "{build}/devel/$c-devel-1.28.9-universal.pkg/Payload/" "{deps}/gstreamer/"
+          done
+          rm -rf "{build}/devel"
+      - name: check
+        script: |
+          PKG_CONFIG_LIBDIR="{deps}/gstreamer/lib/pkgconfig" pkgconf --cflags --libs gstreamer-1.0 gstreamer-video-1.0 gstreamer-audio-1.0 gstreamer-tag-1.0
+
+  # ── Vulkan: MoltenVK (Vulkan on Metal), what winevulkan and DXVK draw through ──
+  - name: moltenvk
+    role: library
+    url: https://github.com/KhronosGroup/MoltenVK/releases/download/v1.4.2/MoltenVK-macos.tar
+    sha256: f95765a6229cb7b915990a2890ce12ebe36a730b021545d3d52ae69ce4c4024e
+    subtree: MoltenVK/MoltenVK/dynamic/dylib/macOS
+    steps:
+      - name: install
+        script: |
+          set -e
+          mkdir -p "{deps}/lib"
+          if lipo -archs libMoltenVK.dylib | grep -q arm64; then lipo -thin x86_64 libMoltenVK.dylib -output "{deps}/lib/libMoltenVK.dylib"; else cp libMoltenVK.dylib "{deps}/lib/"; fi
+          install_name_tool -id "@rpath/libMoltenVK.dylib" "{deps}/lib/libMoltenVK.dylib"
+          codesign -f -s - "{deps}/lib/libMoltenVK.dylib"
+      - name: check
+        script: |
+          lipo -archs "{deps}/lib/libMoltenVK.dylib"
+
+# Build steps for Wine itself.
+# Changing a step redoes that step and what follows; earlier work is kept.
+build:
+  - name: configure
+    arch: x86_64
+    cwd: build
+    run: "{source}/configure"
+    arguments:
+      - --enable-archs=i386,x86_64
+      - --without-x
+      - --disable-tests
+      - --prefix=/usr/local
+    environment:
+      CC: "clang -arch x86_64"
+      CXX: "clang++ -arch x86_64"
+      PKG_CONFIG_PATH: "{deps}/lib/pkgconfig:{deps}/gstreamer/lib/pkgconfig"
+      PKG_CONFIG_LIBDIR: "{deps}/lib/pkgconfig:{deps}/gstreamer/lib/pkgconfig"
+      FREETYPE_CFLAGS: "-I{deps}/include/freetype2"
+      FREETYPE_LIBS: "-L{deps}/lib -lfreetype"
+      GNUTLS_CFLAGS: "-I{deps}/include"
+      GNUTLS_LIBS: "-L{deps}/lib -lgnutls"
+      LDFLAGS: "-L{deps}/lib"
+
+  # Wine loads some libraries by file name at run time. On macOS, configure can't always work that name out:
+  #   GnuTLS – found, but its name isn't recorded;  Vulkan – MoltenVK, built into this engine's lib folder.
+  - name: library-names
+    cwd: build
+    script: |
+      define() {
+        if grep -q "^#define $1 " include/config.h; then
+          sed -i '' "s|^#define $1 .*|#define $1 \"$2\"|" include/config.h
+        else
+          echo "#define $1 \"$2\"" >> include/config.h
+        fi
+      }
+      define SONAME_LIBGNUTLS libgnutls.30.dylib
+      define SONAME_LIBVULKAN libMoltenVK.dylib
+      grep -E "SONAME_LIB(GNUTLS|VULKAN|FREETYPE)" include/config.h
+
+  - name: compile
+    arch: x86_64
+    cwd: build
+    run: make
+    arguments:
+      - -j{jobs}
+
+  - name: install
+    arch: x86_64
+    cwd: build
+    script: |
+      rm -rf "{install}"
+      mkdir -p "{install}"
+      make install DESTDIR="{install}"
+
+  # Put everything into one folder: Wine, the libraries it loads, and the signatures macOS wants for Rosetta.
+  - name: assemble
+    script: |
+      rm -rf "{engine}"
+      mkdir -p "{engine}"
+      cp -R "{install}/usr/local/." "{engine}/"
+      mkdir -p "{engine}/lib"
+      cp -R "{deps}"/lib/*.dylib "{engine}/lib/"
+      # Libraries refer to each other by full path; make them find each other next to themselves instead.
+      for lib in "{engine}"/lib/*.dylib; do
+        [ -L "$lib" ] && continue
+        install_name_tool -id "@rpath/$(basename "$lib")" "$lib"
+        for dep in $(otool -L "$lib" | awk '{print $1}' | grep "^{deps}/lib/"); do
+          install_name_tool -change "$dep" "@rpath/$(basename "$dep")" "$lib"
+        done
+        install_name_tool -add_rpath @loader_path "$lib" 2>/dev/null || true
+        codesign -f -s - "$lib" 2>/dev/null || true
+      done
+      # GStreamer stays in its own folder: its libraries share names with Wine's own (freetype, …)
+      if [ -d "{deps}/gstreamer/lib" ]; then
+        mkdir -p "{engine}/gstreamer"
+        rsync -a --exclude=pkgconfig --exclude=cmake --exclude='*.a' --exclude='*.la' "{deps}/gstreamer/lib" "{engine}/gstreamer/"
+      fi
+      cat > "{work}/entitlements.plist" <<'PLIST'
+      <?xml version="1.0" encoding="UTF-8"?>
+      <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+      <plist version="1.0"><dict>
+        <key>com.apple.security.cs.allow-unsigned-executable-memory</key><true/>
+        <key>com.apple.security.cs.disable-executable-page-protection</key><true/>
+        <key>com.apple.security.cs.disable-library-validation</key><true/>
+        <key>com.apple.security.cs.allow-jit</key><true/>
+      </dict></plist>
+      PLIST
+      for program in wine wine64 wineserver wine-preloader; do
+        f="{engine}/bin/$program"
+        [ -f "$f" ] || continue
+        install_name_tool -add_rpath "@loader_path/../lib" "$f" 2>/dev/null || true
+        codesign -f -s - --entitlements "{work}/entitlements.plist" "$f"
+      done
+
+  - name: check
+    script: |
+      DYLD_FALLBACK_LIBRARY_PATH="{engine}/lib:/usr/lib" "{engine}/bin/wine" --version

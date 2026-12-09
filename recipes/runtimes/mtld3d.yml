@@ -1,0 +1,31 @@
+# ─────────────────────────────────────────────────────────────
+#  mtld3d (engine part)
+#  Direct3D 9 straight to Metal, no Vulkan in between: replaces Wine's d3d9.dll with its own, translates fixed-function
+#  and shader model 1–3 to Metal and keeps a shader/pipeline cache. By athei (zlib licence), third-party code, pinned by
+#  sha256. This part is the builtin DLLs and the Mac library mtld3d.so; they go into the engine's lib/wine folder, so
+#  bottles that use it run on a copy of the engine with these merged in (free on APFS). The placeholders every prefix
+#  needs are the runtime "mtld3d-prefix". Needs a Wine that publishes winemac's macdrv_functions table (feature
+#  metal-d3d-host) and an arm64 Wine on macOS 26.4 or newer.
+#  Use:  - runtime: mtld3d
+#          version: "0.18.1"
+# ─────────────────────────────────────────────────────────────
+name: mtld3d (Direct3D 9 on Metal)
+description: Direct3D 9 for Wine on macOS that draws with Metal directly, with a shader cache. Third-party, by athei.
+author: Gamey
+kind: runtime
+protocol: 1
+
+versions:
+  "0.18.1":
+    download:
+      type: direct
+      url: https://github.com/athei/mtld3d/releases/download/v0.18.1/mtld3d.tar.xz
+      sha256: 397b365918c84e8cfa21fbd1739bf7a390821327e724ee2b7fd9ed71be172b62
+    copy:
+      - from: wine/i386-windows/*.dll
+        to: lib/wine/i386-windows/
+      - from: wine/aarch64-windows/*.dll
+        to: lib/wine/aarch64-windows/
+      - from: wine/aarch64-unix/mtld3d.so
+        to: lib/wine/aarch64-unix/mtld3d.so
+    into: engine

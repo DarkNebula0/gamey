@@ -1212,6 +1212,7 @@ public sealed class RecipeResolver
     private static void Flatten(YamlNode value, string path, string file, Ctx ctx, IncludeNode node)
     {
         if (path == "registry") { FlattenRegistry(value, file, ctx, node); return; }
+        if (path == "files") { FlattenFiles(value, file, ctx, node); return; }
         switch (value)
         {
             case YamlMappingNode map:
@@ -1234,6 +1235,27 @@ public sealed class RecipeResolver
         var append = IsAppending(path);
         if (append && ctx.Merged.TryGetValue(path, out var old)) items.InsertRange(0, old.Values);
         Set(ctx, new EffectiveEntry(path, items, append));
+    }
+
+    /// <summary>files: a mapping of destination path → text content. Stored as files.PATH (the path may contain dots).</summary>
+    private static void FlattenFiles(YamlNode value, string file, Ctx ctx, IncludeNode node)
+    {
+        if (value is not YamlMappingNode paths)
+        {
+            Report(ctx, node, Severity.Error, "'files' must map a path to the text of the file.", file, Line(value),
+                "Example:\n    files:\n      \"{prefix}/drive_c/dxvk.conf\": |\n        d3d9.maxFrameLatency = 1");
+            return;
+        }
+        foreach (var (k, v) in paths.Children)
+        {
+            var path = ((YamlScalarNode)k).Value ?? "";
+            if (v is not YamlScalarNode text)
+            {
+                Report(ctx, node, Severity.Error, $"The file '{path}' needs its text, written as a block (|).", file, Line(v));
+                continue;
+            }
+            Set(ctx, new EffectiveEntry("files." + path, [new SourcedValue(text.Value ?? "", file, Line(text))], false));
+        }
     }
 
     /// <summary>registry: a mapping of registry key → { value name: text }. Stored as registry[KEY].NAME.</summary>

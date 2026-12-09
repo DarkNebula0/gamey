@@ -15,6 +15,10 @@ public sealed class GameySettings
     public string? RecipeSource { get; set; }
     /// <summary>The branch of that repository (empty: main).</summary>
     public string? RecipeBranch { get; set; }
+    /// <summary>The Apple signing identity ARM64 engines are signed with (e.g. "Apple Development: …"). Yours, never in a recipe.</summary>
+    public string? CodesignIdentity { get; set; }
+    /// <summary>Path of a provisioning profile that grants com.apple.developer.cross-architecture-support (ARM64 engines).</summary>
+    public string? ProvisioningProfile { get; set; }
 }
 
 public sealed class SettingsStore

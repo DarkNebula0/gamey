@@ -1,0 +1,34 @@
+# ─────────────────────────────────────────────────────────────
+#  TrackMania Nations Forever – shared setup
+#  What every TMNF bottle shares: the game, Nadeo's official free installer (pinned by hash)
+#  and its launcher. A 32-bit DirectX 9 game: it runs in a 64-bit (WoW64) prefix. The engine,
+#  the graphics path and the Wine settings come from the setup recipe.
+# ─────────────────────────────────────────────────────────────
+name: TrackMania Nations Forever – shared setup
+description: The game, its official installer and launcher, shared by every TrackMania Nations Forever bottle.
+author: Gamey
+kind: recipe
+protocol: 1
+
+# The game itself (TmNationsForever/TmForever.exe); TmForeverLauncher.exe only picks settings and starts it.
+game_program: TmForever.exe
+game_engine: gamebox
+graphics_api: dx9
+
+uses:
+  - feature: start-in-program-folder   # TmForever.exe opens GameData\… relative to where it starts
+
+setup:
+  # Nadeo's official installer (Inno Setup, unchanged since 2011). The installer window stays
+  # visible so you see and accept the licence; /DIR only fixes the folder the launch line expects.
+  - download:
+      url: http://files2.trackmaniaforever.com/tmnationsforever_setup.exe
+      sha256: 2f659138ed4409da404970841e18f03d29921beaf6a424824c8312ddb20f6355
+      as: tmnationsforever_setup.exe
+  - install_from_file: tmnationsforever_setup.exe
+    arguments:
+      - /DIR=C:\Program Files (x86)\TmNationsForever
+
+# The launcher picks resolution and graphics, then starts TmForever.exe.
+launch:
+  program: C:\Program Files (x86)\TmNationsForever\TmForeverLauncher.exe

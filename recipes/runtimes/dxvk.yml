@@ -1,26 +1,84 @@
 # ─────────────────────────────────────────────────────────────
-#  DXVK (example entry)
-#  DirectX 9–11 → Vulkan (MoltenVK). The version, link and checksum still need
-#  checking before real use.
+#  DXVK
+#  DirectX 8/9/10/11 → Vulkan, on the Mac through MoltenVK (the engine must provide vulkan).
+#  Open source (zlib licence): Gamey downloads the pinned release itself.
+#  Only the 32-bit DLLs for now (they go into the bottle's syswow64): 32-bit DirectX 9 games
+#  like TrackMania Nations Forever. 64-bit ones need an x86_64 or ARM64EC-capable engine.
 #  Use:  - runtime: dxvk
+#          version: "3.2.1"
+#          options: [dx9]
 # ─────────────────────────────────────────────────────────────
 name: DXVK
-description: Open-source translator from DirectX 9/10/11 to Vulkan. Good for older games.
+description: Open-source translator from DirectX 8/9/10/11 to Vulkan (MoltenVK on the Mac). Good for older games D3DMetal can't draw.
 author: Gamey
 kind: runtime
 protocol: 1
 
 versions:
-  "2.5":
+  # DXVK-MacOS (fork of Gcenx's DXVK-macOS, on upstream DXVK 3.1.1) – independent, not an official DXVK or MoltenVK release.
+  # Upstream DXVK 3.x finds no adapter on MoltenVK ("Device does not support required feature 'geometryShader'"); this build runs on it.
+  # Third-party code, chosen by the person who owns the setup; the download is pinned by sha256.
+  "3.1.1-macos.5":
     download:
-      type: manual
-      url: https://github.com/doitsujin/dxvk/releases
-      steps:
-        - Download a macOS-compatible DXVK build from the releases page.
+      type: direct
+      url: https://github.com/metalsharp/DXVK-MacOS/releases/download/v3.1.1-macos.5/dxvk-macos-v3.1.1-macos.5-i386.tar.zst
+      sha256: 1f1356ff7104fa5d338b9a25765f87b2f5efff05ce90c64b987eb6900c37a428
     copy:
-      - from: x64/*.dll
-        to: lib/wine/x86_64-windows/
+      - from: dxvk-macos-v3.1.1-macos.5-i386/i386-windows/*.dll
+        to: lib/wine/i386-windows/
     options:
-      default:
-        description: Direct3D 9, 10 and 11 support.
-        dlls: [d3d9.dll, d3d10core.dll, d3d11.dll, dxgi.dll]
+      dx9:
+        description: Direct3D 9 (32-bit games).
+        dlls: [d3d9.dll]
+      dx8:
+        description: Direct3D 8 (32-bit games); goes through DXVK's Direct3D 9.
+        dlls: [d3d8.dll, d3d9.dll]
+
+  "3.1.1-macos.4":
+    download:
+      type: direct
+      url: https://github.com/metalsharp/DXVK-MacOS/releases/download/v3.1.1-macos.4/dxvk-macos-v3.1.1-macos.4-i386.tar.zst
+      sha256: fb680331561323d6b1949cef8086d4349dfa353fefcff7e1b1aed652ff35aff6
+    copy:
+      - from: dxvk-macos-v3.1.1-macos.4-i386/i386-windows/*.dll
+        to: lib/wine/i386-windows/
+    options:
+      dx9:
+        description: Direct3D 9 (32-bit games).
+        dlls: [d3d9.dll]
+      dx8:
+        description: Direct3D 8 (32-bit games); goes through DXVK's Direct3D 9.
+        dlls: [d3d8.dll, d3d9.dll]
+
+  "3.1.1-macos.3":
+    download:
+      type: direct
+      url: https://github.com/metalsharp/DXVK-MacOS/releases/download/v3.1.1-macos.3/dxvk-macos-v3.1.1-macos.3-i386.tar.zst
+      sha256: 8d2143ff98803e57e027818d767e0b064724c27804bc2241071cffe2a82d2a1d
+    copy:
+      - from: dxvk-macos-v3.1.1-macos.3-i386/i386-windows/*.dll
+        to: lib/wine/i386-windows/
+    options:
+      dx9:
+        description: Direct3D 9 (32-bit games).
+        dlls: [d3d9.dll]
+      dx8:
+        description: Direct3D 8 (32-bit games); goes through DXVK's Direct3D 9.
+        dlls: [d3d8.dll, d3d9.dll]
+
+  # Upstream DXVK: needs Vulkan's geometryShader, which MoltenVK cannot offer (Metal has none). For other platforms.
+  "3.2.1":
+    download:
+      type: direct
+      url: https://github.com/doitsujin/dxvk/releases/download/v3.2.1/dxvk-3.2.1.tar.gz
+      sha256: 18798917339c189a6b310f7f72a52fb85bbffc3b2c947b7934b5d271e522405c
+    copy:
+      - from: dxvk-3.2.1/x32/*.dll
+        to: lib/wine/i386-windows/
+    options:
+      dx9:
+        description: Direct3D 9 (32-bit games).
+        dlls: [d3d9.dll]
+      dx8:
+        description: Direct3D 8 (32-bit games); goes through DXVK's Direct3D 9.
+        dlls: [d3d8.dll, d3d9.dll]

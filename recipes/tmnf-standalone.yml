@@ -1,0 +1,35 @@
+# ─────────────────────────────────────────────────────────────
+#  TrackMania Nations Forever – Apple silicon (standalone)
+#  Native ARM64 Wine 12.0-rc1: the 32-bit game runs through FEX-Emu (x86 emulator),
+#  DirectX 9 through DXVK and MoltenVK. No Rosetta.
+#  The engine is signed with your Apple identity (settings.yml), see engines/wine-12.0-rc1-arm64.yml.
+#  Use:  gamey bottle create <name> --recipe tmnf-standalone
+# ─────────────────────────────────────────────────────────────
+name: TrackMania Nations Forever (Apple silicon)
+description: TrackMania Nations Forever on native Apple silicon Wine, with FEX-Emu for the 32-bit game and DXVK for DirectX 9.
+author: Gamey
+kind: recipe
+protocol: 1
+wip: "native ARM64 Wine 12.0-rc1 with FEX-Emu and mtld3d (Direct3D 9 on Metal); needs an Apple developer account to build the engine. reduced-x87 may change physics slightly."
+
+engine: wine-12.0-rc1-arm64
+
+wine:
+  sync: none                # upstream Wine has no msync
+  architecture: 64-bit      # a WoW64 prefix; the 32-bit game runs inside it
+  windows_version: Windows 10
+
+uses:
+  - recipe: tmnf-base
+  - feature: arm64-cpu-id-regs   # macOS traps CTR_EL0 reads that FEX-Emu makes at start-up
+  - feature: x86-emulator   # FEX-Emu runs the 32-bit x86 game
+  - feature: legacy-hlsl    # Wine can compile the game's run-time HLSL materials
+  - feature: metal-d3d-host   # winemac publishes the table a Metal translator (mtld3d) needs
+  - feature: retina         # the game offers the display's real resolutions
+  - feature: mtld3d         # DirectX 9 → Metal, one translation step
+    options:
+      - hud
+  - feature: fex-tuning     # the game does its maths on the x87 FPU, which FEX emulates in software at 80 bits
+    options:
+      - reduced-x87         # 64-bit host maths instead: race 59 → 100-200+ fps (check physics/replays)
+      - no-smc-checks       # the game doesn't patch its own code

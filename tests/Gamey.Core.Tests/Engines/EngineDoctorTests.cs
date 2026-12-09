@@ -71,4 +71,33 @@ public class EngineDoctorTests
         p.Rosetta = true; p.Present.Add("/usr/local/bin/brew"); p.Tools["x86_64-w64-mingw32-clang"] = "/x/bin/x86_64-w64-mingw32-clang"; p.Tools["i686-w64-mingw32-gcc"] = "/x/bin/i686-w64-mingw32-gcc";
         Assert.All(new EngineDoctor("/home/g", p).Check(Engine("rosetta", "x86_64-homebrew", "mingw")), c => Assert.True(c.Ok));
     }
+
+    [Fact]
+    public void An_arm64_engine_needs_the_ARM64_and_32_bit_cross_compilers()
+    {
+        var p = new FakeProbe();
+        p.Tools["x86_64-w64-mingw32-clang"] = "/x/bin/x86_64-w64-mingw32-clang"; p.Tools["i686-w64-mingw32-clang"] = "/x/bin/i686-w64-mingw32-clang";
+        var arm = new EngineDefinition { Architecture = "arm64", Needs = ["mingw"] };
+        var c = Assert.Single(new EngineDoctor("/h", p).Check(arm));
+        Assert.False(c.Ok);
+        Assert.Contains("ARM64", c.Detail);
+
+        p.Tools["aarch64-w64-mingw32-clang"] = "/x/bin/aarch64-w64-mingw32-clang";
+        c = Assert.Single(new EngineDoctor("/h", p).Check(arm));
+        Assert.True(c.Ok);
+        Assert.Contains("aarch64-w64-mingw32-clang", c.Detail);
+    }
+
+    [Fact]
+    public void Cross_arch_signing_is_checked_against_the_users_own_settings()
+    {
+        var missing = Assert.Single(new EngineDoctor("/h", new FakeProbe(), () => new CodeSigning(null, null)).Check(Engine("cross-arch-signing")));
+        Assert.False(missing.Ok);
+        Assert.Contains("developer account", missing.Detail);
+        Assert.Contains("provisioning_profile", missing.Hint);
+
+        var adHoc = Assert.Single(new EngineDoctor("/h", new FakeProbe(), () => new CodeSigning("-", "/p")).Check(Engine("cross-arch-signing")));
+        Assert.False(adHoc.Ok);
+        Assert.Contains("ad hoc", adHoc.Detail);
+    }
 }

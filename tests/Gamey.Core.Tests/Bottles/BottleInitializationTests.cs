@@ -101,6 +101,15 @@ public class BottleInitializationTests : BottleTestBase
     }
 
     [Fact]
+    public async Task A_default_registry_value_is_written_with_ve()
+    {
+        WriteRecipe("reg-default", "name: Reg default\nregistry:\n  HKLM\\Software\\Microsoft\\Wow64\\x86:\n    \"(default)\": \"libwow64fex.dll\"\n");
+        await Service().CreateAsync("regd", "reg-default");
+        var reg = Assert.Single(Wine.Commands, c => c.Args[0] == "reg");
+        Assert.Equal(new[] { "reg", "add", @"HKLM\Software\Microsoft\Wow64\x86", "/ve", "/t", "REG_SZ", "/d", "libwow64fex.dll", "/f" }, reg.Args);
+    }
+
+    [Fact]
     public async Task Registry_numbers_are_written_as_dwords_and_text_as_text()
     {
         WriteRecipe("reg-game", "name: Reg game\nregistry:\n  HKCU\\Software\\X:\n    Num: { dword: 2 }\n    Txt: \"2\"\n");

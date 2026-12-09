@@ -235,7 +235,7 @@ public sealed class RecipeLanguageService(RecipeWorkspace workspace)
             case "type" when ctx.Kind == KeyHints.Test && ctx.Parents.Count == 0:
                 return [V("check", "Yes/no questions about one bottle, with evidence.")];
             case "type" when place == "download":
-                return [V("login", "The link needs a signed-in account; Gamey opens it in your browser."), V("manual", "No direct link; the person downloads it.")];
+                return [V("login", "The link needs a signed-in account; Gamey opens it in your browser."), V("manual", "No direct link; the person downloads it."), V("direct", "Freely redistributable (open source): Gamey downloads the pinned file itself.")];
             case "into":
                 return [V("engine", "Merge the files into a copy of the built engine (Wine only finds them there).")];
             case "target":

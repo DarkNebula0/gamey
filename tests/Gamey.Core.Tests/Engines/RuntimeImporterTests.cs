@@ -37,6 +37,25 @@ public class RuntimeImporterTests : IDisposable
     private RuntimeImporter Importer() => new(Home, Recipes);
 
     [Fact]
+    public async Task Imports_from_a_tar_archive_checked_against_its_sha256()
+    {
+        var src = Path.Combine(_dir, "dxvk-src");
+        foreach (var d in new[] { "d3d9", "d3d8" }) { var f = Path.Combine(src, "dxvk-9.9", "x32", d + ".dll"); Directory.CreateDirectory(Path.GetDirectoryName(f)!); File.WriteAllText(f, d); }
+        var tar = Path.Combine(_dir, "dxvk-9.9.tar.gz");
+        Assert.True((await Proc.RunAsync("/usr/bin/tar", ["-czf", tar, "-C", src, "dxvk-9.9"])).Ok);
+        var sha = await RuntimeImporter.Sha256Async(tar);
+        File.WriteAllText(Path.Combine(Recipes, "runtimes", "dx.yml"),
+            $"name: dx\nkind: runtime\nversions:\n  \"9.9\":\n    download:\n      type: direct\n      url: https://example.invalid/dxvk-9.9.tar.gz\n      sha256: {sha}\n    copy:\n      - from: dxvk-9.9/x32/*.dll\n        to: lib/wine/i386-windows/\n");
+
+        var result = await Importer().ImportAsync("dx", "9.9", tar);
+        Assert.Equal("d3d9", File.ReadAllText(Path.Combine(result.Dir, "lib/wine/i386-windows/d3d9.dll")));
+        Assert.Contains("lib/wine/i386-windows/d3d8.dll", result.Files);
+
+        File.WriteAllText(Path.Combine(Recipes, "runtimes", "dx.yml"), File.ReadAllText(Path.Combine(Recipes, "runtimes", "dx.yml")).Replace(sha, new string('0', 64)));
+        await Assert.ThrowsAsync<BottleException>(() => Importer().ImportAsync("dx", "9.9", tar));
+    }
+
+    [Fact]
     public async Task Imports_exactly_the_files_the_recipe_lists_from_a_folder()
     {
         var result = await Importer().ImportAsync("d3dmetal", "4.0-beta3", FakeToolkit());

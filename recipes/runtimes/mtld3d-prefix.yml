@@ -1,0 +1,29 @@
+# ─────────────────────────────────────────────────────────────
+#  mtld3d (prefix part)
+#  Wine loads a builtin DLL only when the prefix holds a placeholder for it: d3d9.dll and mtld3d.dll in syswow64
+#  (32-bit games) and system32 (64-bit games). These are the DLLs of the same download as the runtime "mtld3d", put into
+#  the bottle; they replace a DXVK d3d9.dll left in a bottle that used to run on DXVK. Use both together.
+#  Use:  - runtime: mtld3d-prefix
+#          version: "0.18.1"
+# ─────────────────────────────────────────────────────────────
+name: mtld3d (prefix placeholders)
+description: The d3d9.dll and mtld3d.dll Wine needs in the prefix to load mtld3d's builtin Direct3D 9.
+author: Gamey
+kind: runtime
+protocol: 1
+
+versions:
+  "0.18.1":
+    download:
+      type: direct
+      url: https://github.com/athei/mtld3d/releases/download/v0.18.1/mtld3d.tar.xz
+      sha256: 397b365918c84e8cfa21fbd1739bf7a390821327e724ee2b7fd9ed71be172b62
+    copy:
+      - from: wine/i386-windows/d3d9.dll
+        to: lib/wine/i386-windows/d3d9.dll
+      - from: wine/i386-windows/mtld3d.dll
+        to: lib/wine/i386-windows/mtld3d.dll
+      - from: wine/aarch64-windows/d3d9.dll
+        to: lib/wine/aarch64-windows/d3d9.dll
+      - from: wine/aarch64-windows/mtld3d.dll
+        to: lib/wine/aarch64-windows/mtld3d.dll

@@ -1,0 +1,43 @@
+# ─────────────────────────────────────────────────────────────
+#  MoltenVK (DXVK-MacOS build)
+#  The MoltenVK that metalsharp/DXVK-MacOS v3.1.1-macos.5 is built to run on (itself built by
+#  metalsharp/VKD3D-Proton-MacOS). Stock MoltenVK cannot give DXVK the Vulkan features it requires
+#  (geometryShader). Third-party code, pinned by sha256. Goes into the engine's lib folder: bottles that
+#  use it run on a copy of the engine with this libMoltenVK.dylib merged in (free on APFS).
+#  Use:  - runtime: moltenvk-macos
+#          version: "3.1.1-macos.5"
+# ─────────────────────────────────────────────────────────────
+name: MoltenVK (DXVK-MacOS build)
+description: The MoltenVK build the DXVK-MacOS fork needs, instead of the engine's stock MoltenVK.
+author: Gamey
+kind: runtime
+protocol: 1
+
+versions:
+  "3.1.1-macos.5":
+    download:
+      type: direct
+      url: https://github.com/metalsharp/DXVK-MacOS/releases/download/v3.1.1-macos.5/moltenvk-v3.1.1-macos.5-universal.tar.zst
+      sha256: ba66e8b8ffb94b1553cf9eff1a92c32cac4e3331ab998bcff20b08f896693309
+    copy:
+      - from: moltenvk-v3.1.1-macos.5-universal/libMoltenVK.dylib
+        to: lib/libMoltenVK.dylib
+    into: engine
+  "3.1.1-macos.4":
+    download:
+      type: direct
+      url: https://github.com/metalsharp/DXVK-MacOS/releases/download/v3.1.1-macos.4/moltenvk-v3.1.1-macos.4-universal.tar.zst
+      sha256: f2db7e9d19a4759c82b27b240ca54c90d1abdd69fb36c175e06ffb7b1226e90d
+    copy:
+      - from: moltenvk-v3.1.1-macos.4-universal/libMoltenVK.dylib
+        to: lib/libMoltenVK.dylib
+    into: engine
+  "3.1.1-macos.3":
+    download:
+      type: direct
+      url: https://github.com/metalsharp/DXVK-MacOS/releases/download/v3.1.1-macos.3/moltenvk-v3.1.1-macos.3-universal.tar.zst
+      sha256: ac1887d20a773c354f0fa0772783ec3e8d40bbb246efdb134dcb2c3e48a38a24
+    copy:
+      - from: moltenvk-v3.1.1-macos.3-universal/libMoltenVK.dylib
+        to: lib/libMoltenVK.dylib
+    into: engine

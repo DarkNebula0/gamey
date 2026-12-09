@@ -137,10 +137,27 @@ public sealed partial class BottleService
             ok = false;
             log.AppendLine("Wine finished, but the prefix looks incomplete (drive_c or system.reg is missing).");
         }
+        if (ok && Engines.Wow64Seed.Needed(layout, wine))
+        {
+            // native ARM64 Wine leaves syswow64 empty (see Wow64Seed): fill it, then let wineboot run its 32-bit setup once
+            try
+            {
+                await Engines.Wow64Seed.ApplyAsync(layout, wine, ct);
+                log.AppendLine("32-bit DLLs of the engine copied into syswow64");
+                var update = new WineCommand(wine, ["wineboot", "--update", "--force"], WineInitializer.Environment(layout, settings, wine, forInit: true, Home), layout.Root);
+                log.AppendLine($"$ {update}");
+                var r = await _runner.RunAsync(update, ct);
+                log.AppendLine(r.Output.TrimEnd());
+                log.AppendLine($"(exit code {r.ExitCode})");
+                if (r.ExitCode != 0) ok = false;
+            }
+            catch (BottleException ex) { ok = false; log.AppendLine(ex.Message); }
+        }
         if (ok)
         {
             try
             {
+                foreach (var f in RecipeFiles.Apply(layout, settings, wine, Home)) log.AppendLine($"recipe file written: {f}");
                 var placed = await Engines.RuntimeOverlay.ApplyAsync(Home, _recipesRoot, layout, settings.Runtimes, ct);
                 foreach (var p in placed) log.AppendLine($"runtime file put into the bottle: {p}");
             }
@@ -381,6 +398,7 @@ public sealed partial class BottleService
         foreach (var d in now.WineDlls.Where(d => !old.WineDlls.Any(o => o.Name == d.Name && o.From == d.From && o.Unix == d.Unix))) list.Add($"wine dll: {d.Name} ← {d.From}");
         foreach (var d in old.WineDlls.Where(o => !now.WineDlls.Any(x => x.Name == o.Name))) list.Add($"wine dll removed: {d.Name}");
         if (Yaml(old.Registry) != Yaml(now.Registry)) list.Add("registry values changed");
+        if (Yaml(old.Files) != Yaml(now.Files)) list.Add("files changed");
         if (Yaml(old.Runtimes) != Yaml(now.Runtimes)) list.Add("runtimes changed");
         foreach (var t in now.DebugTags.Except(old.DebugTags)) list.Add($"debug tag on: {t}");
         foreach (var t in old.DebugTags.Except(now.DebugTags)) list.Add($"debug tag off: {t}");

@@ -25,7 +25,7 @@ public sealed class RuntimeDownload
 public sealed class RuntimeOption
 {
     public string? Description { get; set; }
-    /// <summary>Windows DLLs from the runtime that get put into the bottle's system32 folder when the option is on.</summary>
+    /// <summary>Windows DLLs from the runtime that get put into the bottle when the option is on (64-bit ones into system32, 32-bit ones into syswow64).</summary>
     public List<string> Dlls { get; set; } = new();
 }
 
@@ -84,17 +84,27 @@ public sealed class RuntimeImporter
         if (!File.Exists(source) && !Directory.Exists(source)) throw new BottleException($"'{source}' doesn't exist.");
 
         var mounts = new List<string>();
+        string? unpacked = null;
         try
         {
             var root = source;
             if (File.Exists(source))
             {
-                if (!source.EndsWith(".dmg", StringComparison.OrdinalIgnoreCase))
-                    throw new BottleException("Give me a .dmg disk image or the folder that holds the files.");
+                var isTar = TarSuffixes.Any(x => source.EndsWith(x, StringComparison.OrdinalIgnoreCase));
+                if (!isTar && !source.EndsWith(".dmg", StringComparison.OrdinalIgnoreCase))
+                    throw new BottleException("Give me a .dmg disk image, a .tar archive or the folder that holds the files.");
                 if (ver.Download?.Sha256 is { Length: > 0 } expected && !(await Sha256Async(source, ct)).Equals(expected, StringComparison.OrdinalIgnoreCase))
                     throw new BottleException($"'{Path.GetFileName(source)}' isn't the file {runtimeName}.yml expects for version {version} (its checksum differs). " +
-                                              "Download it again from the link in the recipe – or, if Apple has published a newer version, add that version to the recipe.");
-                root = await MountAsync(source, mounts, ct);
+                                              "Download it again from the link in the recipe – or, if a newer version is published, add that version to the recipe.");
+                if (isTar)
+                {
+                    unpacked = Path.Combine(Path.GetTempPath(), "gamey-unpack-" + Guid.NewGuid().ToString("N")[..8]);
+                    Directory.CreateDirectory(unpacked);
+                    var x = await Proc.RunAsync("/usr/bin/tar", ["-xf", source, "-C", unpacked], ct: ct);
+                    if (!x.Ok) throw new BottleException($"Couldn't unpack {Path.GetFileName(source)}: {x.Tail(3)}");
+                    root = unpacked;
+                }
+                else root = await MountAsync(source, mounts, ct);
                 foreach (var inner in ver.Open)
                 {
                     var found = Expand(root, inner);
@@ -145,6 +155,7 @@ public sealed class RuntimeImporter
         }
         finally
         {
+            if (unpacked is not null) try { Directory.Delete(unpacked, true); } catch { /* temp folder */ }
             for (var i = mounts.Count - 1; i >= 0; i--)   // the inner image first
             {
                 await Proc.RunAsync("/usr/bin/hdiutil", ["detach", "-force", mounts[i]]);
@@ -152,6 +163,8 @@ public sealed class RuntimeImporter
             }
         }
     }
+
+    private static readonly string[] TarSuffixes = [".tar", ".tar.gz", ".tgz", ".tar.xz", ".tar.zst"];
 
     private static async Task<string> MountAsync(string image, List<string> mounts, CancellationToken ct)
     {

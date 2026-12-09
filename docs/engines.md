@@ -13,6 +13,44 @@ Engine file + base source + every patch (content hash, strip level) **in order**
   features (`gamey bottle feature add`) **by feature name**, so switching them on in another order gives the same build.
 - `gamey bottle show <bottle>` shows the fingerprint, `gamey recipe inspect <recipe>` the patch order.
 
+## Two engines
+
+| Engine | Wine | Runs as | 32-bit x86 games | Graphics |
+|---|---|---|---|---|
+| `cx-wine-26.3` | CodeWeavers' CrossOver 26.3 (Wine 11.0) | Intel, under Rosetta | Rosetta runs them (WoW64) | D3DMetal (DX11/12), wined3d |
+| `wine-12.0-rc1-arm64` | upstream Wine 12.0-rc1 | native Apple silicon (macOS 27) | FEX-Emu (`x86-emulator` feature) | MoltenVK for DXVK (DX9), wined3d |
+
+CodeWeavers patches (`base: crossover-26.3`) don't fit the upstream engine, so features with patches (game-mode,
+msync-fixes, command-q, …) can't be used on it yet.
+
+### Signing the Apple silicon engine
+
+ARM64 Wine needs Apple's restricted entitlement `com.apple.developer.cross-architecture-support` (4 KB pages and x86
+memory layout for emulated code). Wine's build signs `wine.app` with it, but only a real identity plus a provisioning
+profile that grants it can give it; signed ad hoc, Wine crashes at launch. So this engine needs an Apple developer account:
+
+1. In the developer account, make a macOS App ID with the **Cross-Architecture Support** capability and a development
+   provisioning profile for it and this Mac.
+2. Tell Gamey, in its `settings.yml` (`~/Library/Application Support/Gamey/settings.yml`), never in a recipe:
+   ```yaml
+   codesign_identity: "Apple Development: … (TEAMID)"     # or its SHA-1 from: security find-identity -v -p codesigning
+   provisioning_profile: /path/to/Gamey_Wine.provisionprofile
+   ```
+   `GAMEY_CODESIGN_IDENTITY` / `GAMEY_PROVISIONING_PROFILE` override them.
+3. `gamey engine doctor wine-12.0-rc1-arm64` checks both (need `cross-arch-signing`); the build refuses to start without
+   them. Build steps get them as `{codesign_identity}` and `{provisioning_profile}`.
+
+The engine's assemble step never re-signs `wine.app`; its own `check` step fails if the entitlement or the embedded
+profile is missing. Wine doesn't sign with the hardened runtime, so the ad hoc signed libraries (MoltenVK, gnutls) and
+`DYLD_*` settings still work.
+
+### x86 emulation on Apple silicon
+
+WoW64 on ARM64 loads an x86 emulator DLL named by `HKLM\Software\Microsoft\Wow64\x86` (default `xtajit.dll`, which Wine
+doesn't ship). The engine brings FEX-Emu's `libwow64fex.dll` (from the FEX project's own package) into
+`lib/wine/aarch64-windows/`; the `x86-emulator` feature writes the registry value. FEX's Linux helper library is left out
+(it can't load on macOS), so FEX runs without hardware TSO control.
+
 ## Build order
 
 `gamey engine build --bottle <bottle>` (or `--recipe <recipe>`) runs these units; each one is skipped when its inputs

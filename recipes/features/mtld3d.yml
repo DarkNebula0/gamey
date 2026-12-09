@@ -1,0 +1,51 @@
+# ─────────────────────────────────────────────────────────────
+#  mtld3d – DirectX 9 on Metal
+#  Draws DirectX 9 (and, for 32-bit games, 8) with Metal directly instead of through DXVK and MoltenVK: one translation
+#  step, fixed-function lighting included, a shader and pipeline cache next to the game. The DLLs come from the runtimes
+#  mtld3d (engine) and mtld3d-prefix (bottle). The Wine must publish winemac's Metal table: also use the feature
+#  metal-d3d-host. Needs an arm64 Wine on macOS 26.4+ (Apple silicon).
+#  Use:  - feature: metal-d3d-host
+#        - feature: mtld3d
+# ─────────────────────────────────────────────────────────────
+name: mtld3d (DirectX 9 on Metal)
+description: Draws DirectX 9 games with Metal directly (mtld3d) instead of DXVK on MoltenVK.
+author: Gamey
+kind: feature
+protocol: 1
+version: 1
+scope:
+  graphics_api: dx9
+uses:
+  - runtime: mtld3d
+    version: "0.18.1"
+  - runtime: mtld3d-prefix
+    version: "0.18.1"
+
+conflicts:
+  - dxvk
+
+environment:
+  # mtld3d turns HDR on by default on an HDR-capable display; the games of this era are SDR.
+  MTLD3D_CONFIG: "color.hdr.enable=false"
+
+options:
+  hud:
+    description: Apple's Metal HUD with the frame rate, GPU time and an mtld3d row (draws, textures, shaders).
+    environment:
+      MTL_HUD_ENABLED: "1"
+  no-async:
+    description: Build shaders and pipelines before drawing instead of in the background (no missing draws while they build, but stutter).
+    environment:
+      MTLD3D_CONFIG: "color.hdr.enable=false;shader.asyncCompile=false"
+
+debug:
+  mtld3d-log:
+    description: Logs mtld3d in detail (RUST_LOG=mtld3d=debug) into mtld3d-logs next to the game's .exe.
+    kind: log
+    environment:
+      RUST_LOG: "mtld3d=debug"
+  gpu-capture:
+    description: Records a Metal GPU trace of three frames when you press Ctrl+Shift+P in the game (MTL_CAPTURE_ENABLED=1); open the .gputrace in Xcode.
+    kind: log
+    environment:
+      MTL_CAPTURE_ENABLED: "1"

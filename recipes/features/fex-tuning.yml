@@ -1,0 +1,35 @@
+# ─────────────────────────────────────────────────────────────
+#  FEX-Emu tuning (32-bit x86 games on native Apple silicon Wine)
+#  Every option is off until chosen; FEX reads FEX_<OPTION> from the process environment (FEXCore Config.json).
+#  Try one run:   gamey start <bottle> --try fex-tuning:no-tso,no-smc-checks
+#  Keep for a bottle: gamey bottle feature add <bottle> fex-tuning --option no-tso
+#  Use:  - feature: fex-tuning
+# ─────────────────────────────────────────────────────────────
+name: FEX-Emu tuning
+description: Switches for FEX-Emu's speed/accuracy trade-offs when it runs a 32-bit game on Apple silicon; each one is off until chosen.
+author: Gamey
+kind: feature
+protocol: 1
+version: 1
+scope: generic
+
+needs_engine:
+  - x86-emulation
+
+options:
+  no-tso:
+    description: "No x86 memory-ordering emulation (FEX_TSOENABLED=0). Big speed-up, FEX warns it is highly likely to break multithreaded programs: for single-threaded games only."
+    environment:
+      FEX_TSOENABLED: "0"
+  no-smc-checks:
+    description: "Don't check emulated code for self-modification before running it (FEX_SMCCHECKS=none). Fine for programs that don't patch their own code."
+    environment:
+      FEX_SMCCHECKS: "none"
+  reduced-x87:
+    description: "x87 floating point at 64-bit precision (FEX_X87REDUCEDPRECISION=1), faster than 80-bit; may cause rendering or physics differences."
+    environment:
+      FEX_X87REDUCEDPRECISION: "1"
+  no-multiblock:
+    description: "Compile one block at a time (FEX_MULTIBLOCK=0): shorter JIT pauses and stutter, usually slower steady state."
+    environment:
+      FEX_MULTIBLOCK: "0"

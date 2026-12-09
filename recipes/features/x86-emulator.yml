@@ -1,0 +1,29 @@
+# ─────────────────────────────────────────────────────────────
+#  x86 emulator for Apple silicon Wine
+#  Native ARM64 Wine runs 32-bit x86 programs through WoW64, which loads an x86 emulator
+#  DLL. Wine looks for Microsoft's xtajit.dll and ships none; this names FEX-Emu's
+#  WoW64 module, which the engine brings (lib/wine/aarch64-windows/libwow64fex.dll).
+#  Only for engines that provide x86-emulation (wine-12.0-rc1-arm64).
+#  Use:  - feature: x86-emulator
+# ─────────────────────────────────────────────────────────────
+name: x86 emulator (FEX-Emu)
+description: Lets native Apple silicon Wine run 32-bit x86 Windows programs, with FEX-Emu as the x86 emulator.
+author: Gamey
+kind: feature
+protocol: 1
+version: 1
+scope: generic
+
+needs_engine:
+  - x86-emulation
+
+registry:
+  HKLM\Software\Microsoft\Wow64\x86:
+    "(default)": "libwow64fex.dll"
+
+debug:
+  fex-log:
+    description: Logs WoW64 and DLL loading (WINEDEBUG=err+all,+wow,+loaddll) – shows whether libwow64fex.dll loads and what FEX reports.
+    kind: log
+    environment:
+      WINEDEBUG: "err+all,+wow,+loaddll"

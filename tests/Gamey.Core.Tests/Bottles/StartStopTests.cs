@@ -70,6 +70,24 @@ public class StartStopTests : BottleTestBase
         await Bottle();
         await Assert.ThrowsAsync<BottleException>(() => Service().StopAsync("bnet"));
     }
+
+    [Fact]
+    public async Task A_program_starts_in_the_bottles_folder_unless_the_bottle_uses_start_in_program_folder()
+    {
+        var plain = await Bottle();
+        Directory.CreateDirectory(Path.Combine(plain.Layout.DriveC, "Tools"));
+        Wine.Commands.Clear();
+        await Service().StartAsync("bnet", @"C:\Tools\x.exe");
+        Assert.Equal(plain.Layout.Root, Assert.Single(Wine.Commands).WorkDir);          // the default for every bottle
+
+        WriteRecipe("cwd-game", "name: Cwd game\nuses:\n  - feature: start-in-program-folder\n");
+        var own = await Service().CreateAsync("cwd", "cwd-game");
+        Directory.CreateDirectory(Path.Combine(own.Layout.DriveC, "Games", "G"));
+        Wine.Commands.Clear();
+        await Service().StartAsync("cwd", @"C:\Games\G\g.exe");
+        Assert.Equal(Path.Combine(own.Layout.DriveC, "Games", "G"), Assert.Single(Wine.Commands).WorkDir);
+    }
+
 }
 
 public class DetachScriptTests

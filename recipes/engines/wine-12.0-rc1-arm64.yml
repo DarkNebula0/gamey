@@ -1,0 +1,579 @@
+# ─────────────────────────────────────────────────────────────
+#  Wine 12.0-rc1 for Apple silicon – built from source on this Mac
+#  Upstream Wine (no CodeWeavers changes), native ARM64 since Wine 11.23 (needs macOS 27).
+#  32-bit x86 Windows programs run through WoW64 with FEX-Emu as the x86 emulator
+#  (Wine ships none), DirectX through MoltenVK (Vulkan) for DXVK.
+#  Signed with YOUR Apple identity and a provisioning profile that grants
+#  com.apple.developer.cross-architecture-support (Gamey's settings.yml); ad hoc it crashes at launch.
+#  Run:  gamey engine build --recipe <your recipe>
+# ─────────────────────────────────────────────────────────────
+name: Wine 12.0-rc1 (Apple silicon)
+description: Upstream Wine 12.0-rc1 built natively for Apple silicon, with FEX-Emu for 32-bit x86 games and MoltenVK for Vulkan.
+author: Gamey
+kind: engine
+protocol: 1
+
+base:
+  id: wine-12.0-rc1                     # patches say which base they fit (CodeWeavers patches don't fit this one)
+  url: https://dl.winehq.org/wine/source/12.0/wine-12.0-rc1.tar.xz
+  sha256: 1ed95bd2335f6c8d576132bdb7b8c98db389085cf56d718ca875a8c3b2381508
+  subtree: wine-12.0-rc1
+
+architecture: arm64
+
+# What the build needs. 'gamey engine doctor' checks these; 'gamey engine prepare'
+# installs the ones listed under "dependencies" as role "tool".
+needs:
+  - cross-arch-signing                  # your identity + provisioning profile (settings.yml)
+  - bison 3.8
+  - mingw
+  - flex
+  - make
+  - m4
+
+provides:
+  - vulkan
+  - x86-emulation
+  - fex-hw-tso            # libwow64fex.so for macOS (unix helper); on only with GAMEY_FEX_HW_TSO
+
+# Every bottle that uses this engine starts with these settings.
+environment:
+  DYLD_FALLBACK_LIBRARY_PATH: "{engine}/lib:{engine}/gstreamer/lib:/usr/lib"
+  GST_PLUGIN_SYSTEM_PATH_1_0: "{engine}/gstreamer/lib/gstreamer-1.0"
+  GST_REGISTRY_FORK: "no"
+
+# Things the build needs, built or unpacked in this order before Wine.
+#   tool    – runs while building (installed once into <storage>/toolchains and shared with the other engines)
+#   library – an Apple silicon library Wine loads (built into <storage>/deps/<engine>)
+# Placeholders: {source} {build} {prefix} {deps} {tools} {install} {engine} {work} {home} {jobs} {sdk}
+#               {codesign_identity} {provisioning_profile}
+dependencies:
+  # ── tools ────────────────────────────────────────────────
+  - name: ccache                        # compiler cache: a rebuild after a patch change takes minutes, not 20+
+    role: tool
+    url: https://github.com/ccache/ccache/releases/download/v4.14.4/ccache-4.14.4-darwin.tar.gz
+    sha256: de1429cbcd37d761c5b01153aa99f6f7df7b9a6796d0bd6661bea72782954c72
+    subtree: ccache-4.14.4-darwin
+    steps:
+      - name: install
+        script: |
+          mkdir -p "{prefix}/bin"
+          cp ccache "{prefix}/bin/ccache"
+      - name: check
+        script: |
+          "{prefix}/bin/ccache" --version
+  - name: llvm-mingw                    # compiles Wine's Windows side (ARM64 and 32-bit x86)
+    role: tool
+    url: https://github.com/mstorsjo/llvm-mingw/releases/download/20251216/llvm-mingw-20251216-ucrt-macos-universal.tar.xz
+    sha256: 38bb5e48ec3e0ce95fb901f4efff0bd6ffa966d1b32539a6510af816a959d160
+    subtree: llvm-mingw-20251216-ucrt-macos-universal
+    steps:
+      - name: install
+        script: |
+          mkdir -p "{prefix}"
+          cp -R ./ "{prefix}/"
+      - name: check
+        script: |
+          "{prefix}/bin/aarch64-w64-mingw32-clang" --version
+          "{prefix}/bin/i686-w64-mingw32-clang" --version
+
+  - name: bison                         # macOS ships version 2.3; Wine needs 3 or newer
+    role: tool
+    url: https://ftp.gnu.org/gnu/bison/bison-3.8.2.tar.xz
+    sha256: 9bba0214ccf7f1079c5d59210045227bcf619519840ebfa80cd3849cff5a5bf2
+    subtree: bison-3.8.2
+    steps:
+      - name: configure
+        run: ./configure
+        arguments:
+          - --prefix={prefix}
+      - name: compile
+        run: make
+        arguments:
+          - -j{jobs}
+      - name: install
+        run: make
+        arguments:
+          - install
+      - name: check
+        script: |
+          "{prefix}/bin/bison" --version
+
+  - name: pkgconf                       # tells configure scripts where libraries are
+    role: tool
+    url: https://distfiles.ariadne.space/pkgconf/pkgconf-2.3.0.tar.xz
+    sha256: 3a9080ac51d03615e7c1910a0a2a8df08424892b5f13b0628a204d3fcce0ea8b
+    subtree: pkgconf-2.3.0
+    steps:
+      - name: configure
+        run: ./configure
+        arguments:
+          - --prefix={prefix}
+      - name: compile
+        run: make
+        arguments:
+          - -j{jobs}
+      - name: install
+        script: |
+          make install
+          ln -sf pkgconf "{prefix}/bin/pkg-config"
+
+  # ── libraries (Apple silicon, native) ────────────────────
+  - name: freetype                      # fonts (the release version; CodeWeavers' copy is a git snapshot that needs git)
+    role: library
+    url: https://download.savannah.gnu.org/releases/freetype/freetype-2.13.3.tar.gz
+    sha256: 5c3a8e78f7b24c20b25b54ee575d6daa40007a5f4eea2845861c3409b3021747
+    subtree: freetype-2.13.3
+    steps:
+      - name: configure
+        run: ./configure
+        arguments:
+          - --prefix={deps}
+          - --build=aarch64-apple-darwin
+          - --host=aarch64-apple-darwin
+          - --enable-shared
+          - --disable-static
+          - --without-harfbuzz
+          - --without-png
+          - --without-brotli
+          - --without-bzip2
+        environment:
+          CC: "clang -arch arm64"
+      - name: compile
+        run: make
+        arguments:
+          - -j{jobs}
+      - name: install
+        run: make
+        arguments:
+          - install
+
+  - name: gmp                           # big-number maths, needed by nettle and gnutls
+    role: library
+    url: https://ftp.gnu.org/gnu/gmp/gmp-6.3.0.tar.xz
+    sha256: a3c2b80201b89e68616f4ad30bc66aee4927c3ce50e33929ca819d5c43538898
+    subtree: gmp-6.3.0
+    steps:
+      - name: configure
+        run: ./configure
+        arguments:
+          - --prefix={deps}
+          - --build=aarch64-apple-darwin
+          - --host=aarch64-apple-darwin
+          - --enable-shared
+          - --disable-static
+          - --with-pic
+          - --disable-assembly                # Wine reserves x18 on ARM64 macOS; plain C is the safe start
+        environment:
+          CC: "clang -arch arm64"
+          ABI: "64"
+      - name: compile
+        run: make
+        arguments:
+          - -j{jobs}
+      - name: install
+        run: make
+        arguments:
+          - install
+
+  - name: nettle                        # cryptography, needed by gnutls
+    role: library
+    url: https://ftp.gnu.org/gnu/nettle/nettle-3.10.1.tar.gz
+    sha256: b0fcdd7fc0cdea6e80dcf1dd85ba794af0d5b4a57e26397eee3bc193272d9132
+    subtree: nettle-3.10.1
+    steps:
+      - name: configure
+        run: ./configure
+        arguments:
+          - --prefix={deps}
+          - --build=aarch64-apple-darwin
+          - --host=aarch64-apple-darwin
+          - --enable-shared
+          - --disable-static
+          - --disable-documentation
+          - --with-include-path={deps}/include
+          - --with-lib-path={deps}/lib
+        environment:
+          CC: "clang -arch arm64"
+          CPPFLAGS: "-I{deps}/include"
+          LDFLAGS: "-L{deps}/lib"
+      - name: compile
+        run: make
+        arguments:
+          - -j{jobs}
+      - name: install
+        run: make
+        arguments:
+          - install
+
+  - name: libtasn1                      # reads the certificate formats TLS uses (gnutls needs it separately)
+    role: library
+    url: https://ftp.gnu.org/gnu/libtasn1/libtasn1-4.20.0.tar.gz
+    sha256: 92e0e3bd4c02d4aeee76036b2ddd83f0c732ba4cda5cb71d583272b23587a76c
+    subtree: libtasn1-4.20.0
+    steps:
+      - name: configure
+        run: ./configure
+        arguments:
+          - --prefix={deps}
+          - --build=aarch64-apple-darwin
+          - --host=aarch64-apple-darwin
+          - --enable-shared
+          - --disable-static
+          - --disable-doc
+        environment:
+          CC: "clang -arch arm64"
+      - name: compile
+        run: make
+        arguments:
+          - -j{jobs}
+      - name: install
+        run: make
+        arguments:
+          - install
+
+  - name: gnutls                        # TLS: lets Windows programs open https connections (Battle.net sign-in)
+    role: library
+    url: https://www.gnupg.org/ftp/gcrypt/gnutls/v3.8/gnutls-3.8.14.tar.xz
+    sha256: 7e2d258071f5db9620aa7ff34259331d004f7beafa3eb18560cfaf60acfbf02a
+    subtree: gnutls-3.8.14
+    steps:
+      - name: configure
+        run: ./configure
+        arguments:
+          - --prefix={deps}
+          - --build=aarch64-apple-darwin
+          - --host=aarch64-apple-darwin
+          - --enable-shared
+          - --disable-static
+          - --disable-doc
+          - --disable-tests
+          - --disable-tools
+          - --disable-guile
+          - --disable-cxx
+          - --disable-libdane
+          - --disable-nls
+          - --without-p11-kit
+          - --without-tpm
+          - --without-tpm2
+          - --without-idn
+          - --with-included-unistring
+        environment:
+          CC: "clang -arch arm64"
+          CPPFLAGS: "-I{deps}/include"
+          LDFLAGS: "-L{deps}/lib"
+          PKG_CONFIG_PATH: "{deps}/lib/pkgconfig"
+          PKG_CONFIG_LIBDIR: "{deps}/lib/pkgconfig"
+      - name: compile
+        run: make
+        arguments:
+          - -j{jobs}
+      - name: install
+        run: make
+        arguments:
+          - install
+
+  # ── GStreamer: what Wine's Media Foundation decodes video and audio with (winegstreamer) ──
+  # The official Intel+Apple universal packages, unpacked (not installed) into <deps>/gstreamer and cut down
+  # to their Apple silicon half. Without it Wine has no video decoder: games that play movies stop with c00d36c4.
+  - name: gstreamer
+    role: library
+    url: https://gstreamer.freedesktop.org/data/pkg/osx/1.28.9/gstreamer-1.0-1.28.9-universal.pkg
+    sha256: 05d27c8e9b4374bbcf1788cf1604bb4b1a4bdcbdc13bc37b67d3a225c8aa86a6
+    steps:
+      - name: install
+        script: |
+          set -e
+          rm -rf "{build}/runtime" "{deps}/gstreamer"
+          pkgutil --expand-full "{home}/downloads/gstreamer-1.0-1.28.9-universal.pkg" "{build}/runtime"
+          mkdir -p "{deps}/gstreamer"
+          # core, the base libraries, playback (decodebin), the codecs and libav (H.264, WMV, AAC), Apple's own media plugins;
+          # effects has deinterlace (Wine's video decoder builds a pipeline with it), codecs-restricted has asf (WMV/WMA)
+          for c in base-system-1.0 base-crypto gstreamer-1.0-core gstreamer-1.0-playback gstreamer-1.0-codecs gstreamer-1.0-codecs-restricted gstreamer-1.0-effects gstreamer-1.0-libav gstreamer-1.0-system; do
+            cp -R "{build}/runtime/$c-1.28.9-universal.pkg/Payload/." "{deps}/gstreamer/"
+          done
+          # keep the Apple silicon half only (this Wine runs natively), then sign again
+          find "{deps}/gstreamer" -type f -name "*.dylib" | while read -r f; do
+            if lipo -archs "$f" | grep -q x86_64; then lipo -thin arm64 "$f" -output "$f.thin" && mv "$f.thin" "$f"; fi
+            codesign -f -s - "$f" 2>/dev/null || true
+          done
+          rm -rf "{build}/runtime"
+      - name: check
+        script: |
+          lipo -archs "{deps}/gstreamer/lib/libgstreamer-1.0.0.dylib"
+          ls "{deps}/gstreamer/lib/gstreamer-1.0" | grep -c libgst
+  - name: gstreamer-devel               # headers and pkg-config files, to build winegstreamer against
+    role: library
+    url: https://gstreamer.freedesktop.org/data/pkg/osx/1.28.9/gstreamer-1.0-devel-1.28.9-universal.pkg
+    sha256: 54e27ccc9af096f7f12cff32b6111b7f1b867d968cb8888e80719ad46a97c777
+    steps:
+      - name: install
+        script: |
+          set -e
+          rm -rf "{build}/devel"
+          pkgutil --expand-full "{home}/downloads/gstreamer-1.0-devel-1.28.9-universal.pkg" "{build}/devel"
+          for c in base-system-1.0 base-crypto gstreamer-1.0-core gstreamer-1.0-playback gstreamer-1.0-codecs gstreamer-1.0-libav gstreamer-1.0-system; do
+            rsync -a --exclude='*.a' --exclude='*.la' "{build}/devel/$c-devel-1.28.9-universal.pkg/Payload/" "{deps}/gstreamer/"
+          done
+          rm -rf "{build}/devel"
+      - name: check
+        script: |
+          PKG_CONFIG_LIBDIR="{deps}/gstreamer/lib/pkgconfig" pkgconf --cflags --libs gstreamer-1.0 gstreamer-video-1.0 gstreamer-audio-1.0 gstreamer-tag-1.0
+
+  # ── Vulkan: MoltenVK (Vulkan on Metal), what DXVK and wined3d's Vulkan renderer draw through ──
+  - name: moltenvk
+    role: library
+    url: https://github.com/KhronosGroup/MoltenVK/releases/download/v1.4.2/MoltenVK-macos.tar
+    sha256: f95765a6229cb7b915990a2890ce12ebe36a730b021545d3d52ae69ce4c4024e
+    subtree: MoltenVK/MoltenVK/dynamic/dylib/macOS
+    steps:
+      - name: install
+        script: |
+          set -e
+          mkdir -p "{deps}/lib"
+          if lipo -archs libMoltenVK.dylib | grep -q x86_64; then lipo -thin arm64 libMoltenVK.dylib -output "{deps}/lib/libMoltenVK.dylib"; else cp libMoltenVK.dylib "{deps}/lib/"; fi
+          install_name_tool -id "@rpath/libMoltenVK.dylib" "{deps}/lib/libMoltenVK.dylib"
+          codesign -f -s - "{deps}/lib/libMoltenVK.dylib"
+      - name: check
+        script: |
+          lipo -archs "{deps}/lib/libMoltenVK.dylib"
+
+  # ── x86 emulator: FEX-Emu's WoW64 module (Wine looks for xtajit.dll and ships none) ──
+  # The FEX project's own Ubuntu package; only the Windows (PE) DLL is used: it is the same on any OS.
+  # Its Linux helper (aarch64-unix/libwow64fex.so) is optional and can't load on macOS: without it FEX
+  # runs without hardware TSO control.
+  - name: fex-wow64
+    role: library
+    url: https://ppa.launchpadcontent.net/fex-emu/fex/ubuntu/pool/main/f/fex-emu-wine/fex-emu-wine_2612-1~n_arm64.deb
+    sha256: 83d873731f10c9179fa99ae84b1f5d59f03464263ebce79905369f97e15aa235
+    steps:
+      - name: install
+        script: |
+          set -e
+          rm -rf "{build}/fex" "{deps}/fex"
+          mkdir -p "{build}/fex" "{deps}/fex"
+          tar -xf data.tar.zst -C "{build}/fex"
+          cp "{build}/fex/usr/lib/wine/aarch64-windows/libwow64fex.dll" "{deps}/fex/"
+          cp "{build}/fex/usr/share/doc/fex-emu-wine/copyright" "{deps}/fex/COPYRIGHT-FEX"
+      - name: check
+        script: |
+          file "{deps}/fex/libwow64fex.dll"
+
+# Build steps for Wine itself. Changing a step redoes that step and what follows; earlier work is kept.
+build:
+  # The kernel honours the profile's entitlement only if wine.app's bundle ID is the profile's app ID.
+  # Wine says org.winehq.wine; take the ID from your profile instead (com.example.Name from TEAMID.com.example.Name).
+  - name: bundle-id
+    script: |
+      id=$(security cms -D -i "{provisioning_profile}" | plutil -extract 'Entitlements.com\.apple\.application-identifier' raw -o - -)
+      bundle="${id#*.}"
+      [ -n "$bundle" ] && [ "$bundle" != "*" ] || { echo "the provisioning profile has no usable app ID (got '$id')"; exit 1; }
+      sed -i '' "s|<string>org.winehq.wine</string>|<string>$bundle</string>|" "{source}/loader/wine_info.plist.in"
+      grep -A1 CFBundleIdentifier "{source}/loader/wine_info.plist.in"
+
+  # make can't cope with a space in a path (~/Library/Application Support/…): give Wine its own copy of the profile.
+  - name: stage-profile
+    script: |
+      mkdir -p "{work}"
+      cp "{provisioning_profile}" "{work}/signing.provisionprofile"
+
+  - name: configure
+    cwd: build
+    run: "{source}/configure"
+    arguments:
+      - --enable-archs=aarch64,i386     # ARM64 Wine plus 32-bit x86 DLLs for WoW64 (add arm64ec for x86_64 games)
+      - --without-x
+      - --disable-tests
+      - --prefix=/usr/local
+    environment:
+      CC: "clang -arch arm64"
+      CXX: "clang++ -arch arm64"
+      PKG_CONFIG_PATH: "{deps}/lib/pkgconfig:{deps}/gstreamer/lib/pkgconfig"
+      PKG_CONFIG_LIBDIR: "{deps}/lib/pkgconfig:{deps}/gstreamer/lib/pkgconfig"
+      FREETYPE_CFLAGS: "-I{deps}/include/freetype2"
+      FREETYPE_LIBS: "-L{deps}/lib -lfreetype"
+      GNUTLS_CFLAGS: "-I{deps}/include"
+      GNUTLS_LIBS: "-L{deps}/lib -lgnutls"
+      LDFLAGS: "-L{deps}/lib"
+      CODESIGN_IDENTITY: "{codesign_identity}"
+      PROVISIONING_PROFILE: "{work}/signing.provisionprofile"
+
+  # Wine loads some libraries by file name at run time; make sure the names are the ones in {engine}/lib.
+  - name: library-names
+    cwd: build
+    script: |
+      define() {
+        if grep -q "^#define $1 " include/config.h; then
+          sed -i '' "s|^#define $1 .*|#define $1 \"$2\"|" include/config.h
+        else
+          echo "#define $1 \"$2\"" >> include/config.h
+        fi
+      }
+      define SONAME_LIBGNUTLS libgnutls.30.dylib
+      define SONAME_LIBVULKAN libMoltenVK.dylib
+      grep -E "SONAME_LIB(GNUTLS|VULKAN|FREETYPE)" include/config.h
+
+  - name: compile
+    cwd: build
+    run: make
+    arguments:
+      - -j{jobs}
+
+  - name: install
+    cwd: build
+    script: |
+      rm -rf "{install}"
+      mkdir -p "{install}"
+      make install DESTDIR="{install}"
+
+  # One folder: Wine, the libraries it loads, MoltenVK and FEX. wine.app keeps the signature Wine's build gave it
+  # (your identity, the entitlement, the embedded profile): nothing here may touch it.
+  - name: assemble
+    script: |
+      rm -rf "{engine}"
+      mkdir -p "{engine}"
+      cp -R "{install}/usr/local/." "{engine}/"
+      mkdir -p "{engine}/lib"
+      cp -R "{deps}"/lib/*.dylib "{engine}/lib/"
+      for lib in "{engine}"/lib/*.dylib; do
+        [ -L "$lib" ] && continue
+        install_name_tool -id "@rpath/$(basename "$lib")" "$lib"
+        for dep in $(otool -L "$lib" | awk '{print $1}' | grep "^{deps}/lib/"); do
+          install_name_tool -change "$dep" "@rpath/$(basename "$dep")" "$lib"
+        done
+        install_name_tool -add_rpath @loader_path "$lib" 2>/dev/null || true
+        codesign -f -s - "$lib" 2>/dev/null || true
+      done
+      if [ -d "{deps}/gstreamer/lib" ]; then
+        mkdir -p "{engine}/gstreamer"
+        rsync -a --exclude=pkgconfig --exclude=cmake --exclude='*.a' --exclude='*.la' "{deps}/gstreamer/lib" "{engine}/gstreamer/"
+      fi
+      # The signed loader (it carries a profile-based entitlement) doesn't pass DYLD_* settings on, so Wine's Mac-side
+      # modules find FreeType, GnuTLS, MoltenVK and GStreamer through their own search path instead.
+      for so in "{engine}"/lib/wine/aarch64-unix/*.so; do
+        install_name_tool -add_rpath "@loader_path/../.." "$so" 2>/dev/null || true
+        install_name_tool -add_rpath "@loader_path/../../../gstreamer/lib" "$so" 2>/dev/null || true
+        codesign -f -s - "$so"
+      done
+      # FEX's WoW64 module next to Wine's own ARM64 DLLs: HKLM\Software\Microsoft\Wow64\x86 names it (feature x86-emulator)
+      cp "{deps}/fex/libwow64fex.dll" "{engine}/lib/wine/aarch64-windows/"
+      mkdir -p "{engine}/share/doc/fex"
+      cp "{deps}/fex/COPYRIGHT-FEX" "{engine}/share/doc/fex/"
+      ls -la "{engine}/bin"
+
+  # FEX-Emu's WoW64 module asks a "unix library" next to it for things only the host OS can do (nine calls, see FEX
+  # Source/Windows/UnixLib). FEX ships a Linux-only one. This is the macOS one. Its one important call is the hardware TSO
+  # switch: Apple silicon can run a thread with x86 memory ordering (ACTLR_EL1.EnTSO) so FEX needs no barriers. The kernel
+  # lets a process with com.apple.developer.cross-architecture-support do it through Mach trap 108 (thread_set_x86_64_compat_trap,
+  # private, see docs/wine-12-bugs/README.md section 7), per thread and NOT inherited: every thread that runs FEX's code must make the call,
+  # so the first call installs a pthread start hook. Off unless GAMEY_FEX_HW_TSO is 1 (feature fex-hw-tso); "log" also prints each thread.
+  - name: fex-unix-helper
+    script: |
+      set -e
+      cat > "{work}/fex_unixlib_macos.c" <<'EOF_C'
+      // libwow64fex.so for macOS (unix side of FEX-Emu's WoW64 module). Written by Gamey.
+      #include <pthread.h>
+      #include <pthread/introspection.h>
+      #include <stdbool.h>
+      #include <stdint.h>
+      #include <stdio.h>
+      #include <stdlib.h>
+      #include <string.h>
+      #include <sys/mman.h>
+      #include <sys/syscall.h>
+      #include <unistd.h>
+
+      typedef int32_t NTSTATUS;
+      #define STATUS_SUCCESS       ((NTSTATUS)0)
+      #define STATUS_NOT_SUPPORTED ((NTSTATUS)0xC00000BB)
+      #define STATUS_INTERNAL_ERROR ((NTSTATUS)0xC00000E5)
+
+      // FEXUnixLib.h (FEX-2612): the argument structures of the nine calls
+      struct SetHardwareTSOControlArgs { bool Enable; };
+      struct MapFileArgs { int32_t FD; uint64_t MapSize; void *Result; };
+      struct GetPIDArgs { uint32_t Result; };
+      struct CheckSupportsTPIDRRO_CPUArgs { uint32_t Result; };
+
+      // Mach trap 108, no libsystem_kernel stub: x0 = mode (1 on, 0 off), x16 = -108, svc #0x80, result in x0 (0 = success)
+      static inline int tso_trap(int mode)
+      {
+          register long x0 __asm__("x0") = mode;
+          register long x16 __asm__("x16") = -108;
+          __asm__ volatile("svc #0x80" : "+r"(x0) : "r"(x16) : "memory", "cc");
+          return (int)x0;
+      }
+
+      static pthread_introspection_hook_t previous_hook;
+      static volatile int threads_get_tso;
+      static int log_threads;
+      static int enabled_pid;
+
+      static void say(const char *text) { size_t n = strlen(text); if (write(2, text, n) < 0) { } }   // no stdio: a hook can run where its locks are not usable
+
+      // macOS fires a thread-start event for the sole thread of a fork child, early in the child's own set-up. That thread
+      // is not running FEX's code (it is about to exec), and flagging it there ends in malloc/stdio lock aborts: skip any process
+      // that is not the one that asked for hardware TSO.
+      static void thread_hook(unsigned int event, pthread_t thread, void *addr, size_t size)
+      {
+          if (event == PTHREAD_INTROSPECTION_THREAD_START && threads_get_tso && (int)syscall(SYS_getpid) == enabled_pid) {
+              int r = tso_trap(1);
+              if (log_threads) say(r == 0 ? "fex-unixlib: hardware TSO for a new thread: on\n" : "fex-unixlib: hardware TSO for a new thread: FAILED\n");
+              if (r != 0) abort();   // FEX's code would run on a thread without the ordering it assumes: never go on silently
+          }
+          if (previous_hook) previous_hook(event, thread, addr, size);
+      }
+
+      static NTSTATUS set_hardware_tso(void *args)
+      {
+          const struct SetHardwareTSOControlArgs *a = args;
+          const char *want = getenv("GAMEY_FEX_HW_TSO");
+          if (!want || (strcmp(want, "1") && strcmp(want, "log"))) return STATUS_NOT_SUPPORTED;   // FEX keeps emulating the ordering itself
+          log_threads = !strcmp(want, "log");
+          if (!a->Enable) { threads_get_tso = 0; tso_trap(0); return STATUS_SUCCESS; }
+          if (tso_trap(1) != 0) {
+              fprintf(stderr, "fex-unixlib: the kernel refused hardware TSO (signing without cross-architecture-support?)\n");
+              return STATUS_NOT_SUPPORTED;
+          }
+          if (!threads_get_tso) { enabled_pid = (int)getpid(); previous_hook = pthread_introspection_hook_install(thread_hook); threads_get_tso = 1; }
+          fprintf(stderr, "fex-unixlib: hardware TSO on (this thread and every thread started from now on)\n");
+          return STATUS_SUCCESS;
+      }
+
+      static NTSTATUS not_supported(void *args) { (void)args; return STATUS_NOT_SUPPORTED; }
+
+      static NTSTATUS map_file(void *args)
+      {
+          struct MapFileArgs *a = args;
+          a->Result = mmap(NULL, a->MapSize, PROT_READ, MAP_SHARED | MAP_NORESERVE, a->FD, 0);
+          close(a->FD);   // the fd was duplicated for us
+          if (a->Result == MAP_FAILED) { a->Result = NULL; return STATUS_INTERNAL_ERROR; }
+          return STATUS_SUCCESS;
+      }
+
+      static NTSTATUS get_pid(void *args) { ((struct GetPIDArgs *)args)->Result = (uint32_t)getpid(); return STATUS_SUCCESS; }
+      static NTSTATUS check_tpidrro(void *args) { ((struct CheckSupportsTPIDRRO_CPUArgs *)args)->Result = 0; return STATUS_SUCCESS; }
+
+      typedef NTSTATUS (*unixlib_entry_t)(void *);
+      // The order of FEXUnixLibFunctions: SetHardwareTSOControl, SetKernelUnalignedAtomicControl, Madvise, SetVMAName,
+      // GetSHMStatsVMA, DeleteSHMStatsFile, MapFile, GetPID, CheckSupportsTPIDRRO_CPU
+      __attribute__((visibility("default"), used))
+      const unixlib_entry_t __wine_unix_call_funcs[] = {
+          set_hardware_tso, not_supported, not_supported, not_supported, not_supported, not_supported, map_file, get_pid, check_tpidrro,
+      };
+      EOF_C
+      clang -arch arm64 -O2 -Wall -dynamiclib -install_name @rpath/libwow64fex.so \
+        -o "{engine}/lib/wine/aarch64-unix/libwow64fex.so" "{work}/fex_unixlib_macos.c"
+      codesign -f -s - "{engine}/lib/wine/aarch64-unix/libwow64fex.so"
+      nm -gU "{engine}/lib/wine/aarch64-unix/libwow64fex.so" | grep __wine_unix_call_funcs
+
+  - name: check
+    script: |
+      set -e
+      app=$(find "{engine}" -maxdepth 4 -name wine.app -type d | head -1)
+      echo "wine.app: $app"
+      codesign -d --entitlements - "$app" 2>&1 | grep -q cross-architecture-support
+      [ -f "$app/Contents/embedded.provisionprofile" ]
+      codesign -dvv "$app/Contents/MacOS/wine" 2>&1 | grep -q "Identifier=$(plutil -extract CFBundleIdentifier raw "$app/Contents/Info.plist")"
+      ! codesign -dvv "$app/Contents/MacOS/wine" 2>&1 | grep -q "TeamIdentifier=not set"
+      file "{engine}/lib/wine/aarch64-unix/ntdll.so" | grep -q arm64
+      DYLD_FALLBACK_LIBRARY_PATH="{engine}/lib:/usr/lib" "{engine}/bin/wine" --version

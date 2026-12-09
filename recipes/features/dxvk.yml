@@ -1,0 +1,67 @@
+# ─────────────────────────────────────────────────────────────
+#  DXVK – DirectX 9 on Vulkan (MoltenVK)
+#  D3DMetal can't draw DirectX 9. DXVK translates it to Vulkan, and the engine's
+#  MoltenVK turns that into Metal. The DLLs come from runtimes/dxvk.yml (32-bit ones,
+#  into syswow64); Wine prefers them over its own wined3d.
+#  Use:  - feature: dxvk
+# ─────────────────────────────────────────────────────────────
+name: DXVK (DirectX 9 on Vulkan)
+description: Draws DirectX 9 games through DXVK and MoltenVK instead of Wine's own OpenGL-based wined3d.
+author: Gamey
+kind: feature
+protocol: 1
+version: 1
+scope:
+  graphics_api: dx9
+
+uses:
+  - runtime: moltenvk-macos    # the MoltenVK this DXVK build runs on, merged into the bottle's engine
+    version: "3.1.1-macos.5"
+  - runtime: dxvk
+    version: "3.1.1-macos.5"
+    options:
+      - dx9
+
+# The Wine needs a Vulkan driver (MoltenVK).
+needs_engine:
+  - vulkan
+
+environment:
+  DXVK_LOG_PATH: "{bottle}/logs"        # d3d9.log next to Gamey's own logs: the Vulkan device, extensions DXVK misses
+  # DXVK-MacOS 3.1.1-macos.4 and .5 come with a MoltenVK (VKD3D-Proton-MacOS v6.0) whose SPIRV-Cross declares the
+  # emulated sampler LOD bias word only in a shader's entry function; DXVK's fixed-function pixel shader reads it in a
+  # helper function and Metal refuses to compile it ("use of undeclared identifier 'sampler_heapReduction'").
+  # Off: the sampler's mip LOD bias is ignored (D3DSAMP_MIPMAPLODBIAS), everything else is unchanged.
+  MVK_CONFIG_EMULATE_SAMPLER_LOD_BIAS: "0"
+
+dll_overrides:
+  d3d9: native then builtin
+
+options:
+  hud:
+    description: DXVK's overlay with frame rate, frame times and the GPU it draws on.
+    environment:
+      DXVK_HUD: "fps,frametimes,devinfo"
+
+debug:
+  dxvk-debug:
+    description: Logs DXVK in detail (DXVK_LOG_LEVEL=debug) – for a black window or a crash at the first frame.
+    kind: log
+    environment:
+      DXVK_LOG_LEVEL: "debug"
+  moltenvk-debug:
+    description: Logs MoltenVK's own messages, incl. Vulkan features it can't offer (MVK_CONFIG_LOG_LEVEL=3).
+    kind: log
+    environment:
+      MVK_CONFIG_LOG_LEVEL: "3"
+  fps-log:
+    description: Logs the frame rate, frame time and GPU time every 300 frames into the start log (MoltenVK's performance counters).
+    kind: log
+    environment:
+      MVK_CONFIG_PERFORMANCE_TRACKING: "1"
+      MVK_CONFIG_PERFORMANCE_LOGGING_FRAME_COUNT: "300"
+  wined3d-instead:
+    description: For one run, Wine's own wined3d draws instead of DXVK (for comparing).
+    kind: flag
+    environment:
+      WINEDLLOVERRIDES: "d3d9=b"

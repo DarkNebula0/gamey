@@ -76,6 +76,27 @@ public sealed partial class BottleService
         return new LaunchPlan(bottle, wine, built, env, settings);
     }
 
+    /// <summary>Set by the feature start-in-program-folder.</summary>
+    public const string StartInProgramFolderVariable = "GAMEY_START_IN_PROGRAM_FOLDER";
+
+    /// <summary>Where a program starts when nobody said: the bottle's folder, unless the bottle uses start-in-program-folder.</summary>
+    private static string? StartDirectory(LaunchPlan plan, string program) =>
+        plan.Env.TryGetValue(StartInProgramFolderVariable, out var on) && on == "1" ? ProgramDirectory(plan.Bottle.Layout, program) : null;
+
+    /// <summary>
+    /// The folder a Windows program starts in, like the "Start in" of a Windows shortcut: the folder of its .exe on drive C.
+    /// Many games (TrackMania: GameData\…) find their files relative to it. Null when the program isn't a C: path
+    /// or its folder isn't there; the caller then falls back to the bottle's folder.
+    /// </summary>
+    public static string? ProgramDirectory(BottleLayout layout, string program)
+    {
+        if (string.IsNullOrWhiteSpace(program) || program.Length < 4 || !char.ToLowerInvariant(program[0]).Equals('c') || program[1] != ':' || program[2] != '\\') return null;
+        var parts = program[3..].Split('\\', StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length < 2 || parts.Any(p => p is "." or "..")) return null;
+        var dir = Path.Combine([layout.DriveC, .. parts[..^1]]);
+        return Directory.Exists(dir) ? dir : null;
+    }
+
     /// <summary>Runs a Windows program inside a ready bottle with that bottle's environment. Output is also saved under logs/.</summary>
     public async Task<RunResult> RunAsync(string slug, string program, IReadOnlyList<string> arguments, RunOptions? options = null, CancellationToken ct = default)
     {
@@ -88,12 +109,13 @@ public sealed partial class BottleService
         if (options.PrefixOverride is null)
         {
             await Engines.RuntimeOverlay.ApplyAsync(Home, _recipesRoot, bottle.Layout, settings.Runtimes, ct).ConfigureAwait(false);   // no-op when already in place
-            WineDllLinks.Apply(bottle.Layout, plan.Wine, settings, Home);
+            RecipeFiles.Apply(bottle.Layout, settings, plan.Wine, Home);
+        WineDllLinks.Apply(bottle.Layout, plan.Wine, settings, Home);
         }
 
         var args = new List<string> { program };
         args.AddRange(arguments);
-        var cmd = new WineCommand(plan.Wine, args, plan.Env, options.WorkDir ?? bottle.Layout.Root);
+        var cmd = new WineCommand(plan.Wine, args, plan.Env, options.WorkDir ?? StartDirectory(plan, program) ?? bottle.Layout.Root);
 
         Directory.CreateDirectory(bottle.Layout.Logs);
         var name = options.LogName ?? $"run-{DateTime.Now:yyyyMMdd-HHmmss}";
@@ -128,6 +150,7 @@ public sealed partial class BottleService
             if (outcome.Status is not (WarmupStatus.NotConfigured or WarmupStatus.Off or WarmupStatus.Ready)) note = outcome.Message;
         }
         await Engines.RuntimeOverlay.ApplyAsync(Home, _recipesRoot, bottle.Layout, settings.Runtimes, ct).ConfigureAwait(false);
+        RecipeFiles.Apply(bottle.Layout, settings, plan.Wine, Home);
         WineDllLinks.Apply(bottle.Layout, plan.Wine, settings, Home);
         var steam = SharedSteam.Uses(settings);
         if (steam)
@@ -146,7 +169,7 @@ public sealed partial class BottleService
         File.WriteAllText(logFile, $"$ {program} {string.Join(' ', arguments)}\n" + (note is null ? "" : $"(shader warm-up: {note})\n"));
         var args = new List<string> { program };
         args.AddRange(arguments);
-        var result = await _runner.RunAsync(new WineCommand(plan.Wine, args, plan.Env, options.WorkDir ?? bottle.Layout.Root, logFile), ct).ConfigureAwait(false);
+        var result = await _runner.RunAsync(new WineCommand(plan.Wine, args, plan.Env, options.WorkDir ?? StartDirectory(plan, program) ?? bottle.Layout.Root, logFile), ct).ConfigureAwait(false);
         if (result.ExitCode != 0) { if (steam) SharedSteam.Release(Home, bottle.Slug); throw new BottleException(result.Output); }
         var pid = result.Output.StartsWith("pid ") && int.TryParse(result.Output[4..], out var n) ? n : 0;
         if (steam) SharedSteam.Bind(Home, bottle.Slug, pid);

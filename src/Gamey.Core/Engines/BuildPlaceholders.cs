@@ -5,7 +5,8 @@ namespace Gamey.Core.Engines;
 /// <summary>
 /// Words in braces usable in engine build steps. {source} and {build} are the folders of the thing being built
 /// (Wine, or a dependency); {prefix} is where a dependency installs (tools: their own folder, libraries: the shared
-/// {deps} folder). A shell's own ${VARIABLE} is left alone.
+/// {deps} folder). {codesign_identity} and {provisioning_profile} are the user's own signing settings (see
+/// <see cref="CodeSigning"/>), empty when unset. A shell's own ${VARIABLE} is left alone.
 /// </summary>
 public static class BuildPlaceholders
 {
@@ -13,6 +14,7 @@ public static class BuildPlaceholders
     public static readonly IReadOnlySet<string> StepNames = new HashSet<string>
     {
         "home", "work", "downloads", "tools", "deps", "install", "engine", "jobs", "sdk", "source", "build", "prefix",
+        "codesign_identity", "provisioning_profile",
     };
 
     /// <summary>Usable in the engine's own 'environment:' (the settings bottles get).</summary>

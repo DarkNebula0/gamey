@@ -54,7 +54,12 @@ public sealed class EngineDoctor
     private readonly IToolProbe _probe;
     private readonly string _home;
 
-    public EngineDoctor(string home, IToolProbe? probe = null) { _home = home; _probe = probe ?? new SystemToolProbe(home); }
+    private readonly Func<CodeSigning> _signing;
+
+    public EngineDoctor(string home, IToolProbe? probe = null, Func<CodeSigning>? signing = null)
+    {
+        _home = home; _probe = probe ?? new SystemToolProbe(home); _signing = signing ?? (() => CodeSigning.Current());
+    }
 
     public static Version? ParseVersion(string? text)
     {
@@ -62,9 +67,9 @@ public sealed class EngineDoctor
         return m is { Success: true } && Version.TryParse(m.Value, out var v) ? v : null;
     }
 
-    public IReadOnlyList<ToolCheck> Check(EngineDefinition engine) => engine.Needs.Select(CheckOne).ToList();
+    public IReadOnlyList<ToolCheck> Check(EngineDefinition engine) => engine.Needs.Select(n => CheckOne(n, engine)).ToList();
 
-    private ToolCheck CheckOne(string need)
+    private ToolCheck CheckOne(string need, EngineDefinition engine)
     {
         var parts = need.Split(' ', 2, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         var name = parts[0];
@@ -83,13 +88,23 @@ public sealed class EngineDoctor
                         "arch -x86_64 /bin/bash -c \"$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)\"");
             case "mingw":
             {
-                // Wine builds its Windows-side parts with a cross compiler, for both 64-bit and 32-bit Windows.
+                // Wine builds its Windows-side parts with a cross compiler, for the engine's own Windows (x86_64 or ARM64)
+                // and for 32-bit Windows.
                 string? Compiler(string triple) => _probe.Find($"{triple}-w64-mingw32-clang") ?? _probe.Find($"{triple}-w64-mingw32-gcc");
-                var x64 = Compiler("x86_64"); var x32 = Compiler("i686");
-                return x64 is not null && x32 is not null
-                    ? new(need, true, $"Found {x64} and {x32}.", null)
-                    : new(need, false, $"No Windows cross-compiler for {(x64 is null ? "64-bit" : "")}{(x64 is null && x32 is null ? " and " : "")}{(x32 is null ? "32-bit" : "")} Windows was found.",
+                var (mainTriple, mainLabel) = engine.Architecture == "arm64" ? ("aarch64", "ARM64") : ("x86_64", "64-bit");
+                var main = Compiler(mainTriple); var x32 = Compiler("i686");
+                return main is not null && x32 is not null
+                    ? new(need, true, $"Found {main} and {x32}.", null)
+                    : new(need, false, $"No Windows cross-compiler for {(main is null ? mainLabel : "")}{(main is null && x32 is null ? " and " : "")}{(x32 is null ? "32-bit" : "")} Windows was found.",
                         "gamey engine prepare <engine>   (installs llvm-mingw into Gamey's own toolchains folder), or:  brew install mingw-w64");
+            }
+            case "cross-arch-signing":
+            {
+                // ARM64 Wine runs x86 code only with Apple's cross-architecture entitlement: the user's own identity and profile.
+                var s = _signing();
+                return s.Problem() is { } problem
+                    ? new(need, false, problem, CodeSigning.Hint)
+                    : new(need, true, $"Signing as {s.Identity} with {Path.GetFileName(s.ProvisioningProfile)}.", null);
             }
         }
 

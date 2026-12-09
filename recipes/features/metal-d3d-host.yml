@@ -1,0 +1,16 @@
+# ─────────────────────────────────────────────────────────────
+#  Metal translator host
+#  What Wine's Mac driver must publish for a Direct3D translator that draws with Metal on its own (mtld3d for Direct3D 9):
+#  a table of the driver's window and Metal view functions. Adds nothing to the game itself.
+#  Use:  - feature: metal-d3d-host
+# ─────────────────────────────────────────────────────────────
+name: Metal translator host
+description: Makes winemac publish the window and Metal view functions a Direct3D-to-Metal translator needs.
+author: Gamey
+kind: feature
+protocol: 1
+version: 1
+scope: generic
+
+patches:
+  - patch: wine-winemac-functions-table
