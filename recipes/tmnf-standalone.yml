@@ -29,6 +29,7 @@ uses:
   - feature: mtld3d         # DirectX 9 → Metal, one translation step
     options:
       - hud
+  - feature: fex-hw-tso     # Apple silicon's hardware x86 memory ordering instead of FEX's emulated barriers (private kernel interface)
   - feature: fex-tuning     # the game does its maths on the x87 FPU, which FEX emulates in software at 80 bits
     options:
       - reduced-x87         # 64-bit host maths instead: race 59 → 100-200+ fps (check physics/replays)
