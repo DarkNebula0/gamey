@@ -6,7 +6,7 @@
 #  Use:  gamey bottle create <name> --recipe tmnf-standalone
 # ─────────────────────────────────────────────────────────────
 name: TrackMania Nations Forever (Apple silicon)
-description: TrackMania Nations Forever on native Apple silicon Wine, with FEX-Emu for the 32-bit game and DXVK for DirectX 9.
+description: TrackMania Nations Forever on native Apple silicon Wine, with FEX-Emu for the 32-bit game and mtld3d (DirectX 9 straight to Metal).
 author: Gamey
 kind: recipe
 protocol: 1
@@ -34,3 +34,4 @@ uses:
     options:
       - reduced-x87         # 64-bit host maths instead: race 59 → 100-200+ fps (check physics/replays)
       - no-smc-checks       # the game doesn't patch its own code
+      - code-cache          # FEX keeps its translated code in the bottle (experimental): less hitching from the second start on

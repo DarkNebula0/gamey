@@ -29,6 +29,11 @@ options:
     description: "x87 floating point at 64-bit precision (FEX_X87REDUCEDPRECISION=1), faster than 80-bit; may cause rendering or physics differences."
     environment:
       FEX_X87REDUCEDPRECISION: "1"
+  code-cache:
+    description: "Keep FEX's translated code on disk in the bottle (FEX_ENABLECODECACHINGWIP, experimental in FEX): the second start of a game skips most of the translation work, so loading and the first seconds of a race hitch less."
+    environment:
+      FEX_ENABLECODECACHINGWIP: "1"
+      FEX_APP_CACHE_LOCATION: "{bottle}/fex-cache"
   no-multiblock:
     description: "Compile one block at a time (FEX_MULTIBLOCK=0): shorter JIT pauses and stutter, usually slower steady state."
     environment:

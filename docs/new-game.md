@@ -70,7 +70,7 @@ gamey recipe inspect mygame-steam --fits
 | any game on msync | `msync-fixes` |
 | DirectX 11 / 12 | `metal`, `d3dmetal-pso-fix` (options: `fix`, `no-aliasing`, `timestamps` DX12; `frame-latency` both) |
 | DirectX 11 | `shader-warmup` (alone: what play recorded; Unity games also their whole shader set) |
-| DirectX 9 | `dxvk` (DXVK on MoltenVK; needs an engine with `vulkan`: `wine-12.0-rc1-arm64`) |
+| DirectX 9 | `mtld3d` + `metal-d3d-host` (DirectX 9 straight to Metal, Apple silicon only; what TrackMania uses), or `dxvk` (DXVK on MoltenVK; needs an engine with `vulkan`: `wine-12.0-rc1-arm64`; drew TrackMania black) |
 | 32-bit x86 games on Apple silicon Wine | `x86-emulator` (FEX-Emu; engine `wine-12.0-rc1-arm64`) |
 | one launcher | `battlenet-client`, `battlenet-dpi`, `battlenet-services`, `gryphlink-dpi`, `hoyoplay-client`, `hoyoplay-dpi`, `steam-dpi` |
 | one anti-cheat | `ace-anticheat` (Tencent ACE) |

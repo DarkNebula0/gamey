@@ -7,12 +7,9 @@ description: Nadeo's free arcade racer (2008). A 32-bit DirectX 9 game, installe
 author: Gamey
 kind: game
 protocol: 1
-wip: "being ported: native Apple silicon Wine with FEX-Emu and DXVK; Rosetta + wined3d as the baseline."
+wip: "native Apple silicon Wine with FEX-Emu and mtld3d (Direct3D 9 on Metal): runs a race at 100-300 fps; fullscreen and physics checks still open."
 
 installs:
   - name: Apple silicon
     recipe: tmnf-standalone
-    description: Nadeo's official free installer on native Apple silicon Wine (FEX-Emu, DXVK). Building it needs an Apple developer account.
-  - name: Rosetta
-    recipe: tmnf-rosetta
-    description: Nadeo's official free installer on CodeWeavers Wine under Rosetta, DirectX 9 through wined3d.
+    description: Nadeo's official free installer on native Apple silicon Wine (FEX-Emu, mtld3d). Building it needs an Apple developer account.

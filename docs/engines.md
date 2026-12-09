@@ -18,7 +18,7 @@ Engine file + base source + every patch (content hash, strip level) **in order**
 | Engine | Wine | Runs as | 32-bit x86 games | Graphics |
 |---|---|---|---|---|
 | `cx-wine-26.3` | CodeWeavers' CrossOver 26.3 (Wine 11.0) | Intel, under Rosetta | Rosetta runs them (WoW64) | D3DMetal (DX11/12), wined3d |
-| `wine-12.0-rc1-arm64` | upstream Wine 12.0-rc1 | native Apple silicon (macOS 27) | FEX-Emu (`x86-emulator` feature) | MoltenVK for DXVK (DX9), wined3d |
+| `wine-12.0-rc1-arm64` | upstream Wine 12.0-rc1 | native Apple silicon (macOS 27) | FEX-Emu (`x86-emulator` feature) | mtld3d (DX9 on Metal; needs feature `metal-d3d-host`), MoltenVK for DXVK, wined3d |
 
 CodeWeavers patches (`base: crossover-26.3`) don't fit the upstream engine, so features with patches (game-mode,
 msync-fixes, command-q, …) can't be used on it yet.
