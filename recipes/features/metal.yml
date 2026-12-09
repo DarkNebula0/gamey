@@ -7,6 +7,7 @@ name: Metal (Apple D3DMetal)
 description: Run DirectX 11 and 12 games through Apple's D3DMetal.
 author: Gamey
 kind: feature
+protocol: 1
 version: 1
 scope:
   graphics_api:

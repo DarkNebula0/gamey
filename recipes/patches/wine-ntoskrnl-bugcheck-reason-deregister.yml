@@ -8,6 +8,7 @@ name: "Kernel: KeDeregisterBugCheckReasonCallback stub"
 description: Drivers can remove their crash-reason callback again.
 author: dw-proton (Etaash Mathamsetty), via Endfield_FineWine
 kind: patch
+protocol: 1
 version: 1
 scope:
   anticheat: ace

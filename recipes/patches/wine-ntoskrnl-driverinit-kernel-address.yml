@@ -8,6 +8,7 @@ name: "Kernel: DriverInit called from a kernel address"
 description: ACE-CORE sees itself started by the kernel and does not stop the game with a bug check at start.
 author: dw-proton (mkrsym1), via Endfield_FineWine
 kind: patch
+protocol: 1
 version: 1
 scope:
   anticheat: ace

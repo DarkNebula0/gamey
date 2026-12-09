@@ -15,11 +15,11 @@ public class RecipeStyleTests
     /// <summary>The order of top-level keys. Engines and tests are left out: their order follows the build and the test.</summary>
     public static readonly IReadOnlyDictionary<string, string[]> KeyOrder = new Dictionary<string, string[]>
     {
-        ["recipe"] = ["name", "description", "author", "kind", "icon", "icon_sha256", "engine", "game_program", "game_engine", "graphics_api", "wine", "uses", "shader_warmup", "environment", "registry", "dll_overrides", "setup", "launch"],
-        ["feature"] = ["name", "description", "author", "kind", "version", "scope", "icon", "icon_sha256", "uses", "needs_engine", "conflicts", "patches", "native", "wine_dlls", "wine", "environment", "registry", "dll_overrides", "setup", "launch", "tests", "options", "debug"],
-        ["patch"] = ["name", "description", "author", "kind", "version", "scope", "target", "base", "license", "source", "after", "provides"],
-        ["game"] = ["name", "description", "author", "kind", "icon", "icon_sha256", "installs"],
-        ["lock"] = ["name", "description", "author", "kind", "recipe", "tested", "note", "engine", "runtimes", "features", "patches"],
+        ["recipe"] = ["name", "description", "author", "kind", "protocol", "icon", "icon_sha256", "engine", "game_program", "game_engine", "graphics_api", "wine", "uses", "shader_warmup", "environment", "registry", "dll_overrides", "setup", "launch"],
+        ["feature"] = ["name", "description", "author", "kind", "protocol", "version", "scope", "icon", "icon_sha256", "uses", "needs_engine", "conflicts", "patches", "native", "wine_dlls", "wine", "environment", "registry", "dll_overrides", "setup", "launch", "tests", "options", "debug"],
+        ["patch"] = ["name", "description", "author", "kind", "protocol", "version", "scope", "target", "base", "license", "source", "after", "provides"],
+        ["game"] = ["name", "description", "author", "kind", "protocol", "icon", "icon_sha256", "installs"],
+        ["lock"] = ["name", "description", "author", "kind", "protocol", "recipe", "tested", "note", "engine", "runtimes", "features", "patches"],
     };
 
     public static IEnumerable<object[]> Files() =>
@@ -51,6 +51,17 @@ public class RecipeStyleTests
         var keys = lines.Select(l => TopKey.Match(l)).Where(m => m.Success).Select(m => m.Groups[1].Value).ToList();
         var expected = order.Where(keys.Contains).ToList();
         Assert.Equal(expected, keys.Where(order.Contains).ToList());
+    }
+
+    /// <summary>Every file says which recipe protocol it is written in (docs/protocol.md), right after kind.</summary>
+    [Theory]
+    [MemberData(nameof(Files))]
+    public void Says_which_protocol_it_is_written_in(string rel)
+    {
+        var lines = Lines(rel);
+        var kindAt = Array.FindIndex(lines, l => l.StartsWith("kind:"));
+        Assert.True(kindAt >= 0 && lines.Length > kindAt + 1 && Regex.IsMatch(lines[kindAt + 1], @"^protocol: [1-9][0-9]*\s*$"),
+            $"{rel}: add  protocol: {Gamey.Core.Recipes.KeyHints.CurrentProtocol}  on the line after kind");
     }
 
     /// <summary>Shared building blocks say which version they are (locks compare it) and what they are for (scope).</summary>

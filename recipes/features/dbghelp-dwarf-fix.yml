@@ -9,6 +9,7 @@ name: dbghelp DWARF fix
 description: Crash reporters and debuggers can read the debug info of Wine's DLLs again instead of crashing on a division by zero.
 author: Gamey
 kind: feature
+protocol: 1
 version: 1
 scope: generic
 

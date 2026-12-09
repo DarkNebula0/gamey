@@ -8,6 +8,7 @@ name: "Mac driver: raw mouse motion"
 description: While a game hides and confines its cursor, the Mac pointer is frozen and mouse movement reaches Wine as raw counts at the mouse's full report rate.
 author: AsherJN (Recall project)
 kind: patch
+protocol: 1
 version: 1
 scope: generic
 target: wine

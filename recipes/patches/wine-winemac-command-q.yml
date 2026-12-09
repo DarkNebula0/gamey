@@ -13,6 +13,7 @@ name: "winemac: Command-Q quits"
 description: Command-Q quits the Windows program in front like a Mac app (WINEMAC_COMMAND_Q=1), instead of Wine's Command-Option-Q, also when it would rather stay running (WINEMAC_COMMAND_Q_FORCE=1); programs can be left out.
 author: Gamey
 kind: patch
+protocol: 1
 version: 2
 scope: generic
 target: wine

@@ -8,6 +8,7 @@ name: Per-program display scaling
 description: Lets chosen programs (like Battle.net) use their own DPI and avoids a Battle.net freeze when a font is freed.
 author: AsherJN (Recall project)
 kind: patch
+protocol: 1
 version: 1
 scope: generic
 target: wine

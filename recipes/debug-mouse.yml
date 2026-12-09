@@ -11,6 +11,7 @@ name: Debug – mouse
 description: Test bottle for mouse input. No game, same engine as the Overwatch recipes.
 author: Gamey
 kind: recipe
+protocol: 1
 
 uses:
   - recipe: overwatch-base

@@ -7,6 +7,7 @@ name: "Tested: petitplanet-hoyoplay"
 description: The engine, runtimes, features and patches petitplanet-hoyoplay was last tested with.
 author: Gamey
 kind: lock
+protocol: 1
 recipe: petitplanet-hoyoplay
 tested: "2026-12-07"
 note: "HoYoPlay installs and starts the game; DX11 + shader warm-up (14,342 pipelines), login pages, DPI, Cmd-Q quit all checked while playing the tutorial; DX12 not possible (D3D11On12)"

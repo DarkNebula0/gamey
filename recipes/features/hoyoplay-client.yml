@@ -10,6 +10,7 @@ name: HoYoPlay client settings
 description: Starts HoYoPlay with the graphics settings that work in Wine (it draws on the CPU), so its window isn't empty.
 author: Gamey
 kind: feature
+protocol: 1
 version: 1
 scope:
   launcher: hoyoplay

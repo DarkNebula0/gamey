@@ -8,6 +8,7 @@ name: Battle.net client settings
 description: Starts Battle.net with the graphics settings that work in Wine (it draws on the CPU).
 author: Gamey
 kind: feature
+protocol: 1
 version: 1
 scope:
   launcher: battlenet

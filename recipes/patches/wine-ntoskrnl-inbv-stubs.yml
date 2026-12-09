@@ -8,6 +8,7 @@ name: "Kernel: Inbv family and remaining stubs"
 description: Drivers that touch the boot display (InbvAcquireDisplayOwnership …) carry on instead of aborting.
 author: Endfield_FineWine (stoicswe)
 kind: patch
+protocol: 1
 version: 1
 scope:
   anticheat: ace

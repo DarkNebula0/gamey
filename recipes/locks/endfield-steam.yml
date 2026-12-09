@@ -7,6 +7,7 @@ name: "Tested: endfield-steam"
 description: The engine, runtimes, features and patches endfield-steam was last tested with.
 author: Gamey
 kind: lock
+protocol: 1
 recipe: endfield-steam
 tested: "2026-12-07"
 note: "command-q v2 (forced quit), switched off. New engines passed the Metal check (battlenet-test, endfield bottles); no play test"

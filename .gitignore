@@ -5,3 +5,6 @@ obj/
 *.user
 .DS_Store
 dist/
+node_modules/
+*.vsix
+.gamey-edit/

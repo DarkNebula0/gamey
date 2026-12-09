@@ -10,6 +10,7 @@ name: Mouse input
 description: Moves the mouse by a known amount while the cursor is hidden and re-centred, and counts what arrives – how much, how often, how late.
 author: Gamey
 kind: test
+protocol: 1
 
 libraries: [user32, gdi32]
 

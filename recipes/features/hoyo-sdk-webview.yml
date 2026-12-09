@@ -11,6 +11,7 @@ name: HoYoverse SDK web pages
 description: The game's login and account pages load the first time, because the SDK never reads the render method its A/B test saved.
 author: Gamey
 kind: feature
+protocol: 1
 version: 1
 scope:
   launcher: hoyoplay

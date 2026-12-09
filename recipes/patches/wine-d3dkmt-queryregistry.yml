@@ -8,6 +8,7 @@ name: Driver store answer for NVIDIA DLSS (D3DKMT query registry)
 description: Answers KMTQAITYPE_QUERYREGISTRY (the driver-store path NVIDIA's NGX and Streamline ask for before offering DLSS) with the folder in WINE_D3DKMT_DRIVERSTORE. Without that variable Wine behaves as before. Other registry questions are logged.
 author: Gamey
 kind: patch
+protocol: 1
 version: 1
 scope: generic
 target: wine

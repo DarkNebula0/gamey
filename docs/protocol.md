@@ -1,0 +1,147 @@
+# Gamey recipe protocol
+
+The reference for what a YAML file under `recipes/` may contain. It is the contract between recipe authors and Gamey.
+For a friendly walk-through with examples read [recipe-schema.md](recipe-schema.md); for layout and wording rules read
+[recipe-style.md](recipe-style.md). The allowed keys in this document are the ones in `KeyHints.Allowed`
+(`src/Gamey.Core/Recipes/KeyHints.cs`); if the two disagree, the code is right and this file has a bug.
+
+**Current protocol: 1.**
+
+## 1. Versioning
+
+- Every file says `protocol: <whole number>` on the line after `kind:`. Gamey writes it into new files and locks.
+- A file **without** `protocol:` is read as protocol 1, so old and hand-written files keep loading.
+- A file with a protocol **higher** than the Gamey knows is an error: *"written for recipe protocol N; this Gamey understands up to M"*. Gamey never guesses at a format it doesn't know.
+- A value that is not a whole number from 1 up is an error.
+- The number is about the **format**, not about what a feature does. (`version:` on a feature or patch is the behaviour revision, see §5.)
+- **When it changes:** adding an optional key, a new kind of value or a new placeholder does **not** bump it. Removing or renaming a key, changing what a key means, or making an optional key required **does**. A bump comes with a migration note below, and old names get a friendly "renamed to X" message for at least one protocol.
+- Locks, bottles and test reports are not versioned by this number except `kind: lock` files (they carry `protocol:` like every recipe file). `bottle.yml` and `settings.yml` are Gamey's own state, not recipes.
+
+### Changelog
+
+| Protocol | Date | What it is |
+|---|---|---|
+| 1 | 2026-12-08 | The format as it stood: kinds `recipe, feature, patch, engine, runtime, test, game, lock`; `uses` with `recipe:` / `feature:` / `runtime:`; `scope` + `version` + locks; `registry` with `{ dword: n }`; self-contained scripts and sources; `wip`; `icon`. Plain-English keys only (see §8 for the old names). |
+
+## 2. Every file
+
+| Key | Type | Meaning |
+|---|---|---|
+| `name` | text | Shown in lists. Missing is a warning. |
+| `description` | text | One sentence for the player. |
+| `author` | text | `Gamey` for our own files. |
+| `kind` | `recipe` (default) `feature` `patch` `engine` `runtime` `test` `game` `lock` | What the file is. Anything else is an error. |
+| `protocol` | whole number ≥ 1 | Format version (§1). |
+| `icon`, `icon_sha256` | text | A file inside `recipes/`, an `https://` link or a `data:` URI; the hash pins a link. ≤ 1 MB, png/jpeg/webp/gif. A bad icon is a warning. |
+| `wip` | `true` or text | Recipes and games only. Marks work in progress; the text says what is missing. |
+
+Order of keys: `name, description, author, kind, protocol`, then by kind (§3–§7; the full order is in `recipe-style.md`).
+Unknown keys are a **warning** with "did you mean …?" or a rename hint, never silently ignored.
+Header banner, quoting and indentation rules: `recipe-style.md`. Indent with spaces.
+
+### Placeholders (in settings, arguments and paths)
+`{bottle}` `{prefix}` `{mods}` `{engine}` folders · `{runtime:<name>}` an imported runtime's folder · `{native:<name>}` a library a feature builds · `{game_program}` the recipe's `game_program`. Engine build steps have their own set (`{source} {build} {prefix} {deps} {tools} {install} {engine} {work} {home} {jobs} {sdk}`).
+
+### Merge rules
+Child beats what it `uses`; maps merge per key; scalars are replaced. `setup`, `launch.arguments` and `scripts.*` **append** (base first); other lists are replaced. Loops are errors (`a → b → a`). Using a feature twice combines its options.
+
+## 3. Kind `recipe` (a setup)
+
+| Key | Type / allowed values | Meaning |
+|---|---|---|
+| `engine` | file name in `recipes/engines/` | The Wine Gamey builds and runs with. |
+| `game_program` | bare `*.exe` name (no slashes) | The game's program; features use `{game_program}`. |
+| `game_engine` | text or list (`unity`, `unreal`, `source2`, …) | What the game is made with. Only compared against feature scopes. |
+| `graphics_api` | `dx9 dx10 dx11 dx12 vulkan opengl`, or a list | What it draws with here. Only compared against scopes. |
+| `uses` | list (§9) | What it builds on. |
+| `wine` | mapping (§9) | The bottle's Wine. |
+| `shader_warmup` | mapping: `extractor` (default `animestudio`), `game`, `data` (relative, no `..`), `blocks`, `version` (list of globs), `jobs`, `tiers` (`learned` / `common`) | Pipeline warm-up; needs the `shader-warmup` feature. |
+| `environment` | map name → quoted text | Passed to the game. |
+| `dll_overrides` | map name → `native` `builtin` `native then builtin` `builtin then native` `disabled` | |
+| `registry` | map key path → map value → text or `{ dword: n }` | Written when the bottle is made. A bare number is an error. |
+| `setup` | list of steps (§9) | Done when the bottle is created. |
+| `launch` | `program`, `arguments` | What Play starts. |
+| `scripts` | `after_setup`, `before_launch`, `after_exit` | **Reserved: any use is an error** until script execution exists. |
+
+## 4. Kind `feature`
+
+A feature may use every recipe body key (`uses`, `wine`, `environment`, `dll_overrides`, `registry`, `setup`, `launch`) and adds:
+
+| Key | Type | Meaning |
+|---|---|---|
+| `version` | whole number ≥ 1 (**required**) | Behaviour revision. Raise when what it does changes; wording changes don't count. |
+| `scope` | `generic`, or mapping (§5) (**required** by style tests) | What the fix is for. |
+| `needs_engine` | list of text | Abilities the Wine must have. |
+| `conflicts` | list of feature names | Can't be combined. |
+| `patches` | list of `- patch: <name>` | Wine source patches; make Gamey build a special engine. |
+| `tests` | list of test names | Check tests that prove it (`gamey bottle verify`). |
+| `native` | list of `{ name, arch, source, language?, output? }` | Mac library as C source. `name` = `^[a-z0-9][a-z0-9-]{0,39}$`, `arch` = `x86_64` or `arm64`. Use as `{native:<name>}`. |
+| `wine_dlls` | list of `{ name, from, unix? }` | Wine DLLs under another name. `name` ends in `.dll .exe .drv .sys`. |
+| `options` | map name → `{ description, scope?, environment?, dll_overrides?, registry?, launch? }` | Switchable behaviour worth keeping. |
+| `debug` | map tag → `{ description (required), kind: log \| flag (default log), environment?, dll_overrides?, launch? }` | Logging/comparison switches, off by default. |
+
+`description` of a log tag starts with "Logs/Records/Saves"; of a flag with "For one run,". A tag never repeats an option.
+
+## 5. `scope`
+
+`scope: generic`, or a mapping with any of: `game` (list of program names), `game_engine`, `graphics_api` (one or list), `sync` (`msync` `esync` `none`), `launcher`, `anticheat`, `protection`.
+Compared with the recipe: `game` ↔ `game_program`, `game_engine`, `graphics_api`, `sync` ↔ `wine.sync`. The last three are descriptive only. A mismatch is a **warning**. A key the recipe doesn't state is never compared. Options may carry their own `scope`.
+
+## 6. Kind `patch`, `engine`, `runtime`
+
+**patch** (`recipes/patches/`): `version` (required), `scope`, `target` (default `wine`), `base` (**required**: which engine base), `license` (missing = warning), `source`, `after` (patches that must come first, added automatically), `provides`.
+`source` has exactly one of `url` · `file` · `diff: |` (text in the YAML), plus `sha256` (**required**, 64 hex; for `diff` it must match the text) and `strip` (default 1, ≥ 0).
+
+**engine** (`recipes/engines/`): `base` (`id`, `url`, `sha256`, `subtree`), `architecture` (`x86_64` default / `arm64`), `needs` (tools to install), `dependencies`, `build`, `environment`, `provides`.
+- dependency: `name`, `role` (`tool` / `library`), exactly one of `url` (+ `sha256`, `subtree`) or `from_base`, `steps`.
+- build step: `name`, exactly one of `run` (+ `arguments`) or `script`, `environment`, `arch` (`x86_64` or empty), `cwd` (`source` default / `build`).
+
+**runtime** (`recipes/runtimes/`): `license_notice`, `versions` map. Each version: `download` (`type` `login` / `manual`, `url`, `file`, `volume_name`, `steps`, `sha256`), `open` (nested disk images), `copy` (`from`, `to`), `into` (`engine` or default), `options` map (`description`, `dlls`, `environment`). Programs we may not ship are only pointed at, with a checksum.
+
+## 7. Kind `test`, `game`, `lock`
+
+**test** (`recipes/tests/`): `program: |` (C source in the YAML), `driver: |` (Swift, optional), `libraries`, and either
+- compare (default): `input` (`rate_hz`, `seconds`, `dx`, `dy`), `runs`, `arms` (`name`, `description`, `environment`, `hardware`; first is the baseline), `metrics` (`name`, `label`, `better` `lower|higher`, `unit`);
+- `type: check`: `checks` list of `{ id, level: required | advisory }`. Result: USABLE / NOT USABLE / NOT PROVEN.
+
+`program:`/`driver:` pointing at a file is an error: sources are text in the YAML.
+
+**game** (`recipes/games/`): `installs` list of `{ name, recipe, description? }` (first is the default; the recipe must exist and be `kind: recipe`), plus `icon`, `wip`. A game only points at setups.
+
+**lock** (`recipes/locks/`, written by `gamey recipe lock`, never by hand): `recipe`, `tested` (date), `note`, `engine` (`"<id> <hash8>"`), `runtimes`, `features`, `patches` (entries `"v<N> <12-hex hash> [options]"`). `protocol`, `name`, `author`, `kind`, `icon*`, `version`, `scope`, `debug` and `options` do **not** change a feature's hash.
+
+## 8. Reserved and renamed
+
+| Old | Now |
+|---|---|
+| `includes` | `uses` |
+| `env` | `environment` |
+| `install` (top level) | `setup` |
+| `id` | `name` |
+| `type` (top level) | `kind` |
+| `variants` | `options` |
+| `uses.provider` | `uses.runtime` |
+| `wine.arch` | `wine.architecture` |
+| `launch.target` / `launch.args` | `launch.program` / `launch.arguments` |
+| `scripts.post_prefix` / `pre_launch` / `post_exit` | `after_setup` / `before_launch` / `after_exit` |
+| runtime version `source` / `extract` | `download` / `copy` |
+
+Setup steps `install:` and `run:` and top-level `scripts` are reserved and reported as errors. Typed files (patch, engine, game, test, runtime) tolerate unknown keys when loaded for running; the resolver still warns about them in Studio and `recipe inspect`.
+
+## 9. Shapes used in several places
+
+- `uses` item: `recipe: <file>` · `feature: <name>` (+ `options: [..]`) · `runtime: <name>` (+ `version`, `options`). One of the three per item.
+- `wine`: `version`, `sync` (`msync` `esync` `none`), `architecture` (`64-bit` `32-bit`), `windows_version` (`Windows 11` `10` `8.1` `8` `7` `XP`), `program`.
+- `setup` step: `download: { url, sha256 (64 hex), as (plain file name) }` · `install_from_file: <file>` (+ `arguments`).
+- `launch`: `program` (Windows path), `arguments`.
+
+## 10. Writing a protocol change
+
+1. Change `KeyHints` (and the typed parsers if any) and this file together.
+2. If it is breaking, raise `KeyHints.CurrentProtocol`, add a changelog row and the old-name hint in `KeyHints.Renamed`.
+3. Update `RecipeStyleTests` order lists, run `dotnet test`, relock only if a hash input really changed.
+4. Editor support follows by itself: the VS Code extension (`vscode-gamey/`) gets its keys, help texts and checks from
+   `KeyHints` and the resolver through `gamey lsp`. Only a new **kind of value** (a new list of choices, a new
+   placeholder, a new code block like `script: |`) needs a line in `src/Gamey.Core/Language/` (and, for a code block,
+   in `vscode-gamey/syntaxes/gamey-embedded.json`).
+5. Mirror the summary in the vault note `Design/Recipe schema.md`.

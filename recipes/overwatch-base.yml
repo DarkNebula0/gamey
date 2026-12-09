@@ -7,6 +7,7 @@ name: Overwatch 2 – shared setup
 description: Metal graphics, Rosetta tweaks, raw mouse input and Game Mode for Overwatch 2.
 author: Gamey
 kind: recipe
+protocol: 1
 
 # Which Wine to run the game with. Gamey builds it, including the patches
 # that the features below need.

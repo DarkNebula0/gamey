@@ -1,0 +1,675 @@
+{
+  "name": "gamey-recipes",
+  "displayName": "Gamey",
+  "description": "Gamey in VS Code: a side bar with your games and bottles (start, stop, install, debug tags), and help writing recipes (completion, linked features, Gamey's own checks, compiled code blocks).",
+  "version": "0.4.2",
+  "publisher": "gamey",
+  "license": "UNLICENSED",
+  "private": true,
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "categories": [
+    "Programming Languages",
+    "Linters",
+    "Snippets"
+  ],
+  "main": "./dist/extension.js",
+  "activationEvents": [
+    "workspaceContains:**/recipes/features/*.yml",
+    "onLanguage:yaml",
+    "onView:gamey.games",
+    "onView:gamey.bottles"
+  ],
+  "contributes": {
+    "grammars": [
+      {
+        "scopeName": "gamey.embedded.injection",
+        "path": "./syntaxes/gamey-embedded.json",
+        "injectTo": [
+          "source.yaml"
+        ],
+        "embeddedLanguages": {
+          "meta.embedded.block.shellscript": "shellscript",
+          "meta.embedded.block.c": "c",
+          "meta.embedded.block.swift": "swift",
+          "meta.embedded.block.diff": "diff"
+        }
+      },
+      {
+        "scopeName": "gamey.placeholder.injection",
+        "path": "./syntaxes/gamey-placeholders.json",
+        "injectTo": [
+          "source.yaml"
+        ]
+      }
+    ],
+    "commands": [
+      {
+        "command": "gamey.inspectRecipe",
+        "title": "Inspect recipe (what it adds up to)",
+        "category": "Gamey"
+      },
+      {
+        "command": "gamey.checkFit",
+        "title": "Which features fit this game",
+        "category": "Gamey"
+      },
+      {
+        "command": "gamey.newFile",
+        "title": "New recipe file…",
+        "category": "Gamey"
+      },
+      {
+        "command": "gamey.openProtocol",
+        "title": "Open the recipe protocol (every key)",
+        "category": "Gamey"
+      },
+      {
+        "command": "gamey.restartServer",
+        "title": "Restart the language server",
+        "category": "Gamey"
+      },
+      {
+        "command": "gamey.refresh",
+        "title": "Refresh",
+        "category": "Gamey",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "gamey.game.install",
+        "title": "Install game…",
+        "category": "Gamey",
+        "icon": "$(cloud-download)"
+      },
+      {
+        "command": "gamey.game.play",
+        "title": "Play",
+        "category": "Gamey",
+        "icon": "$(play)"
+      },
+      {
+        "command": "gamey.game.stop",
+        "title": "Stop",
+        "category": "Gamey",
+        "icon": "$(debug-stop)"
+      },
+      {
+        "command": "gamey.game.open",
+        "title": "Open game file",
+        "category": "Gamey",
+        "icon": "$(go-to-file)"
+      },
+      {
+        "command": "gamey.bottle.start",
+        "title": "Start bottle",
+        "category": "Gamey",
+        "icon": "$(play)"
+      },
+      {
+        "command": "gamey.bottle.stop",
+        "title": "Stop bottle",
+        "category": "Gamey",
+        "icon": "$(debug-stop)"
+      },
+      {
+        "command": "gamey.bottle.create",
+        "title": "New bottle…",
+        "category": "Gamey",
+        "icon": "$(add)"
+      },
+      {
+        "command": "gamey.bottle.refreshRecipe",
+        "title": "Refresh from recipe (keeps installed games)",
+        "category": "Gamey",
+        "icon": "$(sync)"
+      },
+      {
+        "command": "gamey.bottle.init",
+        "title": "Set up Wine (init)",
+        "category": "Gamey"
+      },
+      {
+        "command": "gamey.bottle.setup",
+        "title": "Run setup steps (downloads, installers)",
+        "category": "Gamey"
+      },
+      {
+        "command": "gamey.bottle.verify",
+        "title": "Verify (run check tests)",
+        "category": "Gamey",
+        "icon": "$(verified)"
+      },
+      {
+        "command": "gamey.bottle.recreate",
+        "title": "Recreate (wipes the prefix)…",
+        "category": "Gamey"
+      },
+      {
+        "command": "gamey.bottle.delete",
+        "title": "Delete bottle…",
+        "category": "Gamey",
+        "icon": "$(trash)"
+      },
+      {
+        "command": "gamey.bottle.openFolder",
+        "title": "Show folder in Finder",
+        "category": "Gamey",
+        "icon": "$(folder-opened)"
+      },
+      {
+        "command": "gamey.bottle.openLogs",
+        "title": "Open a log…",
+        "category": "Gamey",
+        "icon": "$(output)"
+      },
+      {
+        "command": "gamey.bottle.openRecipe",
+        "title": "Open its setup recipe",
+        "category": "Gamey",
+        "icon": "$(go-to-file)"
+      },
+      {
+        "command": "gamey.bottle.inspect",
+        "title": "Show bottle details",
+        "category": "Gamey"
+      },
+      {
+        "command": "gamey.bottle.addFeature",
+        "title": "Add a feature for this bottle only…",
+        "category": "Gamey",
+        "icon": "$(add)"
+      },
+      {
+        "command": "gamey.bottle.removeFeature",
+        "title": "Remove this bottle's feature",
+        "category": "Gamey",
+        "icon": "$(remove)"
+      },
+      {
+        "command": "gamey.bottle.warmup",
+        "title": "Prepare shaders (warm-up)",
+        "category": "Gamey",
+        "icon": "$(flame)"
+      },
+      {
+        "command": "gamey.engine.build",
+        "title": "Build engine",
+        "category": "Gamey",
+        "icon": "$(tools)"
+      },
+      {
+        "command": "gamey.program.start",
+        "title": "Start program",
+        "category": "Gamey",
+        "icon": "$(play)"
+      },
+      {
+        "command": "gamey.program.pin",
+        "title": "Pin as start entry…",
+        "category": "Gamey",
+        "icon": "$(pin)"
+      },
+      {
+        "command": "gamey.program.unpin",
+        "title": "Unpin",
+        "category": "Gamey",
+        "icon": "$(pinned)"
+      },
+      {
+        "command": "gamey.tools.prepare",
+        "title": "Install build tools",
+        "category": "Gamey"
+      },
+      {
+        "command": "gamey.tools.d3dmetal",
+        "title": "Get Apple's D3DMetal",
+        "category": "Gamey"
+      },
+      {
+        "command": "gamey.tools.updateRecipes",
+        "title": "Update recipes",
+        "category": "Gamey"
+      },
+      {
+        "command": "gamey.tools.gpuLog",
+        "title": "D3DMetal log",
+        "category": "Gamey"
+      },
+      {
+        "command": "gamey.editBlock",
+        "title": "Edit code block in its own tab",
+        "category": "Gamey"
+      },
+      {
+        "command": "gamey.editPatch",
+        "title": "Edit patch in the Wine source",
+        "category": "Gamey"
+      },
+      {
+        "command": "gamey.steam.open",
+        "title": "Open Steam",
+        "category": "Gamey",
+        "icon": "$(library)"
+      },
+      {
+        "command": "gamey.steam.openIn",
+        "title": "Open Steam in a bottle…",
+        "category": "Gamey"
+      }
+    ],
+    "menus": {
+      "editor/title": [
+        {
+          "command": "gamey.inspectRecipe",
+          "when": "resourceExtname == .yml && resourcePath =~ /recipes\\/[^/]+\\.yml$/",
+          "group": "navigation"
+        }
+      ],
+      "explorer/context": [
+        {
+          "command": "gamey.newFile",
+          "when": "explorerResourceIsFolder && resourcePath =~ /recipes/",
+          "group": "navigation"
+        }
+      ],
+      "view/title": [
+        {
+          "command": "gamey.refresh",
+          "when": "view =~ /^gamey\\./",
+          "group": "navigation@9"
+        },
+        {
+          "command": "gamey.game.install",
+          "when": "view == gamey.games",
+          "group": "navigation@1"
+        },
+        {
+          "command": "gamey.bottle.create",
+          "when": "view == gamey.bottles",
+          "group": "navigation@1"
+        },
+        {
+          "command": "gamey.steam.open",
+          "when": "view == gamey.games",
+          "group": "navigation@2"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "gamey.game.play",
+          "when": "view == gamey.games && viewItem =~ /^(game-installed|install-installed)$/",
+          "group": "inline@1"
+        },
+        {
+          "command": "gamey.game.stop",
+          "when": "view == gamey.games && viewItem =~ /^(game|install)-running$/",
+          "group": "inline@1"
+        },
+        {
+          "command": "gamey.game.install",
+          "when": "view == gamey.games && viewItem =~ /^(game|install)$/",
+          "group": "inline@2"
+        },
+        {
+          "command": "gamey.game.open",
+          "when": "view == gamey.games && viewItem =~ /^(game|install)/",
+          "group": "1_open"
+        },
+        {
+          "command": "gamey.bottle.start",
+          "when": "view == gamey.bottles && viewItem =~ /^bottle-(ready|created)$/",
+          "group": "inline@1"
+        },
+        {
+          "command": "gamey.bottle.stop",
+          "when": "view == gamey.bottles && viewItem == bottle-running",
+          "group": "inline@1"
+        },
+        {
+          "command": "gamey.engine.build",
+          "when": "view == gamey.bottles && viewItem == bottle-needs-engine",
+          "group": "inline@2"
+        },
+        {
+          "command": "gamey.tools.d3dmetal",
+          "when": "view == gamey.bottles && viewItem == bottle-needs-runtime",
+          "group": "inline@2"
+        },
+        {
+          "command": "gamey.bottle.start",
+          "when": "view == gamey.bottles && viewItem =~ /^bottle-/",
+          "group": "1_run@1"
+        },
+        {
+          "command": "gamey.bottle.stop",
+          "when": "view == gamey.bottles && viewItem =~ /^bottle-/",
+          "group": "1_run@2"
+        },
+        {
+          "command": "gamey.bottle.warmup",
+          "when": "view == gamey.bottles && viewItem =~ /^bottle-/",
+          "group": "1_run@3"
+        },
+        {
+          "command": "gamey.bottle.refreshRecipe",
+          "when": "view == gamey.bottles && viewItem =~ /^bottle-/",
+          "group": "2_setup@1"
+        },
+        {
+          "command": "gamey.bottle.init",
+          "when": "view == gamey.bottles && viewItem =~ /^bottle-/",
+          "group": "2_setup@2"
+        },
+        {
+          "command": "gamey.bottle.setup",
+          "when": "view == gamey.bottles && viewItem =~ /^bottle-/",
+          "group": "2_setup@3"
+        },
+        {
+          "command": "gamey.engine.build",
+          "when": "view == gamey.bottles && viewItem =~ /^bottle-/",
+          "group": "2_setup@4"
+        },
+        {
+          "command": "gamey.bottle.verify",
+          "when": "view == gamey.bottles && viewItem =~ /^bottle-/",
+          "group": "2_setup@5"
+        },
+        {
+          "command": "gamey.bottle.addFeature",
+          "when": "view == gamey.bottles && viewItem =~ /^bottle-/",
+          "group": "3_features@1"
+        },
+        {
+          "command": "gamey.bottle.openRecipe",
+          "when": "view == gamey.bottles && viewItem =~ /^bottle-/",
+          "group": "4_open@1"
+        },
+        {
+          "command": "gamey.bottle.openFolder",
+          "when": "view == gamey.bottles && viewItem =~ /^bottle-/",
+          "group": "4_open@2"
+        },
+        {
+          "command": "gamey.bottle.openLogs",
+          "when": "view == gamey.bottles && viewItem =~ /^bottle-/",
+          "group": "4_open@3"
+        },
+        {
+          "command": "gamey.bottle.inspect",
+          "when": "view == gamey.bottles && viewItem =~ /^bottle-/",
+          "group": "4_open@4"
+        },
+        {
+          "command": "gamey.bottle.recreate",
+          "when": "view == gamey.bottles && viewItem =~ /^bottle-/",
+          "group": "9_danger@1"
+        },
+        {
+          "command": "gamey.bottle.delete",
+          "when": "view == gamey.bottles && viewItem =~ /^bottle-/",
+          "group": "9_danger@2"
+        },
+        {
+          "command": "gamey.bottle.addFeature",
+          "when": "view == gamey.bottles && viewItem == group-features",
+          "group": "inline"
+        },
+        {
+          "command": "gamey.bottle.removeFeature",
+          "when": "view == gamey.bottles && viewItem == feature-own",
+          "group": "inline"
+        },
+        {
+          "command": "gamey.program.start",
+          "when": "view == gamey.bottles && viewItem =~ /^program/",
+          "group": "inline@1"
+        },
+        {
+          "command": "gamey.program.pin",
+          "when": "view == gamey.bottles && viewItem == program",
+          "group": "1@1"
+        },
+        {
+          "command": "gamey.program.unpin",
+          "when": "view == gamey.bottles && viewItem == program-pinned",
+          "group": "1@1"
+        },
+        {
+          "command": "gamey.engine.build",
+          "when": "view == gamey.tools && viewItem == tool-engine",
+          "group": "inline"
+        },
+        {
+          "command": "gamey.steam.open",
+          "when": "view == gamey.tools && viewItem == tool-steam",
+          "group": "inline"
+        },
+        {
+          "command": "gamey.steam.open",
+          "when": "view == gamey.tools && viewItem == tool-steam",
+          "group": "1@1"
+        },
+        {
+          "command": "gamey.steam.openIn",
+          "when": "view == gamey.tools && viewItem == tool-steam",
+          "group": "1@2"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "gamey.program.start",
+          "when": "false"
+        },
+        {
+          "command": "gamey.program.pin",
+          "when": "false"
+        },
+        {
+          "command": "gamey.program.unpin",
+          "when": "false"
+        },
+        {
+          "command": "gamey.bottle.removeFeature",
+          "when": "false"
+        },
+        {
+          "command": "gamey.game.open",
+          "when": "false"
+        },
+        {
+          "command": "gamey.game.stop",
+          "when": "false"
+        },
+        {
+          "command": "gamey.editBlock",
+          "when": "false"
+        },
+        {
+          "command": "gamey.editPatch",
+          "when": "false"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "Gamey",
+      "properties": {
+        "gamey.cliPath": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "The `gamey` program. Empty: a build in this workspace (`src/Gamey.Cli/bin/…`), then `/Applications/Gamey.app`, then `gamey` on the PATH."
+        },
+        "gamey.checkCode": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "Compile the code written inside recipes (native libraries, test programs and drivers, engine build scripts, patches) and show the compiler's errors on its lines. Nothing is run."
+        },
+        "gamey.showDescriptions": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "Show a feature's or option's description at the end of the line that uses it."
+        }
+      }
+    },
+    "configurationDefaults": {
+      "[yaml]": {
+        "editor.quickSuggestions": {
+          "other": "on",
+          "comments": "off",
+          "strings": "on"
+        },
+        "editor.inlayHints.enabled": "on",
+        "editor.semanticHighlighting.enabled": true,
+        "editor.codeLens": true
+      },
+      "editor.semanticTokenColorCustomizations": {
+        "rules": {
+          "gameyFeature": {
+            "foreground": "#4EC9B0",
+            "underline": true
+          },
+          "gameyRecipe": {
+            "foreground": "#6CB6FF",
+            "underline": true
+          },
+          "gameyPatch": {
+            "foreground": "#E0A458",
+            "underline": true
+          },
+          "gameyRuntime": {
+            "foreground": "#C586C0",
+            "underline": true
+          },
+          "gameyEngine": {
+            "foreground": "#C586C0",
+            "underline": true
+          },
+          "gameyTest": {
+            "foreground": "#DCDCAA",
+            "underline": true
+          },
+          "*.missing": {
+            "foreground": "#F14C4C",
+            "underline": false
+          }
+        }
+      },
+      "C_Cpp.default.compileCommands": "${workspaceFolder}/.gamey-edit/compile_commands.json"
+    },
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "gamey",
+          "title": "Gamey",
+          "icon": "media/gamey.svg"
+        }
+      ]
+    },
+    "views": {
+      "gamey": [
+        {
+          "id": "gamey.games",
+          "name": "Games",
+          "icon": "media/gamey.svg"
+        },
+        {
+          "id": "gamey.bottles",
+          "name": "Bottles",
+          "icon": "media/gamey.svg"
+        },
+        {
+          "id": "gamey.tools",
+          "name": "Tools",
+          "icon": "media/gamey.svg"
+        }
+      ]
+    },
+    "viewsWelcome": [
+      {
+        "view": "gamey.bottles",
+        "contents": "No bottles yet.\n[Install a game](command:gamey.game.install)\n[New bottle from a setup](command:gamey.bottle.create)"
+      }
+    ],
+    "semanticTokenTypes": [
+      {
+        "id": "gameyFeature",
+        "superType": "type",
+        "description": "A feature (recipes/features)"
+      },
+      {
+        "id": "gameyRecipe",
+        "superType": "type",
+        "description": "A recipe (recipes/)"
+      },
+      {
+        "id": "gameyPatch",
+        "superType": "type",
+        "description": "A patch (recipes/patches)"
+      },
+      {
+        "id": "gameyRuntime",
+        "superType": "type",
+        "description": "A runtime (recipes/runtimes)"
+      },
+      {
+        "id": "gameyEngine",
+        "superType": "type",
+        "description": "An engine (recipes/engines)"
+      },
+      {
+        "id": "gameyTest",
+        "superType": "type",
+        "description": "A test (recipes/tests)"
+      }
+    ],
+    "semanticTokenModifiers": [
+      {
+        "id": "missing",
+        "description": "Points at a file that doesn't exist"
+      }
+    ],
+    "semanticTokenScopes": [
+      {
+        "language": "yaml",
+        "scopes": {
+          "gameyFeature": [
+            "entity.name.type.gamey.feature"
+          ],
+          "gameyRecipe": [
+            "markup.underline.link.gamey.recipe"
+          ],
+          "gameyPatch": [
+            "entity.name.function.gamey.patch"
+          ],
+          "gameyRuntime": [
+            "entity.name.class.gamey.runtime"
+          ],
+          "gameyEngine": [
+            "entity.name.class.gamey.engine"
+          ],
+          "gameyTest": [
+            "entity.name.tag.gamey.test"
+          ]
+        }
+      }
+    ]
+  },
+  "scripts": {
+    "build": "esbuild src/extension.ts --bundle --platform=node --format=cjs --external:vscode --outfile=dist/extension.js --sourcemap",
+    "watch": "npm run build -- --watch",
+    "typecheck": "tsc --noEmit",
+    "package": "npm run typecheck && npm run build -- --minify && vsce package --no-dependencies --allow-missing-repository --skip-license --out gamey-recipes.vsix",
+    "vscode:prepublish": "npm run build -- --minify"
+  },
+  "dependencies": {
+    "vscode-languageclient": "^9.0.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "@types/vscode": "^1.90.0",
+    "@vscode/vsce": "^3.2.0",
+    "esbuild": "^0.25.0",
+    "typescript": "^5.6.0"
+  }
+}

@@ -8,6 +8,7 @@ name: "Kernel: remaining object and process functions"
 description: Drivers find the remaining object and process functions ACE-CORE calls.
 author: Endfield_FineWine (stoicswe)
 kind: patch
+protocol: 1
 version: 1
 scope:
   anticheat: ace

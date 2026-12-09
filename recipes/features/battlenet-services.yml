@@ -12,6 +12,7 @@ name: Battle.net services
 description: Keeps Battle.net's helper service intact (security descriptor, program path) and has it skip its folder permission check, so the client shows Play instead of an update or repair on every start.
 author: Gamey
 kind: feature
+protocol: 1
 version: 1
 scope:
   launcher: battlenet

@@ -8,6 +8,7 @@ name: "Kernel: PsGetProcessCreateTimeQuadPart"
 description: Drivers can ask when a process was started.
 author: dw-proton (Etaash Mathamsetty), via Endfield_FineWine
 kind: patch
+protocol: 1
 version: 1
 scope:
   anticheat: ace

@@ -61,6 +61,8 @@ gamey recipe inspect <recipe>                          # what a recipe adds up t
 
 ## Docs
 
+- [Recipe protocol](docs/protocol.md): the versioned reference of every key
+- [VS Code extension](vscode-gamey/README.md): completion, linked features, Gamey's checks and compiled code blocks while you write recipes
 - [Writing recipes](docs/recipe-schema.md): every key, features, debug tags, options and `--try`
 - [Recipe style](docs/recipe-style.md): one look for every file
 - [Setting up another game](docs/new-game.md)

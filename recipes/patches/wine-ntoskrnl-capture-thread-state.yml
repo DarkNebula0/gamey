@@ -8,6 +8,7 @@ name: "Kernel: KeCapturePersistentThreadState stub"
 description: Drivers that ask for a crash-dump thread state get 'not implemented' instead of an abort.
 author: dw-proton (Etaash Mathamsetty), via Endfield_FineWine
 kind: patch
+protocol: 1
 version: 1
 scope:
   anticheat: ace

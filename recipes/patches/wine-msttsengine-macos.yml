@@ -9,6 +9,7 @@ name: "SAPI speech engine: macOS voices"
 description: Windows programs that read text aloud through SAPI hear it in a macOS voice, through the normal Wine audio output; WINE_TTS_VOICE picks the default voice.
 author: Gamey
 kind: patch
+protocol: 1
 version: 1
 scope: generic
 target: wine

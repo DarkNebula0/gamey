@@ -167,6 +167,54 @@ public sealed class PatchTools
         return dir;
     }
 
+    /// <summary>A workspace for editing one patch: where it is, and the files the patch changes (relative to it).</summary>
+    public sealed record EditWorkspace(string Dir, string Patch, IReadOnlyList<string> Files, bool Reused);
+
+    /// <summary>
+    /// The workspace `gamey patch edit` opens: the base source, the patches this one must come after (one commit each),
+    /// then this patch as the last commit, so its files can be edited and the commit amended and exported again. Kept in
+    /// &lt;home&gt;/work/patch-edit/&lt;patch&gt; and reused while the patch and those before it are unchanged.
+    /// </summary>
+    public async Task<EditWorkspace> EditWorkspaceAsync(EngineDefinition engine, IReadOnlyList<ResolvedPatch> series, Action<string>? status = null, CancellationToken ct = default)
+    {
+        var target = series[^1];
+        var dir = System.IO.Path.Combine(WorkDir, "patch-edit", target.Name);
+        var stamp = string.Join("\n", series.Select(p => $"{p.Name} {p.Def.Source?.Sha256}").Prepend($"base {engine.Base?.Sha256}"));
+        var marker = System.IO.Path.Combine(dir, ".git", "gamey-patch-edit");
+        var reused = File.Exists(marker) && (await File.ReadAllTextAsync(marker, ct)).TrimEnd() == stamp;
+        if (!reused)
+        {
+            if (Directory.Exists(dir)) Directory.Delete(dir, true);
+            status?.Invoke("Getting the engine's source…");
+            var (archive, _) = await FetchBaseAsync(engine, null, ct);
+            status?.Invoke($"Unpacking the source and applying {series.Count} patch(es)…");
+            await CreateWorkspaceAsync(engine, series, archive, dir, ct);
+            await File.WriteAllTextAsync(marker, stamp, ct);
+        }
+        var files = await Proc.RunAsync(Git, ["diff", "--name-only", "HEAD^", "HEAD"], dir, ct: ct);
+        if (!files.Ok) throw new BottleException($"git diff failed: {files.Tail(3)}");
+        return new EditWorkspace(dir, target.Name, files.Stdout.Split('\n', StringSplitOptions.RemoveEmptyEntries), reused);
+    }
+
+    /// <summary>
+    /// Takes edits in an edit workspace into its last commit (the patch), so <see cref="ExportAsync"/> sees them. Returns
+    /// false when no file was changed: then the patch must stay byte for byte as it is (git would write the same change
+    /// in its own format, which changes the sha256 and so the engine's fingerprint).
+    /// </summary>
+    public async Task<bool> AmendAsync(string workspace, string patch, CancellationToken ct = default)
+    {
+        var head = await Proc.RunAsync(Git, ["log", "-1", "--format=%s"], workspace, ct: ct);
+        if (head.Stdout.Trim() != $"[patch: {patch}]") throw new BottleException($"The workspace's last commit isn't the patch '{patch}'. Open it again with  gamey patch edit {patch}.");
+        var status = await Proc.RunAsync(Git, ["status", "--porcelain"], workspace, ct: ct);
+        if (status.Ok && status.Stdout.Trim().Length == 0) return false;
+        foreach (var args in new[] { new[] { "add", "-A" }, ["commit", "-q", "--amend", "--no-edit", "--allow-empty"] })
+        {
+            var r = await Proc.RunAsync(Git, GitArgs(args), workspace, ct: ct);
+            if (!r.Ok) throw new BottleException($"git {args[0]} failed: {r.Tail(4)}");
+        }
+        return true;
+    }
+
     /// <summary>
     /// Writes the patch's commit in the workspace back to a patch file next to its YAML and updates the pinned hash.
     /// A patch that came from a URL becomes a local file patch.

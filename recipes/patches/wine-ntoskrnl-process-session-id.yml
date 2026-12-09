@@ -8,6 +8,7 @@ name: "Kernel: PsGetProcessSessionId"
 description: Drivers can ask which session a process belongs to.
 author: dw-proton (Etaash Mathamsetty), via Endfield_FineWine
 kind: patch
+protocol: 1
 version: 1
 scope:
   anticheat: ace

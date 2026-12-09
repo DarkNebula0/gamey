@@ -33,11 +33,11 @@ Comments further down (above a block) are welcome when they explain *why* someth
 
 ## 2. Keys in a fixed order
 
-`name`, `description`, `author`, `kind` always come first, then by kind:
+`name`, `description`, `author`, `kind`, `protocol` always come first, then by kind:
 
 | Kind | Order after the first four |
 |---|---|
-| recipe | `icon`, `engine`, `game_program`, `game_engine`, `graphics_api`, `wine`, `uses`, `shader_warmup`, `environment`, `registry`, `dll_overrides`, `setup`, `launch` |
+| recipe | `wip`, `icon`, `engine`, `game_program`, `game_engine`, `graphics_api`, `wine`, `uses`, `shader_warmup`, `environment`, `registry`, `dll_overrides`, `setup`, `launch` |
 | feature | `version`, `scope`, `icon`, `uses`, `needs_engine`, `conflicts`, `patches`, `native`, `wine_dlls`, `wine`, `environment`, `registry`, `dll_overrides`, `setup`, `launch`, `tests`, `options`, `debug` |
 | patch | `version`, `scope`, `target`, `base`, `license`, `source`, `after`, `provides` |
 | game | `icon`, `installs` |

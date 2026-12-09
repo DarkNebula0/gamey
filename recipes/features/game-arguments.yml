@@ -12,6 +12,7 @@ name: Game arguments through its launcher
 description: A game that its own launcher starts still gets the arguments the recipe asks for (WINE_APPEND_ARGS_<name>), without touching game or launcher files.
 author: Gamey
 kind: feature
+protocol: 1
 version: 1
 scope: generic
 

@@ -10,6 +10,7 @@ name: Unity on DirectX 12
 description: The Unity game starts with its DirectX 12 renderer (-force-d3d12, -use-d3d12), also when its own launcher starts it.
 author: Gamey
 kind: feature
+protocol: 1
 version: 1
 scope:
   game_engine: unity

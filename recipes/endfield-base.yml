@@ -8,6 +8,7 @@ name: "Arknights: Endfield – shared setup"
 description: "ACE anti-cheat, protection layer, DirectX 11 on Metal with MetalFX, raw mouse input and Game Mode for Arknights: Endfield."
 author: Gamey
 kind: recipe
+protocol: 1
 
 engine: cx-wine-26.3
 

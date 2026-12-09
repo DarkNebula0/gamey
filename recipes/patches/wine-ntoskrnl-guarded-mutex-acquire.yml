@@ -8,6 +8,7 @@ name: "Kernel: KeAcquireGuardedMutex"
 description: Drivers can take a guarded mutex, which the ACE anti-cheat driver does at start.
 author: dw-proton (Etaash Mathamsetty), via Endfield_FineWine
 kind: patch
+protocol: 1
 version: 1
 scope:
   anticheat: ace

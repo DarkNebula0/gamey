@@ -8,6 +8,7 @@ name: DXMT
 description: Open-source translator from DirectX 11 to Metal. Often smoother than D3DMetal in DirectX 11 games.
 author: Gamey
 kind: runtime
+protocol: 1
 
 versions:
   "0.40":

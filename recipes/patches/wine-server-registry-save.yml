@@ -8,6 +8,7 @@ name: Registry save without a pause
 description: Wine's server saves its registry from a forked copy, so the game no longer stops for a tenth of a second every 30 seconds.
 author: AsherJN (Recall project)
 kind: patch
+protocol: 1
 version: 1
 scope: generic
 target: wine

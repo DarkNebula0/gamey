@@ -7,6 +7,7 @@ name: "Arknights: Endfield"
 description: Gryphline's 3D real-time RPG with factory building. Choose where you get it.
 author: Gamey
 kind: game
+protocol: 1
 
 installs:             # the first one is the default
   - name: GRYPHLINK

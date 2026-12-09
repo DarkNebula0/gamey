@@ -8,6 +8,7 @@ name: "wineserver: kernel objects for directories"
 description: Drivers can hold a directory as a kernel object.
 author: dw-proton (Nello De Gregoris), via Endfield_FineWine
 kind: patch
+protocol: 1
 version: 1
 scope:
   anticheat: ace

@@ -8,12 +8,13 @@ name: "Arknights: Endfield (GRYPHLINK)"
 description: "Arknights: Endfield installed, updated and started through Gryphline's GRYPHLINK launcher."
 author: Gamey
 kind: recipe
+protocol: 1
 
 uses:
   - recipe: endfield-base
   - feature: blur-behind-windows
-  - feature: retina           # the game renders at the display's full resolution (sharp text)
-  - feature: gryphlink-dpi    # …and the launcher scales itself up to stay readable
+  - feature: retina           
+  - feature: gryphlink-dpi    
 
 setup:
   # Gryphline's official installer (NSIS). If Gryphline publishes a newer one the hash

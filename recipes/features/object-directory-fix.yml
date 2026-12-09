@@ -7,6 +7,7 @@ name: Object directory fix
 description: Makes Wine read the restart flag of the object directory query correctly (a fix Recall ships).
 author: Gamey
 kind: feature
+protocol: 1
 version: 1
 scope: generic
 

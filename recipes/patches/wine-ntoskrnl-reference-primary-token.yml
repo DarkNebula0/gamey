@@ -8,6 +8,7 @@ name: "Kernel: PsReferencePrimaryToken"
 description: Drivers can look at a process's security token.
 author: dw-proton (Etaash Mathamsetty), via Endfield_FineWine
 kind: patch
+protocol: 1
 version: 1
 scope:
   anticheat: ace

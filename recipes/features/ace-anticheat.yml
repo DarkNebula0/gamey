@@ -9,6 +9,7 @@ name: ACE anti-cheat
 description: Games protected by Tencent's ACE anti-cheat start its kernel drivers under Wine as they do on Windows.
 author: Gamey
 kind: feature
+protocol: 1
 version: 1
 scope:
   anticheat: ace

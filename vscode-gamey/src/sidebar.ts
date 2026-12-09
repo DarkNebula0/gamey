@@ -1,0 +1,599 @@
+// The Gamey side bar: Games, Bottles and Tools, like the CLI as a menu. All data comes from `gamey … --json`;
+// every action is a gamey command (see cli.ts).
+
+import * as fs from "fs";
+import * as path from "path";
+import * as vscode from "vscode";
+import { quick, runJson, task, workspaceRecipes } from "./cli";
+
+// ------------------------------------------------------------------ data (the shapes of gamey … --json)
+
+interface FeatureUse { name: string; options: string[] }
+interface BottleInfo {
+  slug: string; name: string; recipe: string; game?: string; status: string; running: boolean; folder: string;
+  game_program?: string; features: FeatureUse[]; extra_features: FeatureUse[]; debug_tags: string[];
+  engine?: string; engine_built?: boolean;
+}
+interface GameInfo {
+  id: string; title: string; description?: string; state: string; installed: boolean; file: string; wip?: string;
+  installs: { name: string; recipe: string; description?: string; bottle?: string; shared_steam?: boolean; steam_app?: string; in_shared_steam?: boolean; steam_name?: string }[];
+  bottles: string[];
+}
+interface SteamAppInfo { appid: string; name: string; installed: boolean; size: number; games: string[]; setups: string[] }
+interface SteamInfo { folder: string; installed: boolean; running_in?: string; opens_in?: string; apps: SteamAppInfo[] }
+interface ProgramInfo { number: number; name: string; path: string; arguments: string; source: string; pinned: boolean }
+interface DebugTagInfo { feature: string; tag: string; name: string; kind: string; description: string; on: boolean; feature_used: boolean }
+interface HomeInfo { home: string; bottles: string; problems: string[] }
+
+/** What the side bar shows, fetched from gamey; `changed` fires after every refresh. */
+class Model {
+  games: GameInfo[] = [];
+  bottles: BottleInfo[] = [];
+  home?: HomeInfo;
+  steam?: SteamInfo;
+  error?: string;
+  private readonly emitter = new vscode.EventEmitter<void>();
+  readonly changed = this.emitter.event;
+  private busy?: Promise<void>;
+
+  refresh(what: "all" | "bottles" = "all"): Promise<void> {
+    if (this.busy) return this.busy;
+    this.busy = (async () => {
+      try {
+        const [bottles, games, home, steam] = await Promise.all([
+          runJson<BottleInfo[]>(["bottle", "list"]),
+          what === "all" || this.games.length === 0 ? runJson<GameInfo[]>(["games"]) : Promise.resolve(this.games),
+          what === "all" || !this.home ? runJson<HomeInfo>(["home", "show"]) : Promise.resolve(this.home),
+          what === "all" || !this.steam ? runJson<SteamInfo>(["steam"]).catch(() => undefined) : Promise.resolve(this.steam),
+        ]);
+        this.steam = steam;
+        const before = JSON.stringify([this.bottles, this.games]);
+        this.bottles = bottles;
+        this.games = games;
+        this.home = home;
+        const hadError = this.error !== undefined;
+        this.error = undefined;
+        if (what === "all" || hadError || before !== JSON.stringify([bottles, games])) this.emitter.fire();
+      } catch (e) {
+        this.error = (e as Error).message;
+        this.emitter.fire();
+      } finally {
+        this.busy = undefined;
+      }
+    })();
+    return this.busy;
+  }
+
+  bottle(slug: string) {
+    return this.bottles.find((b) => b.slug === slug);
+  }
+  get anyRunning() {
+    return this.bottles.some((b) => b.running);
+  }
+}
+
+// ------------------------------------------------------------------ tree nodes
+
+type Node =
+  | { kind: "game"; game: GameInfo }
+  | { kind: "install"; game: GameInfo; install: GameInfo["installs"][number]; bottle?: BottleInfo }
+  | { kind: "bottle"; bottle: BottleInfo }
+  | { kind: "group"; bottle: BottleInfo; group: "programs" | "features" | "debug" }
+  | { kind: "program"; bottle: BottleInfo; program: ProgramInfo }
+  | { kind: "feature"; bottle: BottleInfo; feature: FeatureUse; own: boolean }
+  | { kind: "debugFeature"; bottle: BottleInfo; feature: string; tags: DebugTagInfo[] }
+  | { kind: "debugTag"; bottle: BottleInfo; tag: DebugTagInfo }
+  | { kind: "steamApp"; app: SteamAppInfo }
+  | { kind: "tool"; id: string; label: string; description?: string; tooltip?: string; icon: string; command?: vscode.Command; context?: string }
+  | { kind: "message"; label: string; icon?: string };
+
+const statusLook: Record<string, { icon: string; color?: string; text: string }> = {
+  running: { icon: "circle-filled", color: "charts.green", text: "running" },
+  ready: { icon: "pass", color: "charts.green", text: "ready" },
+  created: { icon: "circle-outline", text: "created" },
+  "needs-wine": { icon: "warning", color: "charts.yellow", text: "needs Wine" },
+  "needs-engine": { icon: "tools", color: "charts.yellow", text: "needs its engine built" },
+  "needs-runtime": { icon: "cloud-download", color: "charts.yellow", text: "needs Apple's D3DMetal" },
+  failed: { icon: "error", color: "charts.red", text: "setup failed" },
+};
+
+function look(b: BottleInfo) {
+  return statusLook[b.running ? "running" : b.status] ?? { icon: "circle-outline", text: b.status };
+}
+
+function icon(name: string, color?: string) {
+  return new vscode.ThemeIcon(name, color ? new vscode.ThemeColor(color) : undefined);
+}
+
+function featureFile(name: string): vscode.Uri | undefined {
+  const root = workspaceRecipes();
+  const f = root && path.join(root, "features", name + ".yml");
+  return f && fs.existsSync(f) ? vscode.Uri.file(f) : undefined;
+}
+
+function recipeFile(name: string): vscode.Uri | undefined {
+  const root = workspaceRecipes();
+  const f = root && path.join(root, name + ".yml");
+  return f && fs.existsSync(f) ? vscode.Uri.file(f) : undefined;
+}
+
+// ------------------------------------------------------------------ providers
+
+class GamesProvider implements vscode.TreeDataProvider<Node> {
+  private readonly emitter = new vscode.EventEmitter<Node | undefined>();
+  readonly onDidChangeTreeData = this.emitter.event;
+  constructor(private readonly model: Model) {
+    model.changed(() => this.emitter.fire(undefined));
+  }
+
+  getChildren(node?: Node): Node[] {
+    if (!node) {
+      if (this.model.error) return [{ kind: "message", label: this.model.error, icon: "error" }];
+      return this.model.games.map((game) => ({ kind: "game", game }));
+    }
+    if (node.kind === "game")
+      return node.game.installs.map((install) => ({
+        kind: "install", game: node.game, install,
+        bottle: this.model.bottles.find((b) => b.slug === install.bottle) ?? this.model.bottles.find((b) => node.game.bottles.includes(b.slug) && b.recipe === install.recipe),
+      }));
+    return [];
+  }
+
+  getTreeItem(node: Node): vscode.TreeItem {
+    switch (node.kind) {
+      case "game": {
+        const g = node.game;
+        const running = this.model.bottles.some((b) => g.bottles.includes(b.slug) && b.running);
+        const item = new vscode.TreeItem(g.title, vscode.TreeItemCollapsibleState.Collapsed);
+        item.description = running ? "running" : g.state + (g.wip ? "  ⚠ WIP" : "");
+        item.tooltip = new vscode.MarkdownString(`**${g.title}**\n\n${g.description ?? ""}${g.wip ? `\n\n⚠ ${g.wip}` : ""}`);
+        item.iconPath = running ? icon("circle-filled", "charts.green") : g.installed ? icon("device-desktop", "charts.green") : icon("cloud-download");
+        item.contextValue = g.installed ? (running ? "game-running" : "game-installed") : "game";
+        return item;
+      }
+      case "install": {
+        const i = node.install;
+        const item = new vscode.TreeItem(i.name, vscode.TreeItemCollapsibleState.None);
+        const steam = i.shared_steam ? (i.in_shared_steam ? "in shared Steam ✓" : "not downloaded in Steam yet") : undefined;
+        if (node.bottle) {
+          const l = look(node.bottle);
+          item.description = [node.bottle.slug, l.text, steam].filter((x) => x).join(" · ");
+          item.iconPath = icon(l.icon, l.color);
+          item.contextValue = node.bottle.running ? "install-running" : "install-installed";
+        } else if (i.in_shared_steam) {
+          item.description = "in shared Steam ✓ · needs a bottle (no download)";
+          item.iconPath = icon("library", "charts.blue");
+          item.contextValue = "install";
+        } else {
+          item.description = `not installed · ${i.recipe}`;
+          item.iconPath = icon("cloud-download");
+          item.contextValue = "install";
+        }
+        const lines = [i.description ?? `Setup: ${i.recipe}`];
+        if (i.shared_steam)
+          lines.push(i.in_shared_steam
+            ? `${i.steam_name ?? "The game"} (Steam app ${i.steam_app}) is downloaded in the shared Steam, which every Steam bottle links in.`
+            : `Steam app ${i.steam_app ?? "?"} isn't downloaded in the shared Steam yet: start the bottle and install it in Steam once.`);
+        item.tooltip = new vscode.MarkdownString(lines.join("\n\n"));
+        return item;
+      }
+      case "message": {
+        const item = new vscode.TreeItem(node.label);
+        if (node.icon) item.iconPath = icon(node.icon);
+        return item;
+      }
+      default:
+        return new vscode.TreeItem("?");
+    }
+  }
+}
+
+class BottlesProvider implements vscode.TreeDataProvider<Node> {
+  private readonly emitter = new vscode.EventEmitter<Node | undefined>();
+  readonly onDidChangeTreeData = this.emitter.event;
+  constructor(private readonly model: Model) {
+    model.changed(() => this.emitter.fire(undefined));
+  }
+
+  async getChildren(node?: Node): Promise<Node[]> {
+    if (!node) {
+      if (this.model.error) return [{ kind: "message", label: this.model.error, icon: "error" }];
+      return this.model.bottles.map((bottle) => ({ kind: "bottle", bottle }));
+    }
+    switch (node.kind) {
+      case "bottle":
+        return (["programs", "features", "debug"] as const).map((group) => ({ kind: "group", bottle: node.bottle, group }));
+      case "group":
+        if (node.group === "features")
+          return [
+            ...node.bottle.features.filter((f) => !node.bottle.extra_features.some((x) => x.name === f.name))
+              .map((feature) => ({ kind: "feature" as const, bottle: node.bottle, feature, own: false })),
+            ...node.bottle.extra_features.map((feature) => ({ kind: "feature" as const, bottle: node.bottle, feature, own: true })),
+          ];
+        if (node.group === "programs") {
+          try {
+            const list = await runJson<ProgramInfo[]>(["programs", node.bottle.slug]);
+            if (list.length === 0) return [{ kind: "message", label: "Nothing installed yet" }];
+            return list.map((program) => ({ kind: "program", bottle: node.bottle, program }));
+          } catch (e) {
+            return [{ kind: "message", label: (e as Error).message, icon: "error" }];
+          }
+        }
+        try {
+          const tags = await runJson<DebugTagInfo[]>(["debug", "list", node.bottle.slug]);
+          const byFeature = new Map<string, DebugTagInfo[]>();
+          for (const t of tags) byFeature.set(t.feature, [...(byFeature.get(t.feature) ?? []), t]);
+          return [...byFeature].map(([feature, list]) => ({ kind: "debugFeature", bottle: node.bottle, feature, tags: list }));
+        } catch (e) {
+          return [{ kind: "message", label: (e as Error).message, icon: "error" }];
+        }
+      case "debugFeature":
+        return node.tags.map((tag) => ({ kind: "debugTag", bottle: node.bottle, tag }));
+      default:
+        return [];
+    }
+  }
+
+  getTreeItem(node: Node): vscode.TreeItem {
+    switch (node.kind) {
+      case "bottle": {
+        const b = node.bottle;
+        const l = look(b);
+        const item = new vscode.TreeItem(b.slug, vscode.TreeItemCollapsibleState.Collapsed);
+        item.id = "bottle:" + b.slug;
+        item.description = `${l.text} · ${b.recipe}`;
+        item.iconPath = icon(l.icon, l.color);
+        const lines = [`**${b.name}**  ·  ${l.text}`, `Setup: \`${b.recipe}\``];
+        if (b.game) lines.push(`Game: ${b.game}`);
+        if (b.engine) lines.push(`Engine: ${b.engine} ${b.engine_built ? "(built)" : "(**not built**)"}`);
+        if (b.debug_tags.length) lines.push(`Debug tags on: ${b.debug_tags.join(", ")}`);
+        lines.push(`Folder: ${b.folder}`);
+        item.tooltip = new vscode.MarkdownString(lines.join("\n\n"));
+        item.contextValue = `bottle-${b.running ? "running" : b.status}`;
+        return item;
+      }
+      case "group": {
+        const labels = { programs: "Programs", features: "Features", debug: "Debug tags" };
+        const icons = { programs: "run-all", features: "extensions", debug: "debug" };
+        const item = new vscode.TreeItem(labels[node.group], vscode.TreeItemCollapsibleState.Collapsed);
+        item.id = `group:${node.bottle.slug}:${node.group}`;
+        item.iconPath = icon(icons[node.group]);
+        item.contextValue = `group-${node.group}`;
+        if (node.group === "features") item.description = String(node.bottle.features.length);
+        if (node.group === "debug" && node.bottle.debug_tags.length) item.description = `${node.bottle.debug_tags.length} on`;
+        return item;
+      }
+      case "program": {
+        const p = node.program;
+        const item = new vscode.TreeItem(p.name);
+        item.description = p.source + (p.pinned ? " · pinned" : "");
+        item.tooltip = `${p.path}${p.arguments ? "  " + p.arguments : ""}`;
+        item.iconPath = icon(p.source === "Recipe" ? "star-full" : p.pinned ? "pinned" : "file-binary");
+        item.contextValue = p.pinned ? "program-pinned" : "program";
+        item.command = { command: "gamey.program.start", title: "Start", arguments: [node] };
+        return item;
+      }
+      case "feature": {
+        const f = node.feature;
+        const item = new vscode.TreeItem(f.name);
+        item.description = [f.options.join(", "), node.own ? "this bottle only" : ""].filter((x) => x).join(" · ");
+        item.iconPath = icon(node.own ? "add" : "extensions");
+        item.contextValue = node.own ? "feature-own" : "feature";
+        const file = featureFile(f.name);
+        if (file) item.command = { command: "vscode.open", title: "Open", arguments: [file] };
+        return item;
+      }
+      case "debugFeature": {
+        const on = node.tags.filter((t) => t.on).length;
+        const item = new vscode.TreeItem(node.feature, vscode.TreeItemCollapsibleState.Collapsed);
+        item.description = (on ? `${on} on` : "") + (node.tags[0]?.feature_used ? "" : (on ? " · " : "") + "not used by this bottle");
+        item.iconPath = icon("extensions");
+        return item;
+      }
+      case "debugTag": {
+        const t = node.tag;
+        const item = new vscode.TreeItem(t.tag);
+        item.description = t.kind;
+        item.tooltip = t.description + (t.feature_used ? "" : `\n\nSwitching it on brings the feature ${t.feature} into this bottle.`);
+        item.checkboxState = t.on ? vscode.TreeItemCheckboxState.Checked : vscode.TreeItemCheckboxState.Unchecked;
+        item.contextValue = "debugTag";
+        return item;
+      }
+      case "message": {
+        const item = new vscode.TreeItem(node.label);
+        if (node.icon) item.iconPath = icon(node.icon);
+        return item;
+      }
+      default:
+        return new vscode.TreeItem("?");
+    }
+  }
+}
+
+class ToolsProvider implements vscode.TreeDataProvider<Node> {
+  private readonly emitter = new vscode.EventEmitter<Node | undefined>();
+  readonly onDidChangeTreeData = this.emitter.event;
+  constructor(private readonly model: Model) {
+    model.changed(() => this.emitter.fire(undefined));
+  }
+
+  getChildren(node?: Node): Node[] {
+    if (node?.kind === "tool" && node.id === "steam") return (this.model.steam?.apps ?? []).map((app) => ({ kind: "steamApp", app }));
+    if (node) return [];
+    const m = this.model;
+    const items: Node[] = [];
+    if (m.steam)
+      items.push({
+        kind: "tool", id: "steam", label: "Shared Steam",
+        description: !m.steam.installed ? "not installed yet"
+          : (m.steam.running_in ? `running in ${m.steam.running_in} · ` : "") + `${m.steam.apps.filter((a) => a.installed).length} downloaded`,
+        icon: m.steam.running_in ? "circle-filled" : "library", context: "tool-steam",
+        tooltip: `One Steam for every Steam game: ${m.steam.folder}. Each Steam bottle links it in, so you log in and download each game once.`,
+      });
+    if (m.home)
+      items.push({
+        kind: "tool", id: "home", label: "Storage", description: m.home.home, icon: m.home.problems.length ? "warning" : "database",
+        tooltip: m.home.problems.length ? m.home.problems.join("\n") : "Where Gamey keeps bottles, engines and downloads",
+        command: { command: "revealFileInOS", title: "Show", arguments: [vscode.Uri.file(m.home.home)] },
+      });
+    // engines the bottles use, and whether they are built
+    const engines = new Map<string, { built: boolean; bottle: string }>();
+    for (const b of m.bottles)
+      if (b.engine) {
+        const e = engines.get(b.engine);
+        if (!e || (!b.engine_built && e.built)) engines.set(b.engine, { built: !!b.engine_built, bottle: b.slug });
+      }
+    for (const [name, e] of engines)
+      items.push({
+        kind: "tool", id: "engine:" + name, label: name, description: e.built ? "engine built" : "engine needs building",
+        icon: e.built ? "pass" : "tools", context: "tool-engine",
+        tooltip: e.built ? "Every bottle's engine of this kind is built." : `At least one bottle (${e.bottle}) needs this engine built.`,
+        command: { command: "gamey.engine.build", title: "Build", arguments: [e.bottle] },
+      });
+    items.push(
+      { kind: "tool", id: "prepare", label: "Install build tools", description: "gamey engine prepare", icon: "package",
+        command: { command: "gamey.tools.prepare", title: "Prepare" } },
+      { kind: "tool", id: "d3dmetal", label: "Get Apple's D3DMetal", description: "gamey runtime get d3dmetal", icon: "cloud-download",
+        command: { command: "gamey.tools.d3dmetal", title: "Get" } },
+      { kind: "tool", id: "update", label: "Update recipes", description: "gamey recipe update", icon: "sync",
+        command: { command: "gamey.tools.updateRecipes", title: "Update" } },
+      { kind: "tool", id: "gpulog", label: "D3DMetal log (last 30 min)", description: "gamey gpu-log", icon: "output",
+        command: { command: "gamey.tools.gpuLog", title: "Show" } },
+    );
+    return items;
+  }
+
+  getTreeItem(node: Node): vscode.TreeItem {
+    if (node.kind === "steamApp") {
+      const a = node.app;
+      const item = new vscode.TreeItem(a.name);
+      item.description = `${(a.size / 1e9).toFixed(1)} GB${a.games.length ? " · " + a.games.join(", ") : ""}${a.installed ? "" : " · downloading / needs update"}`;
+      item.tooltip = `Steam app ${a.appid}${a.setups.length ? "\nStarted by: " + a.setups.join(", ") : ""}`;
+      item.iconPath = icon(a.installed ? "pass" : "sync", a.installed ? "charts.green" : "charts.yellow");
+      return item;
+    }
+    if (node.kind !== "tool") return new vscode.TreeItem("?");
+    const item = new vscode.TreeItem(node.label, node.id === "steam" ? vscode.TreeItemCollapsibleState.Expanded : vscode.TreeItemCollapsibleState.None);
+    item.description = node.description;
+    item.tooltip = node.tooltip;
+    item.iconPath = icon(node.icon);
+    item.command = node.command ?? (node.id === "steam" && this.model.steam ? { command: "revealFileInOS", title: "Show", arguments: [vscode.Uri.file(this.model.steam.folder)] } : undefined);
+    item.contextValue = node.context;
+    return item;
+  }
+}
+
+// ------------------------------------------------------------------ registration and actions
+
+export function registerSidebar(context: vscode.ExtensionContext) {
+  const model = new Model();
+  const games = new GamesProvider(model);
+  const bottles = new BottlesProvider(model);
+  const tools = new ToolsProvider(model);
+  const bottleView = vscode.window.createTreeView("gamey.bottles", { treeDataProvider: bottles, showCollapseAll: true });
+  context.subscriptions.push(
+    vscode.window.createTreeView("gamey.games", { treeDataProvider: games }),
+    bottleView,
+    vscode.window.createTreeView("gamey.tools", { treeDataProvider: tools }),
+  );
+
+  const refresh = () => model.refresh();
+  /** Runs a long command as a task, then refreshes. */
+  const long = async (title: string, args: string[], reveal = true) => {
+    const code = await task(title, args, reveal);
+    await refresh();
+    return code;
+  };
+  const bottleOf = (n?: Node): BottleInfo | undefined =>
+    n && "bottle" in n && n.bottle ? n.bottle : undefined;
+  /** Engine builds and warm-ups use every core: ask first if a game is running. */
+  const okWhilePlaying = async (what: string) => {
+    if (!model.anyRunning) return true;
+    const running = model.bottles.filter((b) => b.running).map((b) => b.slug).join(", ");
+    const pick = await vscode.window.showWarningMessage(
+      `${running} is running. ${what} uses all cores and can make the game stutter. Go on anyway?`, { modal: true }, "Go on");
+    return pick === "Go on";
+  };
+  const pickBottle = async (n?: Node) => {
+    const b = bottleOf(n);
+    if (b) return b;
+    const pick = await vscode.window.showQuickPick(model.bottles.map((x) => ({ label: x.slug, description: `${look(x).text} · ${x.recipe}`, bottle: x })), { placeHolder: "Which bottle?" });
+    return pick?.bottle;
+  };
+
+  const reg = (id: string, fn: (...args: any[]) => unknown) => context.subscriptions.push(vscode.commands.registerCommand(id, fn));
+
+  reg("gamey.refresh", refresh);
+
+  // games
+  reg("gamey.game.install", async (n?: Node) => {
+    let game: GameInfo | undefined, via: string | undefined;
+    if (n?.kind === "install") { game = n.game; via = n.install.name; }
+    else if (n?.kind === "game") game = n.game;
+    else game = (await vscode.window.showQuickPick(model.games.map((g) => ({ label: g.title, description: g.state, g })), { placeHolder: "Which game?" }))?.g;
+    if (!game) return;
+    if (!via && game.installs.length > 1)
+      via = (await vscode.window.showQuickPick(game.installs.map((i) => ({ label: i.name, description: i.recipe })), { placeHolder: "Where do you own it?" }))?.label;
+    if (!via && game.installs.length > 1) return;
+    await long(`Install ${game.title}`, ["install", game.id, ...(via ? ["--via", via] : [])]);
+  });
+  reg("gamey.game.play", async (n?: Node) => {
+    let slug: string | undefined;
+    if (n?.kind === "install" && n.bottle) slug = n.bottle.slug;
+    else if (n?.kind === "game") {
+      const mine = model.bottles.filter((b) => n.game.bottles.includes(b.slug));
+      slug = mine.length === 1 ? mine[0].slug : (await vscode.window.showQuickPick(mine.map((b) => ({ label: b.slug, description: b.recipe }))))?.label;
+    }
+    if (slug) await long(`Start ${slug}`, ["start", slug], false);
+  });
+  reg("gamey.game.stop", async (n?: Node) => {
+    const slugs = n?.kind === "install" && n.bottle ? [n.bottle.slug]
+      : n?.kind === "game" ? model.bottles.filter((b) => n.game.bottles.includes(b.slug) && b.running).map((b) => b.slug) : [];
+    for (const s of slugs) await quick(`Stop ${s}`, ["stop", s]);
+    await refresh();
+  });
+  reg("gamey.game.open", (n?: Node) => {
+    if (n?.kind === "game") vscode.window.showTextDocument(vscode.Uri.file(n.game.file));
+    else if (n?.kind === "install") { const f = recipeFile(n.install.recipe); if (f) vscode.window.showTextDocument(f); }
+  });
+
+  // bottles
+  reg("gamey.bottle.start", async (n?: Node) => {
+    const b = await pickBottle(n);
+    if (b) await long(`Start ${b.slug}`, ["start", b.slug], false);
+  });
+  reg("gamey.bottle.stop", async (n?: Node) => {
+    const b = await pickBottle(n);
+    if (b && await quick(`Stop ${b.slug}`, ["stop", b.slug])) await refresh();
+  });
+  reg("gamey.bottle.create", async () => {
+    const root = workspaceRecipes();
+    const setups = root ? fs.readdirSync(root).filter((f) => f.endsWith(".yml")).map((f) => f.slice(0, -4)) : [];
+    const recipe = (await vscode.window.showQuickPick(setups, { placeHolder: "Which setup recipe?" }));
+    if (!recipe) return;
+    const name = await vscode.window.showInputBox({ prompt: "Name of the new bottle", value: recipe });
+    if (name) await long(`Create ${name}`, ["bottle", "create", name, "--recipe", recipe]);
+  });
+  const bottleTask = (id: string, title: string, args: (slug: string) => string[], confirm?: string, heavy?: string) =>
+    reg(id, async (n?: Node) => {
+      const b = await pickBottle(n);
+      if (!b) return;
+      if (confirm && (await vscode.window.showWarningMessage(confirm.replace("{b}", b.slug), { modal: true }, "Yes")) !== "Yes") return;
+      if (heavy && !(await okWhilePlaying(heavy))) return;
+      await long(`${title} ${b.slug}`, args(b.slug));
+    });
+  bottleTask("gamey.bottle.refreshRecipe", "Refresh", (s) => ["bottle", "refresh", s]);
+  bottleTask("gamey.bottle.init", "Set up Wine for", (s) => ["bottle", "init", s]);
+  bottleTask("gamey.bottle.setup", "Run setup steps of", (s) => ["bottle", "setup", s]);
+  bottleTask("gamey.bottle.verify", "Verify", (s) => ["bottle", "verify", s]);
+  bottleTask("gamey.bottle.recreate", "Recreate", (s) => ["bottle", "recreate", s],
+    "Recreate {b}? This wipes its Wine prefix, including installed games. Its own features and debug tags are kept.");
+  bottleTask("gamey.engine.build", "Build engine for", (s) => ["engine", "build", "--bottle", s], undefined, "Building the engine");
+  bottleTask("gamey.bottle.warmup", "Shader warm-up", (s) => ["warmup", "ensure", s], undefined, "The shader warm-up");
+  bottleTask("gamey.bottle.inspect", "Inspect", (s) => ["bottle", "show", s]);
+  reg("gamey.bottle.delete", async (n?: Node) => {
+    const b = await pickBottle(n);
+    if (!b) return;
+    const pick = await vscode.window.showWarningMessage(`Delete the bottle ${b.slug}? Its folder, the Wine prefix and everything installed in it are removed.`, { modal: true }, "Delete");
+    if (pick === "Delete" && await quick(`Delete ${b.slug}`, ["bottle", "delete", b.slug, "--yes"])) await refresh();
+  });
+  reg("gamey.bottle.openFolder", async (n?: Node) => {
+    const b = await pickBottle(n);
+    if (b) vscode.commands.executeCommand("revealFileInOS", vscode.Uri.file(path.join(b.folder, "bottle.yml")));
+  });
+  reg("gamey.bottle.openLogs", async (n?: Node) => {
+    const b = await pickBottle(n);
+    if (!b) return;
+    const logs = path.join(b.folder, "logs");
+    const files = fs.existsSync(logs) ? fs.readdirSync(logs).map((f) => ({ f, t: fs.statSync(path.join(logs, f)).mtimeMs })).filter((x) => fs.statSync(path.join(logs, x.f)).isFile()).sort((a, c) => c.t - a.t) : [];
+    if (files.length === 0) { vscode.window.showInformationMessage(`${b.slug} has no logs yet.`); return; }
+    const pick = await vscode.window.showQuickPick(files.map((x) => ({ label: x.f, description: new Date(x.t).toLocaleString() })), { placeHolder: "Which log? (newest first)" });
+    if (pick) vscode.window.showTextDocument(vscode.Uri.file(path.join(logs, pick.label)));
+  });
+  reg("gamey.bottle.openRecipe", async (n?: Node) => {
+    const b = await pickBottle(n);
+    const f = b && recipeFile(b.recipe);
+    if (f) vscode.window.showTextDocument(f);
+  });
+  reg("gamey.bottle.addFeature", async (n?: Node) => {
+    const b = await pickBottle(n);
+    const root = workspaceRecipes();
+    if (!b || !root) return;
+    const have = new Set(b.features.map((f) => f.name));
+    const all = fs.readdirSync(path.join(root, "features")).filter((f) => f.endsWith(".yml")).map((f) => f.slice(0, -4)).filter((f) => !have.has(f));
+    const items = all.map((f) => {
+      const text = fs.readFileSync(path.join(root, "features", f + ".yml"), "utf8");
+      return { label: f, detail: /^description:\s*(.*)$/m.exec(text)?.[1]?.replace(/^"|"$/g, "") };
+    });
+    const pick = await vscode.window.showQuickPick(items, { placeHolder: `Switch a feature on for ${b.slug} only`, matchOnDetail: true });
+    if (pick && await quick(`Add ${pick.label}`, ["bottle", "feature", "add", b.slug, pick.label])) await refresh();
+  });
+  reg("gamey.bottle.removeFeature", async (n?: Node) => {
+    if (n?.kind !== "feature") return;
+    if (await quick(`Remove ${n.feature.name}`, ["bottle", "feature", "remove", n.bottle.slug, n.feature.name])) await refresh();
+  });
+
+  // programs
+  reg("gamey.program.start", async (n?: Node) => {
+    if (n?.kind !== "program") return;
+    await long(`Start ${n.program.name}`, ["start", n.bottle.slug, String(n.program.number)], false);
+  });
+  reg("gamey.program.pin", async (n?: Node) => {
+    if (n?.kind !== "program") return;
+    const name = await vscode.window.showInputBox({ prompt: "Name for the start entry", value: n.program.name });
+    if (name && await quick("Pin", ["pin", n.bottle.slug, String(n.program.number), "--name", name])) await refresh();
+  });
+  reg("gamey.program.unpin", async (n?: Node) => {
+    if (n?.kind === "program" && await quick("Unpin", ["unpin", n.bottle.slug, n.program.name])) await refresh();
+  });
+
+  // debug tags: the checkbox switches them on and off for the bottle
+  context.subscriptions.push(bottleView.onDidChangeCheckboxState(async (e) => {
+    for (const [n, state] of e.items) {
+      if (n.kind !== "debugTag") continue;
+      const on = state === vscode.TreeItemCheckboxState.Checked;
+      await quick(`Debug tag ${n.tag.name}`, ["bottle", "debug", on ? "on" : "off", n.bottle.slug, n.tag.name]);
+    }
+    await refresh();
+  }));
+
+  // tools
+  reg("gamey.steam.open", async () => {
+    const where = model.steam?.running_in ?? model.steam?.opens_in;
+    await long(where ? `Open Steam (${where})` : "Open Steam", ["steam", "open"], false);
+  });
+  reg("gamey.steam.openIn", async () => {
+    const steamBottles = model.bottles.filter((b) => b.features.some((f) => f.name === "steam-client"));
+    const pick = await vscode.window.showQuickPick(steamBottles.map((b) => ({ label: b.slug, description: `${look(b).text} · ${b.recipe}` })), { placeHolder: "Open Steam in which bottle? (they all share the same Steam)" });
+    if (pick) await long(`Open Steam (${pick.label})`, ["steam", "open", "--bottle", pick.label], false);
+  });
+  reg("gamey.tools.prepare", async () => {
+    const engine = model.bottles.find((b) => b.engine)?.engine ?? "cx-wine-26.3";
+    if (await okWhilePlaying("Installing the build tools")) await long("Install build tools", ["engine", "prepare", engine]);
+  });
+  reg("gamey.tools.d3dmetal", () => long("Get Apple's D3DMetal", ["runtime", "get", "d3dmetal"]));
+  reg("gamey.tools.updateRecipes", () => long("Update recipes", ["recipe", "update"]));
+  reg("gamey.tools.gpuLog", () => long("D3DMetal log", ["gpu-log"]));
+
+  // keep it fresh: after a bottle.yml changes, and the running state every few seconds while the side bar is visible
+  model.changed(() => {
+    const home = model.home?.bottles;
+    if (home && !watcher) {
+      watcher = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(vscode.Uri.file(home), "*/bottle.yml"));
+      watcher.onDidChange(() => model.refresh("bottles"));
+      watcher.onDidCreate(() => model.refresh("all"));
+      watcher.onDidDelete(() => model.refresh("all"));
+      context.subscriptions.push(watcher);
+    }
+  });
+  let watcher: vscode.FileSystemWatcher | undefined;
+  const timer = setInterval(() => {
+    if (bottleView.visible) model.refresh("bottles");
+  }, 5000);
+  context.subscriptions.push({ dispose: () => clearInterval(timer) });
+  context.subscriptions.push(bottleView.onDidChangeVisibility((e) => { if (e.visible) model.refresh("bottles"); }));
+
+  refresh();
+  return { refresh };
+}
+

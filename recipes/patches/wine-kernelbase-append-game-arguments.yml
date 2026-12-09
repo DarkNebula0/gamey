@@ -11,6 +11,7 @@ name: "kernelbase: arguments for a launcher-started program"
 description: A program its launcher starts still gets the arguments Gamey asks for (WINE_APPEND_ARGS, WINE_APPEND_ARGS_*), without changing the game's or the launcher's files.
 author: Gamey (after CrossOver's hack_append_command_line)
 kind: patch
+protocol: 1
 version: 1
 scope: generic
 target: wine

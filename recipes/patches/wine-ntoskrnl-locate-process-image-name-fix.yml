@@ -8,6 +8,7 @@ name: "Kernel: SeLocateProcessImageName fix"
 description: The program path drivers get is allocated the way Windows does it.
 author: dw-proton (Etaash Mathamsetty), via Endfield_FineWine
 kind: patch
+protocol: 1
 version: 1
 scope:
   anticheat: ace

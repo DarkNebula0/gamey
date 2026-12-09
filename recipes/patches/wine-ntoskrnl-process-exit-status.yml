@@ -8,6 +8,7 @@ name: "Kernel: PsGetProcessExitStatus"
 description: Drivers can ask whether a process is still running, which a background ACE thread does.
 author: Mary (crossover-wine-endfield), via Endfield_FineWine
 kind: patch
+protocol: 1
 version: 1
 scope:
   anticheat: ace

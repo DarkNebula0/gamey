@@ -8,6 +8,7 @@ name: Overwatch 2 (Battle.net)
 description: Overwatch 2 installed and started through the Battle.net launcher.
 author: Gamey
 kind: recipe
+protocol: 1
 
 uses:
   - recipe: overwatch-base

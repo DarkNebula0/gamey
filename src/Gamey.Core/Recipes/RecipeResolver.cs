@@ -260,6 +260,17 @@ public sealed class RecipeResolver
 
     // ---------------------------------------------------------------- files
 
+    /// <summary>`protocol:` is the version of the recipe format (docs/protocol.md). Missing means 1; a newer one than we know is an error.</summary>
+    private static void CheckProtocol(YamlMappingNode root, string path, IncludeNode node, Ctx ctx)
+    {
+        if (Scalar(root, "protocol") is not { } text) return;
+        var line = LineOf(root, "protocol");
+        if (!int.TryParse(text, out var n) || n < 1)
+            Report(ctx, node, Severity.Error, $"protocol must be a whole number from 1 up, not '{text}'.", path, line, "Write it as:  protocol: 1");
+        else if (n > KeyHints.CurrentProtocol)
+            Report(ctx, node, Severity.Error, $"This file is written for recipe protocol {n}; this Gamey understands up to {KeyHints.CurrentProtocol}.", path, line, "Update Gamey, or use a version of the recipe written for an older protocol.");
+    }
+
     private IncludeNode Visit(string text, string path, List<string> chain, Ctx ctx, string? expectedKind, UseRequest? use)
     {
         var node = new IncludeNode { Label = Path.GetFileNameWithoutExtension(path), File = path };
@@ -277,6 +288,7 @@ public sealed class RecipeResolver
                     $"Use one of: {string.Join(", ", KeyHints.Kinds)}.");
                 kind = KeyHints.Recipe;
             }
+            CheckProtocol(root, path, node, ctx);
             if (expectedKind is not null && kind != expectedKind)
             {
                 var (file, line) = use is null ? (path, 1) : (use.FromPath, use.Line);

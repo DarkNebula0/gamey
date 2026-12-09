@@ -10,6 +10,7 @@ name: D3DMetal pipeline shim
 description: Repairs what D3DMetal gets wrong for some games (DirectX 12 pipelines, aliasing and timestamps; the swap chain's frame latency); logging via debug tags.
 author: Gamey
 kind: feature
+protocol: 1
 version: 2
 scope:
   graphics_api:

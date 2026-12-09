@@ -8,6 +8,7 @@ name: "Kernel: PsGetContextThread"
 description: Drivers can read a thread's registers.
 author: dw-proton (Etaash Mathamsetty), via Endfield_FineWine
 kind: patch
+protocol: 1
 version: 1
 scope:
   anticheat: ace

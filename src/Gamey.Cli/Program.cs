@@ -10,6 +10,8 @@ const string Usage = """
 
     Games
       gamey games                                     the games in your library and whether they are installed
+      gamey steam [--json]                            the one shared Steam and the games it has downloaded
+      gamey steam open [--bottle <b>]                 open Steam itself (store, downloads, settings), in the bottle Steam runs in or the last used one
       gamey install <game> [--via <install>]          make a bottle for a game (e.g. --via Steam); the first install is the default
 
     Where things live
@@ -50,6 +52,8 @@ const string Usage = """
       gamey patch workspace --recipe <recipe> --out <folder>
                                                       the source + one git commit per patch, for editing
       gamey patch export <patch> --workspace <folder> write your edited commit back as the patch file
+      gamey patch edit <patch> [--json]               the Wine source with this patch applied (and the ones it comes after), for editing
+      gamey patch save <patch>                        the edits made there become the patch again (diff and sha256 in its YAML)
 
     Runtimes you bring yourself
       gamey runtime get <runtime> [--version <v>]     opens the download link in your browser (e.g. Apple's D3DMetal), waits for the file, checks and imports it
@@ -64,6 +68,11 @@ const string Usage = """
       gamey bottle feature remove <name> <feature>             switch it off again
       gamey bottle debug on|off <name> <tag>…                  debug tags (logging / switches for comparing) for this bottle; any game
       gamey debug list [<bottle>]                              every debug tag; with a bottle: which are on
+
+    Editor
+      gamey lsp                                       the language server the VS Code extension talks to (stdin/stdout)
+      gamey schema export                             the recipe protocol's keys, values and help texts as JSON
+      --json on  games, bottle list, programs <bottle>, debug list [<bottle>], home show   the same lists as JSON (for the VS Code side bar)
 
     Settings through the environment: GAMEY_HOME, GAMEY_RECIPES, GAMEY_WINE (a Wine program to use)
     """;
@@ -86,6 +95,8 @@ static async Task<int> Run(string[] args)
     switch (args[0])
     {
         case "home": return Home_(args, store);
+        case "lsp": return await Lsp_(store);
+        case "schema" when args.Length > 1 && args[1] == "export": return SchemaExport_();
         case "recipe" when args.Length > 1 && args[1] == "inspect": return Inspect(Pos(2, "recipe name"), recipes, Home, args.Contains("--fits"));
         case "recipe" when args.Length > 1 && args[1] == "lock": return Lock_(Pos(2, "setup name"), OptOrNull("--note"), recipes);
         case "recipe" when args.Length > 1 && args[1] == "update": return await RecipeUpdate_();
@@ -97,12 +108,14 @@ static async Task<int> Run(string[] args)
         case "runtime" when args.Length > 1 && args[1] == "get": return await RuntimeGet_(Pos(2, "runtime name"), OptOrNull("--version"), recipes, Home);
         case "runtime" when args.Length > 1 && args[1] == "import": return await Import_(Pos(2, "runtime name"), Pos(3, "disk image or folder"), OptOrNull("--version"), recipes, Home);
         case "test" when args.Length > 1: return await Test_(args, recipes, Home);
-        case "games": return Games_(recipes, Home);
+        case "games": return Games_(recipes, Home, args.Contains("--json"));
+        case "steam" when args.Length > 1 && args[1] == "open": return await SteamOpen_(OptOrNull("--bottle"), recipes, Home);
+        case "steam": return Steam_(recipes, Home, args.Contains("--json"));
         case "install": return await Install_(Pos(1, "game name"), OptOrNull("--via"), recipes, Home);
         case "run": return await RunProgram_(args, recipes, Home);
         case "start": return await Start_(Pos(1, "bottle name"), args.Length > 2 && !args[2].StartsWith("--") ? args[2] : null, OptOrNull("--args"), OptOrNull("--wine-debug"), args.Select((a, i) => a == "--env" && i + 1 < args.Length ? args[i + 1] : null).OfType<string>().ToList(), DebugTags(OptOrNull("--debug")), DebugTags(OptOrNull("--try")), args.Contains("--no-warmup"), recipes, Home);
-        case "debug" when args.Length > 1 && args[1] == "list": return DebugList_(args.Length > 2 && !args[2].StartsWith("--") ? args[2] : null, recipes, Home);
-        case "programs": return Programs_(Pos(1, "bottle name"), recipes, Home);
+        case "debug" when args.Length > 1 && args[1] == "list": return DebugList_(args.Length > 2 && !args[2].StartsWith("--") ? args[2] : null, recipes, Home, args.Contains("--json"));
+        case "programs": return Programs_(Pos(1, "bottle name"), recipes, Home, args.Contains("--json"));
         case "pin": return Pin_(Pos(1, "bottle name"), Pos(2, "program number or name"), OptOrNull("--name"), recipes, Home);
         case "unpin": return Unpin_(Pos(1, "bottle name"), Pos(2, "pinned program name"), recipes, Home);
         case "gpu-log": return await GpuLog_(OptOrNull("--last") ?? "30m", args.Contains("--raw"), OptOrNull("--bottle"), recipes, Home);
@@ -116,14 +129,49 @@ static async Task<int> Run(string[] args)
 
 // ------------------------------------------------------------------ games
 
-static int Games_(string recipesRoot, Func<string> home)
+/// <summary>`gamey steam`: the one shared Steam, and the games it has downloaded (used by every Steam bottle).</summary>
+static int Steam_(string recipesRoot, Func<string> home, bool json)
+{
+    var h = home();
+    var info = StatusJson.SharedSteamInfo(h, recipesRoot, GameDefinition.LoadAll(recipesRoot), new BottleService(h, recipesRoot, new ProcessWineRunner()).List());
+    if (json) { Console.WriteLine(StatusJson.Write(info)); return 0; }
+    Console.WriteLine($"Shared Steam: {info["folder"]}  ({((bool)info["installed"]! ? "installed" : "not installed yet: the first Steam bottle installs it")})");
+    foreach (var a in info["apps"]!.AsArray())
+    {
+        var games = string.Join(", ", a!["games"]!.AsArray().Select(x => (string?)x));
+        Console.WriteLine($"  {(bool)a["installed"]! switch { true => "✔", false => "…" }} {(string?)a["appid"],-9} {(string?)a["name"],-36} {(long)a["size"]! / 1_000_000_000.0,6:0.0} GB{(games.Length > 0 ? "   ← " + games : "")}");
+    }
+    return 0;
+}
+
+/// <summary>`gamey steam open [--bottle b]`: Steam itself, without a game (store, downloads, settings, log in).</summary>
+static async Task<int> SteamOpen_(string? bottle, string recipesRoot, Func<string> home)
+{
+    var h = home();
+    var service = new BottleService(h, recipesRoot, new ProcessWineRunner());
+    var b = SharedSteam.BottleToOpen(h, service.List(), bottle)
+        ?? throw new BottleException("There is no ready Steam bottle yet. Install a Steam game first, e.g.  gamey install cs2");
+    if (SharedSteam.NeedsInstall(h)) throw new BottleException($"Steam isn't installed in the shared folder yet. Run the setup of a Steam bottle:  gamey bottle setup {b.Slug}");
+    var already = SharedSteam.Holder(h) is { } holder && holder.Bottle == b.Slug;
+    var r = await service.StartAsync(b.Slug, SharedSteam.SteamExe, [], new RunOptions { SkipWarmup = true }, ConsoleCancel.Token);
+    Console.WriteLine(already ? $"▶ Steam is already running in {b.Slug}; brought it to the front." : $"▶ Opened Steam in {b.Slug} (process {r.Pid})");
+    Console.WriteLine($"  close it again with:  gamey stop {b.Slug}");
+    return 0;
+}
+
+static int Games_(string recipesRoot, Func<string> home, bool json)
 {
     var games = GameDefinition.LoadAll(recipesRoot);
+    if (json)
+    {
+        Console.WriteLine(StatusJson.Write(StatusJson.Games(games, new BottleService(home(), recipesRoot, new ProcessWineRunner()).List(), recipesRoot, home())));
+        return 0;
+    }
     if (games.Count == 0) { Console.WriteLine($"No games found in {Path.Combine(recipesRoot, "games")}."); return 0; }
     var bottles = new BottleService(home(), recipesRoot, new ProcessWineRunner()).List();
     foreach (var g in games)
     {
-        Console.WriteLine($"{g.Id,-16} {g.Title,-24} {Library.StateOf(g, bottles)}");
+        Console.WriteLine($"{g.Id,-16} {g.Title,-24} {Library.StateOf(g, bottles, Library.InstallStates(g, bottles, recipesRoot, home()))}");
         Console.WriteLine($"{"",-16} installs: {string.Join(", ", g.Installs.Select(i => i.Name))}");
     }
     return 0;
@@ -382,10 +430,11 @@ static async Task<int> Start_(string bottle, string? program, string? arguments,
     return 0;
 }
 
-static int Programs_(string bottle, string recipesRoot, Func<string> home)
+static int Programs_(string bottle, string recipesRoot, Func<string> home, bool json)
 {
     var service = new BottleService(home(), recipesRoot, new ProcessWineRunner());
     var list = service.ProgramsOf(bottle);
+    if (json) { Console.WriteLine(StatusJson.Write(StatusJson.Programs(list))); return 0; }
     if (list.Count == 0) { Console.WriteLine("Nothing found yet. Install something first, or start any .exe:  gamey start <bottle> <path-to.exe>"); return 0; }
     for (var i = 0; i < list.Count; i++)
         Console.WriteLine($"{i + 1,3}  {list[i].Name,-28} {list[i].Source,-13} {list[i].Path}{(list[i].Arguments.Length > 0 ? "  " + list[i].Arguments : "")}");
@@ -430,6 +479,14 @@ static int Home_(string[] args, SettingsStore store)
         return 0;
     }
     var home = StorageLocation.Resolve(store);
+    if (args.Contains("--json"))
+    {
+        Console.WriteLine(StatusJson.Write(new System.Text.Json.Nodes.JsonObject
+        {
+            ["home"] = home, ["bottles"] = Path.Combine(home, "bottles"), ["problems"] = new System.Text.Json.Nodes.JsonArray(StorageLocation.Problems(home).Select(p => (System.Text.Json.Nodes.JsonNode?)p).ToArray()),
+        }));
+        return 0;
+    }
     Console.WriteLine(home);
     var env = Environment.GetEnvironmentVariable("GAMEY_HOME");
     if (!string.IsNullOrEmpty(env)) Console.WriteLine("  (from GAMEY_HOME)");
@@ -716,6 +773,54 @@ static async Task<int> Patch_(string verb, string[] args, string recipesRoot, Fu
             Console.WriteLine($"Workspace ready: {dir}\nOne git commit per patch (message '[patch: name]'). Edit, then amend that commit, then:\n  gamey patch export <patch> --workspace {dir}");
             return 0;
         }
+        case "edit":
+        {
+            // gamey patch edit <patch> [--json]: a git workspace with the base source, the patches it comes after, and this patch as the last commit
+            var name = args.Length > 2 && !args[2].StartsWith("--") ? args[2] : throw new BottleException("Which patch? e.g.  gamey patch edit wine-mouselook");
+            var file = Path.Combine(recipesRoot, "patches", name + ".yml");
+            if (!File.Exists(file)) throw new BottleException($"There is no patch called '{name}'.");
+            var def = PatchDefinition.Load(file);
+            var engine = Directory.EnumerateFiles(Path.Combine(recipesRoot, "engines"), "*.yml").Select(EngineDefinition.Load)
+                .FirstOrDefault(e => e.Base?.Id == def.Base) ?? throw new BottleException($"No engine in recipes/engines builds from '{def.Base}', the base this patch is for.");
+            var (series, problems) = PatchSeries.Order([new PatchRequest(name, "gamey patch edit")], Path.Combine(recipesRoot, "patches"));
+            if (problems.Count > 0) throw new BottleException(string.Join("\n", problems.Select(x => x.Message)));
+            var ws = await new PatchTools(home()).EditWorkspaceAsync(engine, series, m => Console.Error.WriteLine(m));
+            if (args.Contains("--json"))
+            {
+                Console.WriteLine(StatusJson.Write(new System.Text.Json.Nodes.JsonObject
+                {
+                    ["workspace"] = ws.Dir, ["patch"] = ws.Patch, ["reused"] = ws.Reused, ["yaml"] = file,
+                    ["files"] = new System.Text.Json.Nodes.JsonArray(ws.Files.Select(f => (System.Text.Json.Nodes.JsonNode?)f).ToArray()),
+                }));
+                return 0;
+            }
+            Console.WriteLine($"Workspace: {ws.Dir}{(ws.Reused ? "  (reused)" : "")}");
+            foreach (var f in ws.Files) Console.WriteLine("  " + f);
+            Console.WriteLine($"Edit those files, then:  gamey patch save {name}");
+            return 0;
+        }
+        case "save":
+        {
+            // gamey patch save <patch>: the edits in its edit workspace become the patch again (diff and sha256 in its YAML)
+            var name = args.Length > 2 && !args[2].StartsWith("--") ? args[2] : throw new BottleException("Which patch? e.g.  gamey patch save wine-mouselook");
+            var file = Path.Combine(recipesRoot, "patches", name + ".yml");
+            if (!File.Exists(file)) throw new BottleException($"There is no patch called '{name}'.");
+            var tools = new PatchTools(home());
+            var dir = Path.Combine(tools.WorkDir, "patch-edit", name);
+            if (!Directory.Exists(dir)) throw new BottleException($"There is no edit workspace for '{name}'. Open one with:  gamey patch edit {name}");
+            if (!await tools.AmendAsync(dir, name)) { Console.WriteLine($"Nothing changed in the source, so {name} stays as it is."); return 0; }
+            var written = await tools.ExportAsync(dir, PatchDefinition.Load(file));
+            // the workspace now matches the new patch: remember that, so the next edit reuses it
+            var def = PatchDefinition.Load(file);
+            var marker = Path.Combine(dir, ".git", "gamey-patch-edit");
+            if (File.Exists(marker))
+            {
+                var lines = File.ReadAllLines(marker);
+                File.WriteAllLines(marker, lines.Select(l => l.StartsWith(name + " ") ? $"{name} {def.Source?.Sha256}" : l));
+            }
+            Console.WriteLine($"Saved {Path.GetFileName(written)}: new sha256 {def.Source?.Sha256}");
+            return 0;
+        }
         case "export":
         {
             var name = args.Length > 2 && !args[2].StartsWith("--") ? args[2] : throw new BottleException("Which patch? e.g.  gamey patch export wine-mouselook --workspace <folder>");
@@ -779,8 +884,15 @@ static async Task<int> Bottle_(string[] args, string recipesRoot, Func<string> h
         case "list":
         {
             var all = service.List();
+            if (args.Contains("--json"))
+            {
+                var running = await RunningBottles.FindAsync(all);
+                Console.WriteLine(StatusJson.Write(StatusJson.Bottles(all, running, service.Home)));
+                return 0;
+            }
             if (all.Count == 0) Console.WriteLine("No bottles yet. Make one with:  gamey bottle create <name> --recipe <recipe>");
-            foreach (var b in all) Console.WriteLine($"{b.Slug,-24} {b.Status,-12} recipe: {b.Config.Recipe}");
+            var on = await RunningBottles.FindAsync(all);
+            foreach (var b in all) Console.WriteLine($"{b.Slug,-24} {(on.Contains(b.Slug) ? "running" : b.Status),-12} recipe: {b.Config.Recipe}");
             return 0;
         }
         case "show":
@@ -849,11 +961,12 @@ static async Task<int> Bottle_(string[] args, string recipesRoot, Func<string> h
     }
 }
 
-static int DebugList_(string? bottle, string recipesRoot, Func<string> home)
+static int DebugList_(string? bottle, string recipesRoot, Func<string> home, bool json)
 {
     // gamey debug list [<bottle>]: every debug tag; for a bottle, which are on and which features they would bring in
     var catalog = new Gamey.Core.Recipes.RecipeResolver(recipesRoot).DebugCatalog();
     Bottle? b = bottle is null ? null : new BottleService(home(), recipesRoot, new ProcessWineRunner()).Get(bottle);
+    if (json) { Console.WriteLine(StatusJson.Write(StatusJson.DebugTags(catalog, b))); return 0; }
     var on = b?.Config.Settings.DebugTags ?? [];
     var used = b?.Config.Settings.Features.Select(f => f.Name).ToHashSet() ?? [];
     foreach (var g in catalog.GroupBy(t => t.Feature))
@@ -931,6 +1044,43 @@ static int RecipeSource_(string? url, string? branch)
     Console.WriteLine($"Recipe source: {(string.IsNullOrEmpty(s.RecipeSource) ? (Gamey.Core.Recipes.RecipeUpdater.DefaultSource is { Length: > 0 } d ? d + " (default)" : "not set") : s.RecipeSource)}, branch {s.RecipeBranch ?? Gamey.Core.Recipes.RecipeUpdater.DefaultBranch}");
     var where = Gamey.Core.Recipes.RecipeLocation.Find();
     Console.WriteLine($"Recipes in use: {where.Path} ({where.Origin})");
+    return 0;
+}
+
+/// <summary>`gamey lsp`: the language server for the VS Code extension. Stdout carries the protocol only, so everything else goes to stderr.</summary>
+static async Task<int> Lsp_(SettingsStore store)
+{
+    var stdout = Console.OpenStandardOutput();
+    Console.SetOut(Console.Error);
+    string? FindMingw()
+    {
+        try { return new Gamey.Core.Testing.ProbeTools(StorageLocation.Resolve(store)).FindMingw(); }
+        catch (Exception) { return null; }
+    }
+    return await new Gamey.Core.Language.LspServer(Console.OpenStandardInput(), stdout, FindMingw).RunAsync();
+}
+
+/// <summary>`gamey schema export`: KeyHints as JSON (protocol, kinds, allowed keys by place, renamed keys, value lists, help).</summary>
+static int SchemaExport_()
+{
+    var schema = new System.Text.Json.Nodes.JsonObject
+    {
+        ["protocol"] = KeyHints.CurrentProtocol,
+        ["kinds"] = new System.Text.Json.Nodes.JsonArray(KeyHints.Kinds.Select(k => (System.Text.Json.Nodes.JsonNode?)k).ToArray()),
+        ["places"] = new System.Text.Json.Nodes.JsonObject(KeyHints.Allowed.OrderBy(kv => kv.Key, StringComparer.Ordinal).Select(kv =>
+            KeyValuePair.Create(kv.Key, (System.Text.Json.Nodes.JsonNode?)new System.Text.Json.Nodes.JsonArray(kv.Value.Select(v => (System.Text.Json.Nodes.JsonNode?)v).ToArray())))),
+        ["renamed"] = new System.Text.Json.Nodes.JsonArray(KeyHints.Renamed.Select(kv => (System.Text.Json.Nodes.JsonNode?)new System.Text.Json.Nodes.JsonObject
+            { ["place"] = kv.Key.Place, ["old"] = kv.Key.Old, ["new"] = kv.Value }).ToArray()),
+        ["values"] = new System.Text.Json.Nodes.JsonObject
+        {
+            ["wine.sync"] = new System.Text.Json.Nodes.JsonArray(KeyHints.SyncModes.Select(v => (System.Text.Json.Nodes.JsonNode?)v).ToArray()),
+            ["wine.architecture"] = new System.Text.Json.Nodes.JsonArray(KeyHints.Architectures.Select(v => (System.Text.Json.Nodes.JsonNode?)v).ToArray()),
+            ["wine.windows_version"] = new System.Text.Json.Nodes.JsonArray(KeyHints.WindowsVersions.Keys.Select(v => (System.Text.Json.Nodes.JsonNode?)v).ToArray()),
+            ["dll_overrides.*"] = new System.Text.Json.Nodes.JsonArray(KeyHints.DllOverrideValues.Select(v => (System.Text.Json.Nodes.JsonNode?)v).ToArray()),
+        },
+        ["help"] = new System.Text.Json.Nodes.JsonObject(KeyHints.AllHelp.OrderBy(kv => kv.Key, StringComparer.Ordinal).Select(kv => KeyValuePair.Create(kv.Key, (System.Text.Json.Nodes.JsonNode?)kv.Value))),
+    };
+    Console.WriteLine(schema.ToJsonString(new System.Text.Json.JsonSerializerOptions { WriteIndented = true }));
     return 0;
 }
 

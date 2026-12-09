@@ -8,6 +8,7 @@ name: "msync: one waiter node per thread in wineserver"
 description: wineserver no longer grows by about 1 MB a second while a game waits on rarely signalled objects.
 author: Endfield_FineWine (stoicswe)
 kind: patch
+protocol: 1
 version: 1
 scope:
   sync: msync

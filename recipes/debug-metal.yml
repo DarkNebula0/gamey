@@ -9,6 +9,7 @@ name: Debug – Metal
 description: Test bottle for Metal / D3DMetal. No game, same engine and graphics setup as the Overwatch recipes.
 author: Gamey
 kind: recipe
+protocol: 1
 
 uses:
   - recipe: overwatch-base   # engine, Metal (with Apple's performance overlay), Rosetta settings – exactly what the games use

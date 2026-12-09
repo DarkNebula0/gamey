@@ -10,6 +10,7 @@ name: "kernelbase: registry values a program doesn't see"
 description: Chosen registry values read as missing (WINE_REG_HIDE_*), so a program falls back to its default even if it saved something else there.
 author: Gamey
 kind: patch
+protocol: 1
 version: 1
 scope: generic
 target: wine

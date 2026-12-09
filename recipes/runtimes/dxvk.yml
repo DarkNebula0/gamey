@@ -8,6 +8,7 @@ name: DXVK
 description: Open-source translator from DirectX 9/10/11 to Vulkan. Good for older games.
 author: Gamey
 kind: runtime
+protocol: 1
 
 versions:
   "2.5":

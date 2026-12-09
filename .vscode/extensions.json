@@ -1,0 +1,4 @@
+{
+  // Language support for the code inside recipes when it is opened in its own tab ("✎ Edit as …" above a block).
+  "recommendations": ["gamey.gamey-recipes", "ms-vscode.cpptools", "swiftlang.swift-vscode", "timonwong.shellcheck"]
+}

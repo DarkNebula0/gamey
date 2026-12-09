@@ -1,5 +1,7 @@
 # Writing Gamey recipes
 
+> The exact list of keys, values and the format version (`protocol:`) is in [protocol.md](protocol.md). This page is the friendly guide. In VS Code, the extension in [vscode-gamey/](../vscode-gamey/README.md) completes and checks recipes as you type.
+
 A **recipe** describes how to set up a game: which graphics layer to use, a few settings, what to install and what to start. You don't need to be a programmer. Open **Recipe Studio** (`dotnet run --project src/Gamey.App`), press **New recipe**, and fix whatever the Diagnostics tab points out – it tells you what's wrong and how to fix it.
 
 Recipes live in `recipes/`. Components you can use (graphics layers, Wine) are **runtimes** in `recipes/runtimes/`.
@@ -40,6 +42,7 @@ Lines starting with `#` are notes for people. Indent with **spaces** (never tabs
 | Setting | Meaning |
 |---|---|
 | `name`, `description`, `author` | Who and what |
+| `protocol` | The recipe format version this file is written in (`1`); left out means 1. See [protocol.md](protocol.md) |
 | `kind` | `recipe` (default), `feature`, `patch`, `engine`, `runtime`, `test`, `game` or `lock` (written by Gamey) |
 | `engine` | Recipes only: the engine (`recipes/engines/<name>.yml`) Gamey builds and runs the bottle with |
 | `game_program` | Recipes only: the file name of the game's program, e.g. `Overwatch.exe`. Features that treat the game specially use it as `{game_program}` (Game Mode, mouselook) |
@@ -290,7 +293,7 @@ On the command line: `gamey games` lists games, `gamey install overwatch --via S
 
 ### Work in progress
 
-A game or setup recipe that runs but isn't finished can say so with `wip: true`, or `wip: "what is missing"`, right after `kind:`. The CLI prints a warning (`gamey install`, `gamey start`, `gamey recipe inspect`) and the desktop app shows a ⚠ WIP mark and a note in the Library. Remove the line once the setup is play-tested and locked.
+A game or setup recipe that runs but isn't finished can say so with `wip: true`, or `wip: "what is missing"`, right after `protocol:`. The CLI prints a warning (`gamey install`, `gamey start`, `gamey recipe inspect`) and the desktop app shows a ⚠ WIP mark and a note in the Library. Remove the line once the setup is play-tested and locked.
 
 ### Icons
 

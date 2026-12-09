@@ -9,6 +9,7 @@ name: "ntdll: Rosetta 2 NOP and privileged-instruction faults"
 description: Protected games run past the NOPs Rosetta rejects, and anti-cheat drivers get the same fault as on a real CPU (ACE "driver error 13").
 author: Endfield_FineWine (stoicswe), rebased by Gamey
 kind: patch
+protocol: 1
 version: 1
 scope: generic
 target: wine

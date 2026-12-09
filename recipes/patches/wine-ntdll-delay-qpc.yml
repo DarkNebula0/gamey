@@ -8,6 +8,7 @@ name: "ntdll: relative sleeps timed by the performance counter"
 description: Short sleeps last as long as on Windows, which timing-sensitive anti-cheats check.
 author: dw-proton (Etaash Mathamsetty), via Endfield_FineWine
 kind: patch
+protocol: 1
 version: 1
 scope:
   anticheat: ace

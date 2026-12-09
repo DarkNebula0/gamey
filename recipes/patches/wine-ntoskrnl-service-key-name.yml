@@ -8,6 +8,7 @@ name: "Kernel: bare service name for drivers"
 description: Drivers get only their service name, as on Windows, and find their own settings.
 author: dw-proton (shxrrydw), via Endfield_FineWine
 kind: patch
+protocol: 1
 version: 1
 scope:
   anticheat: ace

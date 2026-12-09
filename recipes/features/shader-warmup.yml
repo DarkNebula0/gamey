@@ -10,6 +10,7 @@ name: Shader warm-up
 description: Builds a DirectX 11 game's shader pipelines before it starts, so effects and scenes seen before don't stutter again; Unity games can add their whole shader set (shader_warmup block).
 author: Gamey
 kind: feature
+protocol: 1
 version: 1
 scope:
   graphics_api: dx11

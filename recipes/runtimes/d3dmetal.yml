@@ -9,6 +9,7 @@ name: Apple D3DMetal
 description: Apple's translator from DirectX 11/12 to Metal. Best for modern DirectX 12 games.
 author: Gamey
 kind: runtime
+protocol: 1
 license_notice: Proprietary Apple software. Download it from Apple yourself; do not share it.
 
 versions:

@@ -115,6 +115,7 @@ public static class RecipeLock
         sb.Append($"description: The engine, runtimes, features and patches {recipe} was last tested with.\n");
         sb.Append("author: Gamey\n");
         sb.Append("kind: lock\n");
+        sb.Append($"protocol: {KeyHints.CurrentProtocol}\n");
         sb.Append($"recipe: {recipe}\n");
         sb.Append($"tested: \"{tested}\"\n");
         if (!string.IsNullOrWhiteSpace(note)) sb.Append($"note: \"{note.Replace("\\", "\\\\").Replace("\"", "\\\"")}\"\n");
@@ -207,5 +208,5 @@ public static class RecipeLock
     }
 
     /// <summary>Top-level keys of a feature that don't change what it does, or are hashed separately (options).</summary>
-    public static readonly ISet<string> FeatureWordsOnly = new HashSet<string> { "name", "author", "kind", "icon", "icon_sha256", "version", "scope", "debug", "options" };
+    public static readonly ISet<string> FeatureWordsOnly = new HashSet<string> { "name", "author", "kind", "protocol", "icon", "icon_sha256", "version", "scope", "debug", "options" };
 }

@@ -9,6 +9,7 @@ name: See-through launcher windows
 description: Launchers with rounded, see-through windows show no black frame around them.
 author: Gamey
 kind: feature
+protocol: 1
 version: 1
 scope: generic
 

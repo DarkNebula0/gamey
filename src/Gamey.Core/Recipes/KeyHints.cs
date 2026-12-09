@@ -19,11 +19,17 @@ public static class KeyHints
     /// <summary>Keys every kind of file may have to show a picture: a file next to the recipe, an https link, or a data: URI.</summary>
     public static readonly string[] IconKeys = ["icon", "icon_sha256"];
 
+    /// <summary>The recipe protocol this Gamey understands (docs/protocol.md). A file without `protocol:` is protocol 1.</summary>
+    public const int CurrentProtocol = 1;
+
+    /// <summary>Every top-level place may say which protocol it is written in.</summary>
+    public static readonly string[] ProtocolKeys = ["protocol"];
+
     /// <summary>Allowed keys by place. "@recipe"/"@runtime" are the top level of each kind of file (all of them also take the icon keys).</summary>
     public static readonly IReadOnlyDictionary<string, string[]> Allowed = WithIcons(Places);
 
     private static IReadOnlyDictionary<string, string[]> WithIcons(Dictionary<string, string[]> places) =>
-        places.ToDictionary(kv => kv.Key, kv => kv.Key.StartsWith('@') ? kv.Value.Concat(IconKeys).ToArray() : kv.Value);
+        places.ToDictionary(kv => kv.Key, kv => kv.Key.StartsWith('@') ? kv.Value.Concat(IconKeys).Concat(ProtocolKeys).ToArray() : kv.Value);
 
     private static Dictionary<string, string[]> Places => new()
     {
@@ -102,6 +108,7 @@ public static class KeyHints
 
     private static readonly Dictionary<string, string> Help = new()
     {
+        ["protocol"] = "Which version of the recipe format this file is written in (1 today). Leave it out and Gamey reads it as 1. A number higher than Gamey knows means the file needs a newer Gamey.",
         ["uses"] = "Other recipes, features and runtimes this one builds on.",
         ["game_program"] = "The file name of the game's own program (e.g. Overwatch.exe). Features that treat the game specially (Game Mode, mouselook) use it as {game_program}.",
         ["shader_warmup"] = "Lets Gamey compile the game's shaders before it starts, so the first time something new appears on screen it doesn't stutter. Says where the game keeps its shader assets (data), how its version is told (version) and how many threads to use (jobs). Needs the shader-warmup feature.",
@@ -135,6 +142,9 @@ public static class KeyHints
         ["runtimes.*"] = "A graphics or Wine component this recipe uses (version and options).",
         ["runtime.*"] = "Files provided by the chosen runtime options.",
     };
+
+    /// <summary>Every help text, by path ("wine.sync", "environment.*"), for `gamey schema export`.</summary>
+    public static IReadOnlyDictionary<string, string> AllHelp => Help;
 
     public static string? HelpFor(string path)
     {

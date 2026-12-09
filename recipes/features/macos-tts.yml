@@ -10,6 +10,7 @@ name: Text-to-speech with macOS voices
 description: Text that games read aloud through Windows speech (SAPI) is spoken by the voices installed on the Mac.
 author: Gamey
 kind: feature
+protocol: 1
 version: 1
 scope: generic
 

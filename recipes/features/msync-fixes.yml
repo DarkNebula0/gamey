@@ -10,6 +10,7 @@ name: msync fixes
 description: Games whose threads wait on several objects at once keep their mutexes right, and wineserver doesn't grow during long sessions.
 author: Gamey
 kind: feature
+protocol: 1
 version: 1
 scope:
   sync: msync

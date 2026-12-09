@@ -1,0 +1,46 @@
+{
+  "$comment": "Colours the code written inside Gamey recipes (key: |) in its own language. VS Code's YAML grammar eats the indentation of nested mappings and lists with 'while' rules, so the patterns start at the line start (^) or where those rules stopped (\\G), and the code ends at the first line whose remaining text doesn't start with more indentation.",
+  "scopeName": "gamey.embedded.injection",
+  "injectionSelector": "L:source.yaml -comment -string",
+  "patterns": [
+    { "include": "#shell" },
+    { "include": "#c" },
+    { "include": "#swift" },
+    { "include": "#diff" }
+  ],
+  "repository": {
+    "shell": {
+      "begin": "(?:^|\\G|(?<=- ))[ \\t]*(?:(-)[ \\t]+)?(script)[ \\t]*(:)[ \\t]*(\\|[-+0-9]*)[ \\t]*(#.*)?$",
+      "beginCaptures": { "1": { "name": "punctuation.definition.block.sequence.item.yaml" }, "2": { "name": "entity.name.tag.yaml" }, "3": { "name": "punctuation.separator.map.value.yaml" }, "4": { "name": "keyword.control.flow.block-scalar.literal.yaml" }, "5": { "name": "comment.line.number-sign.yaml" } },
+      "end": "(?:^|\\G)(?=\\S)",
+      "contentName": "meta.embedded.block.shellscript",
+      "patterns": [{ "include": "source.shell" }]
+    },
+    "c": {
+      "begin": "(?:^|\\G|(?<=- ))[ \\t]*(?:(-)[ \\t]+)?(source|program)[ \\t]*(:)[ \\t]*(\\|[-+0-9]*)[ \\t]*(#.*)?$",
+      "beginCaptures": { "1": { "name": "punctuation.definition.block.sequence.item.yaml" }, "2": { "name": "entity.name.tag.yaml" }, "3": { "name": "punctuation.separator.map.value.yaml" }, "4": { "name": "keyword.control.flow.block-scalar.literal.yaml" }, "5": { "name": "comment.line.number-sign.yaml" } },
+      "end": "(?:^|\\G)(?=\\S)",
+      "contentName": "meta.embedded.block.c",
+      "patterns": [{ "include": "source.c" }]
+    },
+    "swift": {
+      "begin": "(?:^|\\G|(?<=- ))[ \\t]*(?:(-)[ \\t]+)?(driver)[ \\t]*(:)[ \\t]*(\\|[-+0-9]*)[ \\t]*(#.*)?$",
+      "beginCaptures": { "1": { "name": "punctuation.definition.block.sequence.item.yaml" }, "2": { "name": "entity.name.tag.yaml" }, "3": { "name": "punctuation.separator.map.value.yaml" }, "4": { "name": "keyword.control.flow.block-scalar.literal.yaml" }, "5": { "name": "comment.line.number-sign.yaml" } },
+      "end": "(?:^|\\G)(?=\\S)",
+      "contentName": "meta.embedded.block.swift",
+      "patterns": [{ "include": "source.swift" }]
+    },
+    "diff": {
+      "begin": "(?:^|\\G|(?<=- ))[ \\t]*(?:(-)[ \\t]+)?(diff)[ \\t]*(:)[ \\t]*(\\|[-+0-9]*)[ \\t]*(#.*)?$",
+      "beginCaptures": { "1": { "name": "punctuation.definition.block.sequence.item.yaml" }, "2": { "name": "entity.name.tag.yaml" }, "3": { "name": "punctuation.separator.map.value.yaml" }, "4": { "name": "keyword.control.flow.block-scalar.literal.yaml" }, "5": { "name": "comment.line.number-sign.yaml" } },
+      "end": "(?:^|\\G)(?=\\S)",
+      "contentName": "meta.embedded.block.diff",
+      "patterns": [
+        { "match": "^[ \\t]*(\\+.*)$", "captures": { "1": { "name": "markup.inserted.diff" } } },
+        { "match": "^[ \\t]*(-.*)$", "captures": { "1": { "name": "markup.deleted.diff" } } },
+        { "match": "^[ \\t]*(@@.*@@)(.*)$", "captures": { "1": { "name": "meta.diff.range.unified" }, "2": { "name": "entity.name.function.diff" } } },
+        { "match": "^[ \\t]*(diff --git .*|index .*|--- .*|\\+\\+\\+ .*)$", "captures": { "1": { "name": "meta.diff.header" } } }
+      ]
+    }
+  }
+}

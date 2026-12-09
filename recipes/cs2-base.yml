@@ -7,6 +7,7 @@ name: Counter-Strike 2 – shared setup
 description: DirectX 11 on Metal, Rosetta tweaks, raw mouse input and Game Mode for Counter-Strike 2.
 author: Gamey
 kind: recipe
+protocol: 1
 
 engine: cx-wine-26.3
 

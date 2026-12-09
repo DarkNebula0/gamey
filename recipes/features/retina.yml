@@ -8,6 +8,7 @@ name: Retina display
 description: Draws at full Retina sharpness. Turn it off on a Mac without a Retina main display.
 author: Gamey
 kind: feature
+protocol: 1
 version: 1
 scope: generic
 

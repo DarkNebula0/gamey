@@ -8,6 +8,7 @@ name: Rosetta compatibility
 description: Lets Intel-built Wine use AVX under Rosetta and keeps Windows memory behaviour for games.
 author: Gamey
 kind: feature
+protocol: 1
 version: 1
 scope: generic
 

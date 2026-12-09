@@ -1,0 +1,15 @@
+{
+  "$comment": "Gamey's words in braces ({bottle}, {native:name} …), which Gamey fills in. A shell's own ${VAR} is left alone.",
+  "scopeName": "gamey.placeholder.injection",
+  "injectionSelector": "L:source.yaml -comment",
+  "patterns": [
+    {
+      "match": "(?<!\\$)(\\{)(bottle|prefix|mods|engine|game_program|home|work|downloads|tools|deps|install|jobs|sdk|source|build|(?:runtime|native):[A-Za-z0-9_.\\-]+)(\\})",
+      "name": "variable.other.constant.gamey-placeholder",
+      "captures": {
+        "1": { "name": "punctuation.definition.variable.begin.gamey" },
+        "3": { "name": "punctuation.definition.variable.end.gamey" }
+      }
+    }
+  ]
+}

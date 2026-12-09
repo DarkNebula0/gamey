@@ -8,6 +8,7 @@ name: "Kernel: PsGetThreadProcess"
 description: Drivers can ask which process a thread belongs to.
 author: dw-proton (Etaash Mathamsetty), via Endfield_FineWine
 kind: patch
+protocol: 1
 version: 1
 scope:
   anticheat: ace

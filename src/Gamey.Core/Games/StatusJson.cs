@@ -1,0 +1,125 @@
+using System.Text.Json.Nodes;
+using Gamey.Core.Bottles;
+using Gamey.Core.Engines;
+using Gamey.Core.Recipes;
+
+namespace Gamey.Core.Games;
+
+/// <summary>
+/// The `--json` output of `gamey games`, `bottle list`, `programs` and `debug list`, for the VS Code side bar and other
+/// tools. Field names are snake_case; a field is added, never renamed, so older readers keep working.
+/// </summary>
+public static class StatusJson
+{
+    public static JsonArray Games(IEnumerable<GameDefinition> games, IReadOnlyList<Bottle> bottles, string recipesRoot, string? home = null) =>
+        Arr(games.Select(g =>
+        {
+            var mine = Library.BottlesOf(g, bottles);
+            var states = Library.InstallStates(g, bottles, recipesRoot, home);
+            var o = new JsonObject
+            {
+                ["id"] = g.Id,
+                ["title"] = g.Title,
+                ["description"] = g.Description,
+                ["state"] = Library.StateOf(g, bottles, states),
+                ["installed"] = mine.Count > 0,
+                ["file"] = g.FilePath,
+                ["installs"] = Arr(states.Select(s =>
+                {
+                    var i = new JsonObject { ["name"] = s.Install.Name, ["recipe"] = s.Install.Recipe, ["description"] = s.Install.Description, ["bottle"] = s.Bottle?.Slug };
+                    if (s.UsesSharedSteam)
+                    {
+                        i["shared_steam"] = true;
+                        i["steam_app"] = s.SteamAppId;
+                        i["in_shared_steam"] = s.InSharedSteam;
+                        if (s.SteamApp is { } app) i["steam_name"] = app.Name;
+                    }
+                    return i;
+                })),
+                ["bottles"] = Arr(mine.Select(b => JsonValue.Create(b.Slug))),
+            };
+            if (g.Wip is not null) o["wip"] = g.WipWarning(recipesRoot) ?? g.Wip;
+            if (g.Icon is not null) o["icon"] = g.Icon;
+            return o;
+        }));
+
+    public static JsonArray Bottles(IEnumerable<Bottle> bottles, IReadOnlySet<string> running, string home) =>
+        Arr(bottles.Select(b =>
+        {
+            var s = b.Config.Settings;
+            var o = new JsonObject
+            {
+                ["slug"] = b.Slug,
+                ["name"] = b.Config.Name,
+                ["recipe"] = b.Config.Recipe,
+                ["game"] = b.Config.Game,
+                ["status"] = b.Status,
+                ["running"] = running.Contains(b.Slug),
+                ["folder"] = b.Layout.Root,
+                ["created"] = b.Config.Created,
+                ["game_program"] = s.GameProgram,
+                ["features"] = Arr(s.Features.Select(Feature)),
+                ["extra_features"] = Arr(b.Config.ExtraFeatures.Select(Feature)),
+                ["debug_tags"] = Arr(b.Config.DebugTags.Select(t => JsonValue.Create(t))),
+            };
+            if (s.Engine is not null)
+            {
+                o["engine"] = s.Engine;
+                o["engine_built"] = s.EngineFingerprint is { } fp && new EngineStore(home).IsBuilt(s.Engine, fp);
+            }
+            return o;
+        }));
+
+    /// <summary>The shared Steam: whether Steam is installed there, and every app it has (with the setups that start it).</summary>
+    public static JsonObject SharedSteamInfo(string home, string recipesRoot, IEnumerable<GameDefinition> games, IReadOnlyList<Bottle> bottles)
+    {
+        var users = games.SelectMany(g => Library.InstallStates(g, bottles, recipesRoot, home).Where(s => s.SteamAppId is not null)
+            .Select(s => (s.SteamAppId!, Game: g.Title, s.Install.Recipe))).ToList();
+        return new JsonObject
+        {
+            ["folder"] = SharedSteam.Dir(home),
+            ["installed"] = !SharedSteam.NeedsInstall(home),
+            ["running_in"] = SharedSteam.Holder(home)?.Bottle,
+            ["opens_in"] = SharedSteam.BottleToOpen(home, bottles)?.Slug,
+            ["apps"] = Arr(SteamApps.Installed(home).Select(a => new JsonObject
+            {
+                ["appid"] = a.AppId, ["name"] = a.Name, ["installed"] = a.Installed, ["size"] = a.SizeOnDisk,
+                ["games"] = Arr(users.Where(u => u.Item1 == a.AppId).Select(u => JsonValue.Create(u.Game)).Distinct()),
+                ["setups"] = Arr(users.Where(u => u.Item1 == a.AppId).Select(u => JsonValue.Create(u.Recipe))),
+            })),
+        };
+    }
+
+    public static JsonArray Programs(IEnumerable<ProgramEntry> programs) =>
+        Arr(programs.Select((p, i) => new JsonObject
+        {
+            ["number"] = i + 1,
+            ["name"] = p.Name,
+            ["path"] = p.Path,
+            ["arguments"] = p.Arguments,
+            ["source"] = p.Source,
+            ["pinned"] = p.Pinned,
+        }));
+
+    public static JsonArray DebugTags(IEnumerable<DebugTagInfo> catalog, Bottle? bottle)
+    {
+        var on = bottle?.Config.DebugTags.ToHashSet() ?? [];
+        var used = bottle?.Config.Settings.Features.Select(f => f.Name).ToHashSet() ?? [];
+        return Arr(catalog.Select(t => new JsonObject
+        {
+            ["feature"] = t.Feature,
+            ["tag"] = t.Tag,
+            ["name"] = t.FullName,
+            ["kind"] = t.Kind,
+            ["description"] = t.Description,
+            ["on"] = on.Contains(t.FullName) || on.Contains(t.Tag),
+            ["feature_used"] = bottle is null || used.Contains(t.Feature),
+        }));
+    }
+
+    private static JsonObject Feature(FeatureUse f) => new() { ["name"] = f.Name, ["options"] = Arr(f.Options.Select(o => JsonValue.Create(o))) };
+
+    private static JsonArray Arr(IEnumerable<JsonNode?> items) => new(items.ToArray());
+
+    public static string Write(JsonNode node) => node.ToJsonString(new System.Text.Json.JsonSerializerOptions { WriteIndented = true });
+}

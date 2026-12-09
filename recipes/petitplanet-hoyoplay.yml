@@ -8,6 +8,7 @@ name: "Petit Planet (HoYoPlay)"
 description: "Petit Planet installed, updated and started through HoYoverse's HoYoPlay launcher."
 author: Gamey
 kind: recipe
+protocol: 1
 
 uses:
   - recipe: petitplanet-base

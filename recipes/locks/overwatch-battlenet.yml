@@ -7,6 +7,7 @@ name: "Tested: overwatch-battlenet"
 description: The engine, runtimes, features and patches overwatch-battlenet was last tested with.
 author: Gamey
 kind: lock
+protocol: 1
 recipe: overwatch-battlenet
 tested: "2026-12-07"
 note: "command-q v2 (forced quit), switched off. New engines passed the Metal check (battlenet-test, endfield bottles); no play test"

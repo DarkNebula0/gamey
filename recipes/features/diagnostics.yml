@@ -10,6 +10,7 @@ name: Diagnostics
 description: Debug tags for Wine's own logging, usable in any bottle.
 author: Gamey
 kind: feature
+protocol: 1
 version: 1
 scope: generic
 

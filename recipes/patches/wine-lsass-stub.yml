@@ -8,6 +8,7 @@ name: lsass.exe stub started by wineboot
 description: An lsass.exe process exists, as on Windows, which ACE-CORE looks for before it starts.
 author: Mary (crossover-wine-endfield), via Endfield_FineWine
 kind: patch
+protocol: 1
 version: 1
 scope:
   anticheat: ace

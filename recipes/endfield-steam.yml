@@ -7,6 +7,7 @@ name: "Arknights: Endfield (Steam)"
 description: "Arknights: Endfield installed and started through Steam."
 author: Gamey
 kind: recipe
+protocol: 1
 
 uses:
   - feature: steam-client   # the one shared Steam install

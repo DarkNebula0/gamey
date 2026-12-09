@@ -9,6 +9,7 @@ name: CodeWeavers Wine 26.3
 description: Wine 11.0 from CodeWeavers' open CrossOver 26.3 sources, built for Intel (x86_64) and run under Rosetta like CrossOver does.
 author: Gamey
 kind: engine
+protocol: 1
 
 base:
   id: crossover-26.3                    # patches say which base they fit

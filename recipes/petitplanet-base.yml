@@ -10,6 +10,7 @@ name: "Petit Planet – shared setup"
 description: "DirectX 11 on Metal with MetalFX, shader warm-up, raw mouse input and Game Mode for HoYoverse's Petit Planet."
 author: Gamey
 kind: recipe
+protocol: 1
 
 # The newest CodeWeavers sources (CrossOver 26.3.0 on 2026-12-06).
 engine: cx-wine-26.3

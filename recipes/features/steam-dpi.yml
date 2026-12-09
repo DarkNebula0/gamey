@@ -10,6 +10,7 @@ name: Steam display scaling
 description: Gives Steam, its overlay and its helper windows 200% scaling so they aren't tiny on a Retina screen, while the game keeps 100%.
 author: Gamey
 kind: feature
+protocol: 1
 version: 1
 scope:
   launcher: steam

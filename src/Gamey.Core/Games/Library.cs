@@ -5,15 +5,52 @@ namespace Gamey.Core.Games;
 /// <summary>The "Library" view of the world: games, and which bottles already belong to them.</summary>
 public static class Library
 {
-    /// <summary>Bottles that were installed for this game.</summary>
+    /// <summary>
+    /// Bottles of this game: installed for it from the Library (bottle.yml `game:`), or made from one of its setups
+    /// (`gamey bottle create --recipe cs2-steam` writes no `game:`, and older bottles may name the game differently).
+    /// </summary>
     public static IReadOnlyList<Bottle> BottlesOf(GameDefinition game, IEnumerable<Bottle> all) =>
-        all.Where(b => string.Equals(b.Config.Game, game.Id, StringComparison.OrdinalIgnoreCase)).ToList();
+        all.Where(b => string.Equals(b.Config.Game, game.Id, StringComparison.OrdinalIgnoreCase)
+                       || game.Installs.Any(i => string.Equals(i.Recipe, b.Config.Recipe, StringComparison.OrdinalIgnoreCase))).ToList();
+
+    /// <summary>
+    /// How one way of getting a game stands: its bottle (if any) and, for a setup on the shared Steam, the Steam app it
+    /// starts (-applaunch) and whether Steam already has it downloaded.
+    /// </summary>
+    public sealed record InstallState(GameInstall Install, Bottle? Bottle, bool UsesSharedSteam, string? SteamAppId, SteamApp? SteamApp)
+    {
+        public bool InSharedSteam => SteamApp is { Installed: true };
+    }
+
+    public static IReadOnlyList<InstallState> InstallStates(GameDefinition game, IReadOnlyList<Bottle> all, string recipesRoot, string? home)
+    {
+        var apps = home is null ? [] : SteamApps.Installed(home);
+        var resolver = new Recipes.RecipeResolver(recipesRoot);
+        var list = new List<InstallState>();
+        foreach (var i in game.Installs)
+        {
+            var bottle = all.Where(b => string.Equals(b.Config.Recipe, i.Recipe, StringComparison.OrdinalIgnoreCase))
+                .OrderByDescending(b => b.Status == BottleStatus.Ready).FirstOrDefault();
+            bool steam = false; string? appId = null;
+            var file = Path.Combine(recipesRoot, (i.Recipe ?? "") + ".yml");
+            if (File.Exists(file))
+            {
+                var r = resolver.Resolve(File.ReadAllText(file), file);
+                steam = r.Features.Any(f => f.Name == SharedSteam.Feature);
+                var args = r.Effective.FirstOrDefault(e => e.Path == "launch.arguments")?.Values.Select(v => v.Text).ToList() ?? [];
+                appId = steam ? SteamApps.AppIdOf(args) : null;
+            }
+            list.Add(new InstallState(i, bottle, steam, appId, appId is null ? null : apps.FirstOrDefault(a => a.AppId == appId)));
+        }
+        return list;
+    }
 
     /// <summary>One plain-language line for the game card.</summary>
-    public static string StateOf(GameDefinition game, IEnumerable<Bottle> all)
+    public static string StateOf(GameDefinition game, IEnumerable<Bottle> all, IReadOnlyList<InstallState>? installs = null)
     {
         var mine = BottlesOf(game, all);
-        if (mine.Count == 0) return "Not installed";
+        if (mine.Count == 0)
+            return installs?.Any(s => s.InSharedSteam) == true ? "In Steam · needs a bottle" : "Not installed";
         if (mine.Any(b => b.Status == BottleStatus.Ready)) return "Ready";
         if (mine.Any(b => b.Status == BottleStatus.NeedsRuntime)) return "Needs Apple's D3DMetal";
         if (mine.Any(b => b.Status == BottleStatus.NeedsEngine)) return "Needs its engine built";

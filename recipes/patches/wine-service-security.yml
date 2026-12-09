@@ -8,6 +8,7 @@ name: Service security descriptors
 description: Services keep the security descriptor a program gives them (SetServiceObjectSecurity, stored as the service key's Security value) and QueryServiceObjectSecurity returns it; program paths given with forward slashes are kept with backslashes. Battle.net's update agent otherwise finds its helper service broken and reinstalls itself on every other start.
 author: AsherJN (Recall project)
 kind: patch
+protocol: 1
 version: 1
 scope: generic
 target: wine

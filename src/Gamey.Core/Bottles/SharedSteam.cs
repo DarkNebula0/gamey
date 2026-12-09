@@ -35,6 +35,24 @@ public static partial class SharedSteam
     public static IReadOnlyList<string> MachineGuidArguments(string home) =>
         ["reg", "add", @"HKLM\SOFTWARE\Microsoft\Cryptography", "/v", "MachineGuid", "/t", "REG_SZ", "/d", MachineGuid(home), "/f", "/reg:64"];
 
+    /// <summary>Steam itself, as Windows programs in a Steam bottle see it.</summary>
+    public const string SteamExe = @"C:\Program Files (x86)\Steam\steam.exe";
+
+    /// <summary>
+    /// The bottle to open the shared Steam in (without a game): the one Steam already runs in, else <paramref name="wanted"/>,
+    /// else the ready Steam bottle used last (newest log). Null when there is no Steam bottle.
+    /// </summary>
+    public static Bottle? BottleToOpen(string home, IReadOnlyList<Bottle> bottles, string? wanted = null)
+    {
+        var steam = bottles.Where(b => Uses(b.Config.Settings)).ToList();
+        if (Holder(home) is { } h && steam.FirstOrDefault(b => b.Slug == h.Bottle) is { } running) return running;
+        if (wanted is not null) return steam.FirstOrDefault(b => b.Slug == wanted)
+            ?? throw new BottleException($"'{wanted}' isn't a Steam bottle (its recipe doesn't use the steam-client feature).");
+        DateTime LastUsed(Bottle b) => Directory.Exists(b.Layout.Logs)
+            ? Directory.EnumerateFiles(b.Layout.Logs).Select(File.GetLastWriteTimeUtc).DefaultIfEmpty(DateTime.MinValue).Max() : DateTime.MinValue;
+        return steam.Where(b => b.Status == BottleStatus.Ready).OrderByDescending(LastUsed).FirstOrDefault();
+    }
+
     /// <summary>Where the link sits inside a prefix.</summary>
     public static string LinkPath(BottleLayout layout) => Path.Combine(layout.DriveC, "Program Files (x86)", "Steam");
 

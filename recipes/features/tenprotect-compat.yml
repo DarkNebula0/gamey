@@ -10,6 +10,7 @@ name: TenProtect shell compatibility
 description: "Arknights: Endfield's protection layer (tpshell) finds the dispatcher stubs it expects and starts; acts only on the programs named in the gate patch."
 author: Gamey
 kind: feature
+protocol: 1
 version: 1
 scope:
   game:

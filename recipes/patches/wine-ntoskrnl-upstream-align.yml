@@ -8,6 +8,7 @@ name: "Kernel: implementations aligned with upstream Wine"
 description: The kernel functions above behave like current upstream Wine.
 author: Endfield_FineWine (stoicswe)
 kind: patch
+protocol: 1
 version: 1
 scope:
   anticheat: ace

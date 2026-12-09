@@ -12,6 +12,7 @@ name: dbghelp DWARF division by zero (DW_OP_div, DW_OP_mod)
 description: A DWARF expression that divides by zero gives 0 instead of crashing dbghelp (Steam's error reporter crashed on it).
 author: Gamey
 kind: patch
+protocol: 1
 version: 1
 scope: generic
 target: wine

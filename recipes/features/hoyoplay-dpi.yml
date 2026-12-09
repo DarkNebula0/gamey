@@ -14,6 +14,7 @@ name: HoYoPlay display scaling
 description: Gives HoYoPlay, its installer and the game's built-in HoYoverse web pages 200% scaling so they aren't tiny on a Retina screen; the game itself still draws at full resolution.
 author: Gamey
 kind: feature
+protocol: 1
 version: 1
 scope:
   launcher: hoyoplay
