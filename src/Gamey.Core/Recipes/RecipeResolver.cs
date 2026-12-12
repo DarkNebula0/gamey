@@ -19,6 +19,9 @@ public sealed class RecipeResolver
 
     public RecipeResolver(string recipesRoot) => _root = recipesRoot;
 
+    /// <summary>Versions a bottle's lock already has: kept while they still fit the recipe's range, instead of moving to the newest.</summary>
+    public IReadOnlyDictionary<string, FixVersion>? Preferred { get; init; }
+
     private string RuntimesDir => Path.Combine(_root, "runtimes");
     private string FeaturesDir => Path.Combine(_root, "features");
     private string PatchesDir => Path.Combine(_root, "patches");
@@ -44,7 +47,7 @@ public sealed class RecipeResolver
         public List<string> Order { get; } = new();
         public List<PatchReq> PatchRequests { get; } = new();
         public Dictionary<string, HashSet<string>> VisitedFeatures { get; } = new();
-        public Dictionary<string, string> UsedFeatureFiles { get; } = new();
+        public Dictionary<string, (FixVersion Version, VersionRange Range)> UsedFeatureVersions { get; } = new();
         public HashSet<string> VisitedRecipes { get; } = new();
         public string RootKind { get; set; } = KeyHints.Recipe;
         public (string Name, string File, int Line)? EngineChoice { get; set; }
@@ -204,11 +207,11 @@ public sealed class RecipeResolver
     /// <summary>`version:` and `scope:` of a feature, its options' scopes, and its body for locks.</summary>
     private static void CollectFixInfo(YamlMappingNode root, string feature, string path, IncludeNode node, Ctx ctx)
     {
-        int? version = null;
+        FixVersion? version = null;
         if (Child(root, "version") is { } vn)
         {
-            if (vn is YamlScalarNode { Value: { } vt } && int.TryParse(vt, out var v) && v >= 1) version = v;
-            else Report(ctx, node, Severity.Error, "'version' is a whole number from 1 up.", path, Line(vn), "Write it as:  version: 1");
+            if (vn is YamlScalarNode { Value: { } vt } && FixVersion.TryParse(vt, out var v)) version = v;
+            else Report(ctx, node, Severity.Error, "'version' is a number like 1 or 1.2 (major.minor, from 1 up).", path, Line(vn), "Write it as:  version: 1.0");
         }
         // A missing version or scope isn't reported here (small features of one's own don't need them); the shipped recipes
         // must have both, which RecipeStyleTests checks.
@@ -448,33 +451,38 @@ public sealed class RecipeResolver
             ctx.WithoutOptionsSeen.Add($"{name}:{o}");
             options.Remove(o);
         }
-        var pinned = Scalar(m, "version");
-        var pinTag = Scalar(m, "tag");
-        var target = Path.GetFullPath(Path.Combine(FeaturesDir, name + ".yml"));
-        if (pinned is not null)
+        var asked = Scalar(m, "version");
+        if (!VersionRange.TryParse(asked, out var range))
         {
-            if (!int.TryParse(pinned, out var pv) || pv < 1)
-            {
-                Report(ctx, node, Severity.Error, $"'version' of feature {name} is a whole number from 1 up.", fromPath, line, "Write it as:  version: 1");
-                return node;
-            }
-            var older = Path.GetFullPath(Path.Combine(FeaturesDir, $"{name}@{pv}.yml"));
-            if (File.Exists(older)) target = older;
-            else if (File.Exists(target) && LoadMapping(target) is { } cur && Scalar(cur, "version") != pinned)
-            {
-                var have = FeatureVersions(name);
-                Report(ctx, node, Severity.Error, $"Feature {name} has no version {pinned}.", fromPath, line,
-                    $"Available versions: {string.Join(", ", have)}");
-                return node;
-            }
-        }
-        if (ctx.UsedFeatureFiles.TryGetValue(name, out var usedFile) && usedFile != target)
-        {
-            Report(ctx, node, Severity.Error, $"Feature {name} is used in two versions ({Path.GetFileNameWithoutExtension(usedFile)} and {Path.GetFileNameWithoutExtension(target)}).", fromPath, line,
-                "A setup can use one version of a feature; make the 'version:' lines agree.");
+            Report(ctx, node, Severity.Error, $"'{asked}' isn't a version range for feature {name}.", fromPath, line,
+                "Write ^1 (any 1.x), ^1.2 (1.2 or newer 1.x), 1.2 (exactly) or leave it out for the newest.");
             return node;
         }
-        ctx.UsedFeatureFiles[name] = target;
+        var have = FeatureVersions(name);
+        var target = Path.GetFullPath(Path.Combine(FeaturesDir, name + ".yml"));
+        if (have.Count > 0)
+        {
+            var fits = have.Where(h => range.Allows(h.Version)).OrderByDescending(h => h.Version).ToList();
+            if (fits.Count == 0)
+            {
+                Report(ctx, node, Severity.Error, $"Feature {name} has no version that fits {range}.", fromPath, line,
+                    $"Available versions: {string.Join(", ", have.Select(h => h.Version).OrderBy(v => v))}");
+                return node;
+            }
+            var chosen = Preferred?.TryGetValue(name, out var want) == true && fits.FirstOrDefault(f => f.Version == want) is { Path: not null } kept ? kept : fits[0];
+            if (ctx.UsedFeatureVersions.TryGetValue(name, out var used) && used.Version != chosen.Version)
+            {
+                if (range.Allows(used.Version)) chosen = fits.First(f => f.Version == used.Version);
+                else
+                {
+                    Report(ctx, node, Severity.Error, $"Feature {name} is asked for as {used.Range} and as {range}, which no single version fits ({used.Version} was chosen first).", fromPath, line,
+                        "A setup uses one version of a feature; make the 'version:' lines agree.");
+                    return node;
+                }
+            }
+            ctx.UsedFeatureVersions.TryAdd(name, (chosen.Version, range));
+            target = chosen.Path;
+        }
         if (chain.Contains(target))
         {
             var loop = string.Join(" → ", chain.Concat([target]).Select(Path.GetFileNameWithoutExtension));
@@ -506,20 +514,20 @@ public sealed class RecipeResolver
         ctx.VisitedFeatures[name] = new HashSet<string>();
         var child = Visit(File.ReadAllText(target), target, chain, ctx, KeyHints.Feature, use);
         child.Label = options.Count > 0 ? $"{name}  [{string.Join(", ", options)}]" : name;
-        if (pinTag is not null && ctx.Res.FixInfo.TryGetValue("feature:" + name, out var info) && RecipeLock.FeatureTag(info, options) != pinTag)
-            Report(ctx, child, Severity.Error, $"Feature {name} is not the one tagged {pinTag} any more (it is {RecipeLock.FeatureTag(info, options)}).", fromPath, line,
-                "The feature changed since the tag was written. Keep the old variant as features/" + name + "@<version>.yml and pin that 'version:', or update the tag.");
         return child;
     }
 
-    /// <summary>The versions a feature exists in: the current file and every "name@N.yml" next to it.</summary>
-    private int[] FeatureVersions(string name)
+    /// <summary>The versions a feature exists in: the current file and every "name@version.yml" next to it.</summary>
+    private List<(FixVersion Version, string Path)> FeatureVersions(string name)
     {
-        var all = new List<int>();
-        if (LoadMapping(Path.Combine(FeaturesDir, name + ".yml")) is { } cur && int.TryParse(Scalar(cur, "version"), out var v)) all.Add(v);
-        foreach (var f in Directory.EnumerateFiles(FeaturesDir, name + "@*.yml"))
-            if (int.TryParse(Path.GetFileNameWithoutExtension(f)[(name.Length + 1)..], out var o)) all.Add(o);
-        return all.Distinct().Order().ToArray();
+        var all = new List<(FixVersion, string)>();
+        var current = Path.GetFullPath(Path.Combine(FeaturesDir, name + ".yml"));
+        if (File.Exists(current))
+            all.Add((LoadMapping(current) is { } cur && FixVersion.TryParse(Scalar(cur, "version"), out var v) ? v : 1, current));
+        if (Directory.Exists(FeaturesDir))
+            foreach (var f in Directory.EnumerateFiles(FeaturesDir, name + "@*.yml"))
+                if (FixVersion.TryParse(Path.GetFileNameWithoutExtension(f)[(name.Length + 1)..], out var o)) all.Add((o, Path.GetFullPath(f)));
+        return all;
     }
 
     private IncludeNode UseRuntime(string name, YamlMappingNode m, string fromPath, int line, Ctx ctx)

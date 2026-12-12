@@ -116,7 +116,7 @@ public sealed class FixInfo
     public string Kind { get; init; } = KeyHints.Feature;
     public string Name { get; init; } = "";
     public string File { get; init; } = "";
-    public int? Version { get; init; }
+    public FixVersion? Version { get; init; }
     public FixScope? Scope { get; init; }
     public string Body { get; init; } = "";
     public Dictionary<string, string> OptionBodies { get; } = new();
@@ -124,7 +124,7 @@ public sealed class FixInfo
 }
 
 /// <summary>A feature and whether it fits a recipe's game (Mismatch is null when it fits or nothing can be compared).</summary>
-public sealed record FeatureFit(string Name, int? Version, string? Scope, string? Mismatch, bool Used, string Description, IReadOnlyList<OptionFit> Options);
+public sealed record FeatureFit(string Name, FixVersion? Version, string? Scope, string? Mismatch, bool Used, string Description, IReadOnlyList<OptionFit> Options);
 
 public sealed record OptionFit(string Name, string Scope, string? Mismatch, bool Used);
 

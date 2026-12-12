@@ -18,89 +18,89 @@ runtimes:
 features:
   - feature: command-q
     version: 2
-    tag: dccee8702d80
+    hash: dccee8702d80
   - feature: d3dmetal-pso-fix
     version: 1
-    tag: 0ab79365514e
+    hash: 0ab79365514e
   - feature: game-arguments
     version: 1
-    tag: 0a66fa921073
+    hash: 0a66fa921073
   - feature: game-mode
     version: 1
-    tag: dd2729881d37
+    hash: dd2729881d37
   - feature: hoyo-sdk-webview
     version: 1
-    tag: e6092e7fc91a
+    hash: e6092e7fc91a
   - feature: hoyoplay-client
     version: 1
-    tag: 0cf63726deb7
+    hash: 0cf63726deb7
   - feature: hoyoplay-dpi
     version: 1
-    tag: 4d55f5556686
+    hash: 4d55f5556686
   - feature: metal
     version: 1
-    tag: bde781688d2c
+    hash: bde781688d2c
     options: [hud]
   - feature: metalfx-dlss
     version: 1
-    tag: 413200464a71
+    hash: 413200464a71
     options: [nvidia]
   - feature: msync-fixes
     version: 1
-    tag: 1f18c38cca00
+    hash: 1f18c38cca00
   - feature: object-directory-fix
     version: 1
-    tag: b5e8e883b1ca
+    hash: b5e8e883b1ca
   - feature: raw-mouse
     version: 1
-    tag: ed9f98d0a792
+    hash: ed9f98d0a792
   - feature: retina
     version: 1
-    tag: e182be7e499e
+    hash: e182be7e499e
   - feature: rosetta-compat
     version: 1
-    tag: 9247cb6a6e94
+    hash: 9247cb6a6e94
   - feature: shader-warmup
     version: 1
-    tag: daf82e359fd7
+    hash: daf82e359fd7
   - feature: smooth-registry-save
     version: 1
-    tag: 005701ecea43
+    hash: 005701ecea43
 
 patches:
   - patch: wine-d3dkmt-queryregistry
     version: 1
-    tag: 3ac0739b9fc7
+    hash: 3ac0739b9fc7
   - patch: wine-kernelbase-append-game-arguments
     version: 1
-    tag: 89f1601c8ead
+    hash: 89f1601c8ead
   - patch: wine-kernelbase-hide-registry-values
     version: 1
-    tag: 3c3d924a3ba9
+    hash: 3c3d924a3ba9
   - patch: wine-mouselook
     version: 1
-    tag: 4e9d4ab2aff6
+    hash: 4e9d4ab2aff6
   - patch: wine-msync-server-waiter-node
     version: 1
-    tag: 77585d52f2cd
+    hash: 77585d52f2cd
   - patch: wine-msync-waitall-rollback
     version: 1
-    tag: 954453a491a6
+    hash: 954453a491a6
   - patch: wine-ntdll-syscall-log
     version: 1
-    tag: 6954daf1e960
+    hash: 6954daf1e960
   - patch: wine-portable-directory-boolean
     version: 1
-    tag: 9c7f811b1eb8
+    hash: 9c7f811b1eb8
   - patch: wine-server-registry-save
     version: 1
-    tag: 8f89556d5daf
+    hash: 8f89556d5daf
   - patch: wine-v1-canvas
     version: 1
-    tag: 33d57c155761
+    hash: 33d57c155761
   - patch: wine-win32u-display-log
     version: 1
-    tag: 802740252933
+    hash: 802740252933
   - patch: wine-winemac-command-q
     version: 2
-    tag: 704d20b1f03c
+    hash: 704d20b1f03c

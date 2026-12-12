@@ -77,7 +77,7 @@ public class RecipeLockTests : IDisposable
         Edit("features/msync-fixes.yml", "version: 1", "version: 2");
         Edit("endfield-base.yml", "      - frame-latency   #", "      - timestamps\n      - frame-latency   #");
         var r = Resolve(_root, "endfield-steam");
-        Assert.Contains("feature msync-fixes: v1 → v2", r.UntestedChanges);
+        Assert.Contains("feature msync-fixes: 1.0 → 2.0", r.UntestedChanges);
         Assert.Contains(r.UntestedChanges, c => c.StartsWith("feature d3dmetal-pso-fix: options frame-latency → frame-latency, timestamps"));
         Assert.Empty(Resolve(_root, "overwatch-battlenet").UntestedChanges);    // Overwatch uses neither
     }
@@ -106,52 +106,64 @@ public class RecipeLockTests : IDisposable
         Assert.Empty(r.UntestedChanges);
         Edit("features/game-mode.yml", "version: 1", "version: 2");
         var changed = Resolve(_root, "overwatch-battlenet", [new FeatureUse { Name = "precise-mouse" }]);
-        Assert.Equal(["feature game-mode: v1 → v2"], changed.UntestedChanges);
+        Assert.Equal(["feature game-mode: 1.0 → 2.0"], changed.UntestedChanges);
     }
 
-    private ResolveResult ResolveWithRetina(string pin)
+    /// <summary>retina 1.0 is kept as retina@1.0.yml, the current file becomes 1.2 (a newer 1.x) and a 2.0 sits beside them.</summary>
+    private int Versions(string range, params string[] extraVersions)
     {
         var features = Path.Combine(_root, "features");
-        File.Copy(Path.Combine(features, "retina.yml"), Path.Combine(features, "retina@1.yml"));
-        Edit("features/retina.yml", "version: 1", "version: 2");
+        File.Copy(Path.Combine(features, "retina.yml"), Path.Combine(features, "retina@1.0.yml"));
+        foreach (var v in extraVersions)
+        {
+            var text = File.ReadAllText(Path.Combine(features, "retina.yml")).Replace("version: 1", $"version: {v}");
+            File.WriteAllText(Path.Combine(features, $"retina@{v}.yml"), text);
+        }
+        Edit("features/retina.yml", "version: 1", "version: 1.2");
         var file = Path.Combine(_root, "overwatch-battlenet.yml");
-        var text = File.ReadAllText(file).Replace("  - feature: retina\n", "  - feature: retina\n" + pin);
-        return new RecipeResolver(_root).Resolve(text, file);
+        var line = range.Length == 0 ? "" : $"    version: {range}\n";
+        var r = new RecipeResolver(_root).Resolve(File.ReadAllText(file).Replace("  - feature: retina\n", "  - feature: retina\n" + line), file);
+        _last = r;
+        return r.HasErrors ? -1 : RecipeLock.Take(r).Features["retina"].Version.Major * 100 + RecipeLock.Take(r).Features["retina"].Version.Minor;
+    }
+
+    private ResolveResult? _last;
+
+    [Fact]
+    public void Without_a_range_the_newest_version_is_used() => Assert.Equal(102, Versions(""));
+
+    [Fact]
+    public void A_caret_range_takes_the_newest_of_the_same_major() => Assert.Equal(102, Versions("^1", "2.0"));
+
+    [Fact]
+    public void An_exact_version_stays_on_the_older_variant() => Assert.Equal(100, Versions("1.0"));
+
+    [Fact]
+    public void A_version_nothing_fits_is_an_error_that_lists_the_versions()
+    {
+        Assert.Equal(-1, Versions("^3"));
+        var d = Assert.Single(_last!.Diagnostics, d => d.Severity == Severity.Error);
+        Assert.Contains("no version that fits ^3", d.Message);
+        Assert.Contains("1.0, 1.2", d.Hint);
     }
 
     [Fact]
-    public void A_recipe_can_stay_on_an_older_version_of_a_feature()
+    public void A_range_that_isnt_one_is_an_error()
     {
-        var r = ResolveWithRetina("    version: 1\n");
-        Assert.DoesNotContain(r.Diagnostics, d => d.Severity == Severity.Error);
-        Assert.Equal(1, RecipeLock.Take(r).Features["retina"].Version);
-        var newest = ResolveWithRetinaNewest();
-        Assert.Equal(2, RecipeLock.Take(newest).Features["retina"].Version);
-    }
-
-    private ResolveResult ResolveWithRetinaNewest()
-    {
-        var file = Path.Combine(_root, "overwatch-battlenet.yml");
-        return new RecipeResolver(_root).Resolve(File.ReadAllText(file), file);
+        Assert.Equal(-1, Versions("^banana"));
+        Assert.Contains(_last!.Diagnostics, d => d.Severity == Severity.Error && d.Message.Contains("isn't a version range"));
     }
 
     [Fact]
-    public void A_version_a_feature_does_not_have_is_an_error()
+    public void A_locked_version_is_kept_while_it_still_fits()
     {
-        var r = ResolveWithRetina("    version: 7\n");
-        Assert.Contains(r.Diagnostics, d => d.Severity == Severity.Error && d.Message.Contains("no version 7"));
-    }
-
-    [Fact]
-    public void A_tag_that_no_longer_matches_is_an_error()
-    {
-        var ok = ResolveWithRetina("    version: 1\n");
-        var tag = RecipeLock.Take(ok).Features["retina"].Hash;
+        Versions("^1");
         var file = Path.Combine(_root, "overwatch-battlenet.yml");
-        var bad = new RecipeResolver(_root).Resolve(File.ReadAllText(file).Replace("  - feature: retina\n", $"  - feature: retina\n    version: 1\n    tag: {tag}0\n"), file);
-        Assert.Contains(bad.Diagnostics, d => d.Severity == Severity.Error && d.Message.Contains("not the one tagged"));
-        var right = new RecipeResolver(_root).Resolve(File.ReadAllText(file).Replace("  - feature: retina\n", $"  - feature: retina\n    version: 1\n    tag: {tag}\n"), file);
-        Assert.DoesNotContain(right.Diagnostics, d => d.Severity == Severity.Error);
+        var text = File.ReadAllText(file).Replace("  - feature: retina\n", "  - feature: retina\n    version: ^1\n");
+        var kept = new RecipeResolver(_root) { Preferred = new Dictionary<string, FixVersion> { ["retina"] = new FixVersion(1, 0) } }.Resolve(text, file);
+        Assert.Equal(new FixVersion(1, 0), RecipeLock.Take(kept).Features["retina"].Version);
+        var moved = new RecipeResolver(_root) { Preferred = new Dictionary<string, FixVersion> { ["retina"] = new FixVersion(3, 0) } }.Resolve(text, file);
+        Assert.Equal(new FixVersion(1, 2), RecipeLock.Take(moved).Features["retina"].Version);
     }
 
     [Fact]
@@ -161,7 +173,7 @@ public class RecipeLockTests : IDisposable
         var lockFile = RecipeLock.PathFor(_root, "overwatch-battlenet");
         var r = new RecipeResolver(_root).Resolve(File.ReadAllText(lockFile), lockFile);
         var d = Assert.Single(r.Diagnostics);
-        Assert.Contains("feature retina: v1 → v3", d.Message);
+        Assert.Contains("feature retina: 1.0 → 3.0", d.Message);
         Assert.StartsWith("  - feature: retina", File.ReadAllLines(lockFile)[d.Line - 1]);
     }
 

@@ -14,7 +14,7 @@ public sealed class RecipeEntry
     public required string File { get; init; }
     public string? Title { get; init; }
     public string? Description { get; init; }
-    public int? Version { get; init; }
+    public FixVersion? Version { get; init; }
     /// <summary>`scope:` in one line ("generic", "graphics_api: dx12").</summary>
     public string? Scope { get; init; }
     public string? Wip { get; init; }

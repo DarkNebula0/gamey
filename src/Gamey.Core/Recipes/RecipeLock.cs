@@ -4,11 +4,11 @@ using YamlDotNet.RepresentationModel;
 
 namespace Gamey.Core.Recipes;
 
-/// <summary>A feature or patch as a setup uses it: its version, a tag (hash of what it does), and (features) the options switched on.</summary>
-public sealed record LockedFix(int Version, string Hash, IReadOnlyList<string> Options)
+/// <summary>A feature or patch as a setup uses it: its version, a hash of what it does, and (features) the options switched on.</summary>
+public sealed record LockedFix(FixVersion Version, string Hash, IReadOnlyList<string> Options)
 {
     /// <summary>Records compare their option lists by reference, so equality goes through this.</summary>
-    public string Text => $"v{Version} {Hash}" + (Options.Count > 0 ? " " + string.Join(",", Options) : "");
+    public string Text => $"{Version} {Hash}" + (Options.Count > 0 ? " " + string.Join(",", Options) : "");
 }
 
 /// <summary>Everything a setup resolves to that is shared with other games: engine, runtimes, features and patches.</summary>
@@ -46,7 +46,7 @@ public static class RecipeLock
 
     public static string Hash(string text) => Short(Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text))).ToLowerInvariant());
 
-    /// <summary>The tag of a feature as used with these options: a hash of everything that makes it do something.</summary>
+    /// <summary>The hash of a feature as used with these options: a hash of everything that makes it do something.</summary>
     public static string FeatureTag(FixInfo info, IEnumerable<string> options) =>
         Hash(info.Body + string.Concat(options.Distinct().Order(StringComparer.Ordinal).Select(o => $"\noption {o}: " + info.OptionBodies.GetValueOrDefault(o, ""))));
 
@@ -63,10 +63,10 @@ public static class RecipeLock
             if (r.FixInfo.TryGetValue("feature:" + f.Name, out var info))
             {
                 var options = f.Options.Distinct().Order(StringComparer.Ordinal).ToList();
-                s.Features[f.Name] = new LockedFix(info.Version ?? 0, FeatureTag(info, options), options);
+                s.Features[f.Name] = new LockedFix(info.Version ?? 1, FeatureTag(info, options), options);
             }
         foreach (var p in r.Patches)
-            s.Patches[p.Name] = new LockedFix(p.Def.Version ?? 0, Short(p.Def.Source?.Sha256 ?? "none"), []);
+            s.Patches[p.Name] = new LockedFix(p.Def.Version ?? 1, Short(p.Def.Source?.Sha256 ?? "none"), []);
         return s;
     }
 
@@ -83,8 +83,8 @@ public static class RecipeLock
         static string Fix(LockedFix a, LockedFix b)
         {
             var parts = new List<string>();   // other options give another hash by themselves, so the hash only counts with the same options
-            if (a.Version != b.Version) parts.Add($"v{a.Version} → v{b.Version}");
-            else if (a.Hash != b.Hash && a.Options.SequenceEqual(b.Options)) parts.Add($"changed without a new version (still v{a.Version})");
+            if (a.Version != b.Version) parts.Add($"{a.Version} → {b.Version}");
+            else if (a.Hash != b.Hash && a.Options.SequenceEqual(b.Options)) parts.Add($"changed without a new version (still {a.Version})");
             if (!a.Options.SequenceEqual(b.Options)) parts.Add($"options {(a.Options.Count == 0 ? "none" : string.Join(", ", a.Options))} → {(b.Options.Count == 0 ? "none" : string.Join(", ", b.Options))}");
             return string.Join(", ", parts);
         }
@@ -128,7 +128,7 @@ public static class RecipeLock
             sb.Append($"\n{key}:\n");
             foreach (var (k, f) in list)
             {
-                sb.Append($"  - {word}: {k}\n    version: {f.Version}\n    tag: {f.Hash}\n");
+                sb.Append($"  - {word}: {k}\n    version: {f.Version}\n    hash: {f.Hash}\n");
                 if (f.Options.Count > 0) sb.Append($"    options: [{string.Join(", ", f.Options)}]\n");
             }
         }
@@ -176,8 +176,8 @@ public static class RecipeLock
             {
                 string? Field(string key) => item is YamlMappingNode im && im.Children.TryGetValue(new YamlScalarNode(key), out var n) ? (n as YamlScalarNode)?.Value : null;
                 var name = Field(word);
-                if (name is null || !int.TryParse(Field("version"), out var version) || Field("tag") is not { Length: > 0 } tag)
-                { problem = $"{section}: every item needs '{word}', 'version' and 'tag'."; return null; }
+                if (name is null || !FixVersion.TryParse(Field("version"), out var version) || Field("hash") is not { Length: > 0 } tag)
+                { problem = $"{section}: every item needs '{word}', 'version' and 'hash'."; return null; }
                 var options = item is YamlMappingNode om && om.Children.TryGetValue(new YamlScalarNode("options"), out var on) && on is YamlSequenceNode oq
                     ? oq.Children.Select(o => (o as YamlScalarNode)?.Value ?? "").ToList() : [];
                 lockFile.Lines[$"{section}.{name}"] = (int)item.Start.Line;
