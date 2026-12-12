@@ -135,7 +135,7 @@ the patch goes. Measured: 747 of 752 shaders, 4,259 pairs, 14,342 pipelines comp
 - **A game update installed by the game's own launcher** is noticed at the next start from Gamey, not at the moment the
   launcher starts the game: that first run after the update is cold for whatever is new in the update (everything unchanged
   is still cached). Holding the game's own start back for minutes inside the launcher was judged worse than one cold run.
-- **Anything the game does on its own thread** is outside this: loading a scene, an open world streaming in. Measured
-  on Endfield (see the vault): one thread of the game spends one to three seconds in user mode, translated by Rosetta,
-  while the disk, the graphics side and the Wine file layer take a small part of it.
+- **Anything the game does on its own thread** is outside this: loading a scene, an open world streaming in. On
+  Endfield, for example, one game thread spends one to three seconds in user mode, translated by Rosetta, while the disk,
+  the graphics side and the Wine file layer take a small part of it.
 - The helper and the recorder work for DirectX 11 through D3DMetal.

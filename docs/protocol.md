@@ -144,4 +144,3 @@ Setup steps `install:` and `run:` and top-level `scripts` are reserved and repor
    `KeyHints` and the resolver through `gamey lsp`. Only a new **kind of value** (a new list of choices, a new
    placeholder, a new code block like `script: |`) needs a line in `src/Gamey.Core/Language/` (and, for a code block,
    in `vscode-gamey/syntaxes/gamey-embedded.json`).
-5. Mirror the summary in the vault note `Design/Recipe schema.md`.
