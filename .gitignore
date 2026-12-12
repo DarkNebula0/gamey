@@ -8,3 +8,24 @@ dist/
 node_modules/
 *.vsix
 .gamey-edit/
+
+# Nothing taken from a game goes into the repo: scratch work, memory dumps, vmmap snapshots, addresses and tables
+# derived from game memory, Ghidra projects and downloaded tools.
+work/
+*.mem.bin
+*.fixed.bin
+*.core
+*.dmp
+vmmap_*.txt
+*snap*.txt
+*.tsv
+hdr_nodes*.txt
+ptr_hits*.txt
+iat_resolved*
+*.gpr
+*.rep/
+*.gzf
+GhidraMCP*.zip
+
+# personal editor settings (the shared .vscode/extensions.json stays tracked)
+/.vscode/settings.json
