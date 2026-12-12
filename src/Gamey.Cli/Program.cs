@@ -64,7 +64,6 @@ const string Usage = """
       gamey bottle verify <name>                      run the check tests of the bottle's features (e.g. is Metal really usable?)
       gamey bottle list | show <name> | init <name> | setup <name> | recreate <name> | delete <name> [--yes]
       gamey bottle refresh <name>                     take recipe changes into the bottle; keeps the installed programs (recreate wipes them)
-      gamey bottle update <name>                      like refresh, and moves features to the newest version their range allows
       gamey bottle feature add <name> <feature> [--option x]   switch a feature on for this one bottle (other bottles of the recipe stay as they are)
       gamey bottle feature remove <name> <feature>             switch it off again
       gamey bottle debug on|off <name> <tag>…                  debug tags (logging / switches for comparing) for this bottle; any game
@@ -921,13 +920,6 @@ static async Task<int> Bottle_(string[] args, string recipesRoot, Func<string> h
             var refreshed = await service.RefreshAsync(pos(2, "bottle name"), ConsoleCancel.Token);
             PrintRefresh(refreshed);
             PrintFitAndTested(recipesRoot, refreshed.Bottle);
-            return 0;
-        }
-        case "update":
-        {
-            var updated = await service.RefreshAsync(pos(2, "bottle name"), ConsoleCancel.Token, update: true);
-            PrintRefresh(updated);
-            PrintFitAndTested(recipesRoot, updated.Bottle);
             return 0;
         }
         case "debug" when args.Length > 2 && args[2] is "on" or "off":

@@ -19,8 +19,14 @@ public sealed class RecipeResolver
 
     public RecipeResolver(string recipesRoot) => _root = recipesRoot;
 
-    /// <summary>Versions a bottle's lock already has: kept while they still fit the recipe's range, instead of moving to the newest.</summary>
-    public IReadOnlyDictionary<string, FixVersion>? Preferred { get; init; }
+    /// <summary>
+    /// The feature versions to use, overriding the setup's lock (for `recipe bump` and `recipe impact`, which ask what other
+    /// versions would give). Without it, a setup with a lock in recipes/locks/ gets exactly the versions the lock names.
+    /// </summary>
+    public IReadOnlyDictionary<string, FixVersion>? Locked { get; init; }
+
+    /// <summary>Ignore the setup's lock and take the newest version each recipe's range allows ("what would an update give?").</summary>
+    public bool IgnoreLock { get; init; }
 
     private string RuntimesDir => Path.Combine(_root, "runtimes");
     private string FeaturesDir => Path.Combine(_root, "features");
@@ -47,6 +53,7 @@ public sealed class RecipeResolver
         public List<string> Order { get; } = new();
         public List<PatchReq> PatchRequests { get; } = new();
         public Dictionary<string, HashSet<string>> VisitedFeatures { get; } = new();
+        public IReadOnlyDictionary<string, FixVersion>? LockedVersions { get; init; }
         public Dictionary<string, (FixVersion Version, VersionRange Range)> UsedFeatureVersions { get; } = new();
         public HashSet<string> VisitedRecipes { get; } = new();
         public string RootKind { get; set; } = KeyHints.Recipe;
@@ -91,7 +98,7 @@ public sealed class RecipeResolver
     public ResolveResult Resolve(string rootText, string rootPath, IReadOnlyList<FeatureUse> extraFeatures, IReadOnlyList<string> debugTags,
         IReadOnlyCollection<string> withoutOptions)
     {
-        var ctx = new Ctx { Res = new ResolveResult(), WithoutOptions = withoutOptions.ToHashSet() };
+        var ctx = new Ctx { Res = new ResolveResult(), WithoutOptions = withoutOptions.ToHashSet(), LockedVersions = LockedFor(rootPath) };
         ctx.Res.Tree = Visit(rootText, rootPath, new List<string>(), ctx, null, null);
         foreach (var extra in extraFeatures)
         {
@@ -120,6 +127,18 @@ public sealed class RecipeResolver
     }
 
     // ---------------------------------------------------------------- scopes, warm-up, locks
+
+    /// <summary>The versions a setup's lock names, so the same recipe always gives the same features: null when there is no lock to follow.</summary>
+    private IReadOnlyDictionary<string, FixVersion>? LockedFor(string rootPath)
+    {
+        if (Locked is not null) return Locked;
+        if (IgnoreLock) return null;
+        var full = Path.GetFullPath(rootPath);
+        if (!string.Equals(Path.GetDirectoryName(full), Path.GetFullPath(_root).TrimEnd(Path.DirectorySeparatorChar), StringComparison.Ordinal)) return null;
+        var lockPath = RecipeLock.PathFor(_root, Path.GetFileNameWithoutExtension(full));
+        if (!File.Exists(lockPath) || RecipeLock.Read(File.ReadAllText(lockPath), out _) is not { } file) return null;
+        return file.Snapshot.Features.ToDictionary(kv => kv.Key, kv => kv.Value.Version);
+    }
 
     /// <summary>Warns when a feature, an option or a patch is for another game, engine, DirectX version or sync mode than the recipe's.</summary>
     private static void CheckScopes(Ctx ctx)
@@ -476,7 +495,24 @@ public sealed class RecipeResolver
                     $"Available versions: {string.Join(", ", have.Select(h => h.Version).OrderBy(v => v))}");
                 return node;
             }
-            var chosen = Preferred?.TryGetValue(name, out var want) == true && fits.FirstOrDefault(f => f.Version == want) is { Path: not null } kept ? kept : fits[0];
+            (FixVersion Version, string Path) chosen;
+            if (ctx.LockedVersions?.TryGetValue(name, out var locked) == true)
+            {
+                if (have.FirstOrDefault(h => h.Version == locked) is not { Path: not null } lockedFile)
+                {
+                    Report(ctx, node, Severity.Error, $"Feature {name} is locked at {locked}, but there is no file for that version.", fromPath, line,
+                        $"Available versions: {string.Join(", ", have.Select(h => h.Version).OrderBy(v => v))}. Keep the old file as features/{name}@{locked}.yml, or move the lock:  gamey recipe bump <setup> {name}");
+                    return node;
+                }
+                if (!range.Allows(locked))
+                {
+                    Report(ctx, node, Severity.Error, $"Feature {name} is locked at {locked}, which is outside the recipe's {range}.", fromPath, line,
+                        "Change the 'version:' line of the recipe, or lock another version:  gamey recipe bump <setup> " + name);
+                    return node;
+                }
+                chosen = lockedFile;
+            }
+            else chosen = fits[0];
             if (ctx.UsedFeatureVersions.TryGetValue(name, out var used) && used.Version != chosen.Version)
             {
                 if (range.Allows(used.Version)) chosen = fits.First(f => f.Version == used.Version);

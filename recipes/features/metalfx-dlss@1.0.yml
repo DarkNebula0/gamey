@@ -1,0 +1,53 @@
+# ─────────────────────────────────────────────────────────────
+#  MetalFX for DLSS (Apple's nvngx-on-metalfx, part of the Game Porting Toolkit)
+#  Games that support NVIDIA DLSS call nvngx.dll. D3DMetal ships a translation of those calls to
+#  MetalFX as nvngx-on-metalfx.dll; Apple's Read Me says to rename it to nvngx.dll (.so likewise)
+#  and set D3DM_ENABLE_METALFX=1 (macOS 26+). This feature does the rename for its bottles only:
+#  Gamey links the files into {mods}/wine-dlls before each start, WINEDLLPATH points Wine there.
+#  Use (one bottle):  gamey bottle feature add <bottle> metalfx-dlss [--option nvidia]
+# ─────────────────────────────────────────────────────────────
+name: MetalFX for DLSS
+description: Games' NVIDIA DLSS upscaling runs on Apple's MetalFX (Apple's nvngx-on-metalfx as nvngx.dll), for this bottle only.
+author: Gamey
+kind: feature
+protocol: 1
+version: 1
+scope: generic
+
+needs_engine:
+  - d3dmetal
+
+# NVIDIA's Streamline (used by e.g. Overwatch 2) asks the graphics driver where its files are (D3DKMT
+# KMTQAITYPE_QUERYREGISTRY) and drops DLSS when Wine can't answer. This patch answers with WINE_D3DKMT_DRIVERSTORE.
+patches:
+  - patch: wine-d3dkmt-queryregistry
+
+wine_dlls:
+  - name: nvngx.dll
+    from: "{engine}/lib/wine/x86_64-windows/nvngx-on-metalfx.dll"
+    unix: "{engine}/lib/external/libd3dshared.dylib"
+  - name: _nvngx.dll        # the name newer NVIDIA components look for in the driver store
+    from: "{engine}/lib/wine/x86_64-windows/nvngx-on-metalfx.dll"
+    unix: "{engine}/lib/external/libd3dshared.dylib"
+
+environment:
+  WINEDLLPATH: "{engine}/lib/wine:{mods}/wine-dlls"
+  D3DM_ENABLE_METALFX: "1"
+  WINE_D3DKMT_DRIVERSTORE: 'C:\windows\system32'
+
+registry:
+  HKLM\SOFTWARE\NVIDIA Corporation\Global\NGXCore:
+    FullPath: 'C:\windows\system32'
+
+options:
+  nvidia:
+    description: Presents the GPU to the game as an NVIDIA GPU (D3DM_VENDOR_ID=0x10DE); many games offer DLSS only then.
+    environment:
+      D3DM_VENDOR_ID: "0x10DE"
+
+debug:
+  metalfx-off:
+    description: For one run, turns MetalFX off again (D3DM_ENABLE_METALFX=0), so DLSS calls are not available.
+    kind: flag
+    environment:
+      D3DM_ENABLE_METALFX: "0"

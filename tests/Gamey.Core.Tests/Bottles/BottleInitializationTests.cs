@@ -74,24 +74,28 @@ public class BottleInitializationTests : BottleTestBase
     }
 
     [Fact]
-    public async Task The_lock_keeps_a_feature_version_until_the_bottle_is_updated()
+    public async Task A_newer_feature_file_changes_nothing_while_the_setups_lock_names_the_old_version()
     {
         await Service().CreateAsync("ow", "overwatch-steam");
         Assert.Equal("1.0", Service().Get("ow").Lock!.Features.Single(f => f.Name == "metal").Version);
 
-        // metal 1.0 is kept as an older variant; the current file becomes 1.1. The recipe doesn't ask for a range, so 'newest' is allowed to move.
         var features = Path.Combine(Recipes, "features");
         File.Copy(Path.Combine(features, "metal.yml"), Path.Combine(features, "metal@1.0.yml"));
-        var current = File.ReadAllText(Path.Combine(features, "metal.yml"));
-        File.WriteAllText(Path.Combine(features, "metal.yml"), current.Replace("version: 1", "version: 1.1"));
+        File.WriteAllText(Path.Combine(features, "metal.yml"), File.ReadAllText(Path.Combine(features, "metal.yml")).Replace("version: 1", "version: 1.1"));
 
         var refreshed = await Service().RefreshAsync("ow");
-        Assert.Equal("1.0", refreshed.Bottle.Lock!.Features.Single(f => f.Name == "metal").Version);   // kept
+        Assert.Equal("1.0", refreshed.Bottle.Lock!.Features.Single(f => f.Name == "metal").Version);
         Assert.DoesNotContain(refreshed.Changes, c => c.Contains("feature metal"));
 
-        var updated = await Service().RefreshAsync("ow", update: true);
-        Assert.Equal("1.1", updated.Bottle.Lock!.Features.Single(f => f.Name == "metal").Version);
-        Assert.Contains("feature metal 1.0 → 1.1", updated.Changes);
+        // the lock moves (what `gamey recipe bump` does): the next refresh follows it
+        var lockPath = Path.Combine(Recipes, "locks", "overwatch-steam.yml");
+        var text = File.ReadAllText(lockPath);
+        var i = text.IndexOf("feature: metal\n", StringComparison.Ordinal);
+        var j = text.IndexOf("hash:", i, StringComparison.Ordinal);
+        File.WriteAllText(lockPath, text[..i] + text[i..j].Replace("version: 1\n", "version: 1.1\n") + text[j..]);
+        var moved = await Service().RefreshAsync("ow");
+        Assert.Equal("1.1", moved.Bottle.Lock!.Features.Single(f => f.Name == "metal").Version);
+        Assert.Contains("feature metal 1.0 → 1.1", moved.Changes);
     }
 
     [Fact]

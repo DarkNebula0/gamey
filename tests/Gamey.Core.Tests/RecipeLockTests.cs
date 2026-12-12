@@ -95,7 +95,7 @@ public class RecipeLockTests : IDisposable
     [Fact]
     public void A_change_to_shared_native_code_counts()
     {
-        Edit("features/d3dmetal-pso-fix.yml", "#include <stdio.h>", "#include <stdio.h>\n      #include <stdlib.h>");
+        Edit("features/d3dmetal-pso-fix@1.0.yml", "#include <stdio.h>", "#include <stdio.h>\n      #include <stdlib.h>");
         Assert.Contains(Resolve(_root, "endfield-gryphlink").UntestedChanges, c => c.Contains("feature d3dmetal-pso-fix"));
     }
 
@@ -120,6 +120,7 @@ public class RecipeLockTests : IDisposable
             File.WriteAllText(Path.Combine(features, $"retina@{v}.yml"), text);
         }
         Edit("features/retina.yml", "version: 1", "version: 1.2");
+        File.Delete(RecipeLock.PathFor(_root, "overwatch-battlenet"));   // ranges are what decides without a lock
         var file = Path.Combine(_root, "overwatch-battlenet.yml");
         var line = range.Length == 0 ? "" : $"    version: {range}\n";
         var r = new RecipeResolver(_root).Resolve(File.ReadAllText(file).Replace("  - feature: retina\n", "  - feature: retina\n" + line), file);
@@ -154,16 +155,47 @@ public class RecipeLockTests : IDisposable
         Assert.Contains(_last!.Diagnostics, d => d.Severity == Severity.Error && d.Message.Contains("isn't a version range"));
     }
 
-    [Fact]
-    public void A_locked_version_is_kept_while_it_still_fits()
+    private void AddNewerRetina()
     {
-        Versions("^1");
+        var features = Path.Combine(_root, "features");
+        File.Copy(Path.Combine(features, "retina.yml"), Path.Combine(features, "retina@1.0.yml"));
+        Edit("features/retina.yml", "version: 1", "version: 1.2");
+    }
+
+    private ResolveResult ResolveBattlenet(string range = "")
+    {
         var file = Path.Combine(_root, "overwatch-battlenet.yml");
-        var text = File.ReadAllText(file).Replace("  - feature: retina\n", "  - feature: retina\n    version: ^1\n");
-        var kept = new RecipeResolver(_root) { Preferred = new Dictionary<string, FixVersion> { ["retina"] = new FixVersion(1, 0) } }.Resolve(text, file);
-        Assert.Equal(new FixVersion(1, 0), RecipeLock.Take(kept).Features["retina"].Version);
-        var moved = new RecipeResolver(_root) { Preferred = new Dictionary<string, FixVersion> { ["retina"] = new FixVersion(3, 0) } }.Resolve(text, file);
-        Assert.Equal(new FixVersion(1, 2), RecipeLock.Take(moved).Features["retina"].Version);
+        var text = File.ReadAllText(file);
+        if (range.Length > 0) text = text.Replace("  - feature: retina\n", $"  - feature: retina\n    version: {range}\n");
+        return new RecipeResolver(_root).Resolve(text, file);
+    }
+
+    [Fact]
+    public void The_lock_decides_the_version_even_when_a_newer_one_exists()
+    {
+        AddNewerRetina();
+        var r = ResolveBattlenet();
+        Assert.DoesNotContain(r.Diagnostics, d => d.Severity == Severity.Error);
+        Assert.Equal(new FixVersion(1, 0), RecipeLock.Take(r).Features["retina"].Version);
+        Assert.Equal(new FixVersion(1, 2), RecipeLock.Take(new RecipeResolver(_root) { IgnoreLock = true }.Resolve(File.ReadAllText(Path.Combine(_root, "overwatch-battlenet.yml")), Path.Combine(_root, "overwatch-battlenet.yml"))).Features["retina"].Version);
+    }
+
+    [Fact]
+    public void A_locked_version_whose_file_is_gone_is_an_error()
+    {
+        Edit("features/retina.yml", "version: 1", "version: 1.2");   // the 1.0 file was not kept
+        var r = ResolveBattlenet();
+        Assert.Contains(r.Diagnostics, d => d.Severity == Severity.Error && d.Message.Contains("locked at 1.0") && d.Message.Contains("no file"));
+    }
+
+    [Fact]
+    public void A_locked_version_outside_the_recipes_range_is_an_error()
+    {
+        AddNewerRetina();
+        var r = ResolveBattlenet("^2");
+        Assert.Contains(r.Diagnostics, d => d.Severity == Severity.Error && d.Message.Contains("no version that fits ^2"));
+        var r2 = ResolveBattlenet("1.2");
+        Assert.Contains(r2.Diagnostics, d => d.Severity == Severity.Error && d.Message.Contains("outside the recipe's 1.2"));
     }
 
     [Fact]
