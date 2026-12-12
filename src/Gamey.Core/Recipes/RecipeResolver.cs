@@ -313,6 +313,13 @@ public sealed class RecipeResolver
             var featureName = Path.GetFileNameWithoutExtension(path).Split('@')[0];   // "name@1.yml" is an older variant of "name"
             if (isBody)
             {
+                if (kind == KeyHints.Feature && Scalar(root, "extends") is { } extends)
+                {
+                    var parts = extends.Split(' ', 2, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+                    var baseItem = new YamlMappingNode { { "feature", parts.Length > 0 ? parts[0] : "" } };
+                    if (parts.Length > 1) baseItem.Add("version", parts[1]);
+                    node.Children.Add(VisitUse(baseItem, path, chain, ctx));
+                }
                 if (Child(root, "uses") is { } uses)
                 {
                     if (uses is not YamlSequenceNode seq)

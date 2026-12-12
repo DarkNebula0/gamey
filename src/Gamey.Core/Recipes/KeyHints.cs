@@ -34,7 +34,7 @@ public static class KeyHints
     private static Dictionary<string, string[]> Places => new()
     {
         ["@recipe"] = ["name", "description", "author", "kind", "wip", "engine", "game_program", "game_engine", "graphics_api", "uses", "shader_warmup", "wine", "environment", "dll_overrides", "registry", "files", "setup", "launch", "scripts"],
-        ["@feature"] = ["name", "description", "author", "kind", "version", "scope", "uses", "needs_engine", "conflicts", "patches", "tests", "native", "wine_dlls", "debug", "options", "wine", "environment", "dll_overrides", "registry", "files", "setup", "launch", "scripts"],
+        ["@feature"] = ["name", "description", "author", "kind", "version", "scope", "extends", "uses", "needs_engine", "conflicts", "patches", "tests", "native", "wine_dlls", "debug", "options", "wine", "environment", "dll_overrides", "registry", "files", "setup", "launch", "scripts"],
         ["native"] = ["name", "language", "output", "arch", "source"],
         ["shader-warmup"] = ["extractor", "game", "data", "blocks", "version", "jobs", "tiers"],
         ["wine-dll"] = ["name", "from", "unix"],
@@ -118,6 +118,7 @@ public static class KeyHints
         ["game_engine"] = "The game engine the game is made with (unity, unreal, …). Features whose scope names another engine get a warning.",
         ["graphics_api"] = "The DirectX version(s) the game draws with here (dx11, dx12). Features and options whose scope names another one get a warning.",
         ["version"] = "Raise it (1, 2, …) whenever what this feature or patch does changes. Setups that were tested with the old version then say they need testing again.",
+        ["extends"] = "A feature this one builds on, with an optional version range: 'd3dmetal-pso-fix ^1'. The base is applied first, then this file adds or overrides.",
         ["scope"] = "What this is for: 'generic' (any game) or keys like game: Endfield.exe, game_engine: unity, graphics_api: dx11, launcher: battlenet, anticheat: ace. A recipe whose game doesn't match gets a warning.",
         ["tests"] = "Check tests (files in recipes/tests) that prove this feature works. Run them with: gamey bottle verify <bottle>.",
         ["engine"] = "Which Wine to run the game with (a file in recipes/engines). Gamey builds it from source, including the patches your features need.",

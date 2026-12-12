@@ -167,6 +167,30 @@ public class RecipeLockTests : IDisposable
     }
 
     [Fact]
+    public void A_feature_can_extend_a_base_feature_and_both_are_locked()
+    {
+        File.WriteAllText(Path.Combine(_root, "features", "retina-plus.yml"), """
+            name: Retina plus
+            description: Retina and one more setting.
+            author: Gamey
+            kind: feature
+            protocol: 1
+            version: 1
+            scope: generic
+            extends: retina ^1
+            environment:
+              GAMEY_TEST_EXTRA: "1"
+            """);
+        var file = Path.Combine(_root, "overwatch-battlenet.yml");
+        var r = new RecipeResolver(_root).Resolve(File.ReadAllText(file).Replace("  - feature: retina\n", "  - feature: retina-plus\n"), file);
+        Assert.DoesNotContain(r.Diagnostics, d => d.Severity == Severity.Error);
+        var snapshot = RecipeLock.Take(r);
+        Assert.Contains("retina", snapshot.Features.Keys);
+        Assert.Contains("retina-plus", snapshot.Features.Keys);
+        Assert.Contains(r.Effective, e => e.Path == "environment.GAMEY_TEST_EXTRA");
+    }
+
+    [Fact]
     public void A_lock_opened_on_its_own_points_at_the_line_that_changed()
     {
         Edit("features/retina.yml", "version: 1", "version: 3");
