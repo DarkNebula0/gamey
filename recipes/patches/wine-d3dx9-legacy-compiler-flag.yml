@@ -1,9 +1,9 @@
 # ─────────────────────────────────────────────────────────────
-#  Patch wine-d3dx9-legacy-compiler-flag
-#  D3DXSHADER_USE_LEGACY_D3DX9_31_DLL selects SDK 31 compile semantics. TrackMania (modded launch) redirects SDK 30 calls
-#  to SDK 43 and sets it; ignoring it rejects the game's legacy HLSL function target qualifiers.
+#  d3dx9: D3DXSHADER_USE_LEGACY_D3DX9_31_DLL
+#  The flag selects SDK 31 compile semantics. TrackMania redirects SDK 30 calls to SDK 43 and sets it; ignoring it rejects
+#  the game's legacy HLSL function target qualifiers.
 #  Touches: dlls/d3dx9_36/shader.c, dlls/d3dx9_42 and d3dx9_43 Makefile.in (they import wined3d for vkd3d_D3DCompile2VKD3D)
-#  Ported from vakesz/TrackMania-MacOS (patches/wine/0007) to Wine 12.0-rc1; written for Gamey.
+#  Ported from vakesz/TrackMania-MacOS (patches/wine/0007) to Wine 12.0-rc1.
 # ─────────────────────────────────────────────────────────────
 name: "d3dx9: honor D3DXSHADER_USE_LEGACY_D3DX9_31_DLL in D3DXCompileShader"
 description: D3DXCompileShader accepts the legacy 3.1 compiler flag that modded TrackMania passes, so its legacy HLSL function targets compile.

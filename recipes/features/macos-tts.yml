@@ -1,10 +1,7 @@
 # ─────────────────────────────────────────────────────────────
 #  Text-to-speech with macOS voices
-#  Any game that reads text aloud through Windows SAPI speaks with Apple's voices
-#  (Overwatch 2's text-to-speech chat is where it was tested). Needs two engine patches, so Gamey builds a special engine; the
-#  voices are registered by `gamey bottle init`.
-#  How it works and how to pick a voice: docs/macos-tts.md
-#  Use:  - feature: macos-tts
+#  Games that read text through Windows SAPI speak with Apple's voices. Needs two engine patches; the voices are
+#  registered by `gamey bottle init`. Pick a voice: docs/macos-tts.md
 # ─────────────────────────────────────────────────────────────
 name: Text-to-speech with macOS voices
 description: Text that games read aloud through Windows speech (SAPI) is spoken by the voices installed on the Mac.

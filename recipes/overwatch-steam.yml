@@ -1,6 +1,5 @@
 # ─────────────────────────────────────────────────────────────
-#  Overwatch 2 – via Steam
-#  The shared Overwatch setup, started through Steam (one Steam shared by all Steam games).
+#  Overwatch 2 - via Steam
 #  Use:  gamey bottle create <name> --recipe overwatch-steam
 # ─────────────────────────────────────────────────────────────
 name: Overwatch 2 (Steam)

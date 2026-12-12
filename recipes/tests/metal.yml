@@ -1,11 +1,8 @@
 # ─────────────────────────────────────────────────────────────
 #  Metal check
-#  Answers, with evidence, "is Metal available and usable in this bottle?"
-#  A program runs inside the bottle and reports what Direct3D really gets; the Mac side looks at the files,
-#  at the running process and at the developer tools. It also runs the same program on plain Wine, so a pass
-#  can't be a false alarm.
-#
-#  Run it with:   gamey test run metal --bottle <bottle>
+#  Is Metal available and usable in this bottle? A program inside the bottle reports what Direct3D really gets, the Mac
+#  side looks at files, the process and developer tools, and the same program runs on plain Wine so a pass isn't a false alarm.
+#  Run:  gamey test run metal --bottle <bottle>
 # ─────────────────────────────────────────────────────────────
 name: Metal is available and usable
 description: Proves that Apple's D3DMetal is in the bottle, loaded, and drawing on the GPU – and shows whether the Metal developer tools work.

@@ -1,9 +1,9 @@
 # ─────────────────────────────────────────────────────────────
-#  Patch wine-ntdll-rosetta-nop-privinstr
-#  Rosetta 2 faults on multi-byte NOPs (0F 1F, emitted by VMProtect) and reports mov reg,crN
-#  as invalid opcode; the NOPs are skipped and the fault becomes EXCEPTION_PRIV_INSTRUCTION.
+#  ntdll: Rosetta faults on multi-byte NOPs and mov reg,crN
+#  Rosetta 2 faults on NOPs like 0F 1F (VMProtect emits them) and reports mov reg,crN as an invalid opcode; the NOPs are
+#  skipped and the fault becomes EXCEPTION_PRIV_INSTRUCTION.
 #  Touches: dlls/ntdll/unix/signal_x86_64.c
-#  Endfield_FineWine's stage1-macos/0001 (stoicswe), rebased by Gamey onto wine-ntdll-syscall-log.
+#  From Endfield_FineWine stage1-macos/0001 (stoicswe), rebased onto wine-ntdll-syscall-log.
 # ─────────────────────────────────────────────────────────────
 name: "ntdll: Rosetta 2 NOP and privileged-instruction faults"
 description: Protected games run past the NOPs Rosetta rejects, and anti-cheat drivers get the same fault as on a real CPU (ACE "driver error 13").

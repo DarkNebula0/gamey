@@ -1,9 +1,7 @@
 # ─────────────────────────────────────────────────────────────
-#  FEX-Emu tuning (32-bit x86 games on native Apple silicon Wine)
-#  Every option is off until chosen; FEX reads FEX_<OPTION> from the process environment (FEXCore Config.json).
-#  Try one run:   gamey start <bottle> --try fex-tuning:no-tso,no-smc-checks
-#  Keep for a bottle: gamey bottle feature add <bottle> fex-tuning --option no-tso
-#  Use:  - feature: fex-tuning
+#  FEX-Emu tuning
+#  Options set FEX_<OPTION> in the process environment (FEXCore Config.json); all off until chosen.
+#  Try:  gamey start <bottle> --try fex-tuning:no-tso,no-smc-checks
 # ─────────────────────────────────────────────────────────────
 name: FEX-Emu tuning
 description: Switches for FEX-Emu's speed/accuracy trade-offs when it runs a 32-bit game on Apple silicon; each one is off until chosen.

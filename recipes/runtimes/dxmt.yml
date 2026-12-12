@@ -1,8 +1,6 @@
 # ─────────────────────────────────────────────────────────────
 #  DXMT (example entry)
-#  DirectX 11 → Metal. The version, link and checksum still need checking
-#  before real use.
-#  Use:  - runtime: dxmt
+#  DirectX 11 to Metal. Version, link and checksum still need checking before real use.
 # ─────────────────────────────────────────────────────────────
 name: DXMT
 description: Open-source translator from DirectX 11 to Metal. Often smoother than D3DMetal in DirectX 11 games.

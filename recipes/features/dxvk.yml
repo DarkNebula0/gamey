@@ -1,9 +1,7 @@
 # ─────────────────────────────────────────────────────────────
-#  DXVK – DirectX 9 on Vulkan (MoltenVK)
-#  D3DMetal can't draw DirectX 9. DXVK translates it to Vulkan, and the engine's
-#  MoltenVK turns that into Metal. The DLLs come from runtimes/dxvk.yml (32-bit ones,
-#  into syswow64); Wine prefers them over its own wined3d.
-#  Use:  - feature: dxvk
+#  DXVK
+#  DirectX 9 on Vulkan (the engine's MoltenVK turns that into Metal), for games D3DMetal can't draw.
+#  The 32-bit DLLs come from runtimes/dxvk.yml and go into syswow64.
 # ─────────────────────────────────────────────────────────────
 name: DXVK (DirectX 9 on Vulkan)
 description: Draws DirectX 9 games through DXVK and MoltenVK instead of Wine's own OpenGL-based wined3d.

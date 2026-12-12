@@ -1,7 +1,6 @@
 # ─────────────────────────────────────────────────────────────
-#  TrackMania Nations Forever – Apple silicon (standalone)
-#  Native ARM64 Wine 12.0-rc1: the 32-bit game runs through FEX-Emu (x86 emulator),
-#  DirectX 9 goes straight to Metal through mtld3d. No Rosetta.
+#  TrackMania Nations Forever - Apple silicon (standalone)
+#  Native ARM64 Wine 12.0-rc1: the 32-bit game runs through FEX-Emu, DirectX 9 goes to Metal through mtld3d. No Rosetta.
 # ─────────────────────────────────────────────────────────────
 name: TrackMania Nations Forever (Apple silicon)
 description: TrackMania Nations Forever on native Apple silicon Wine, with FEX-Emu for the 32-bit game and mtld3d (DirectX 9 straight to Metal).

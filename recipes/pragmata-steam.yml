@@ -1,6 +1,5 @@
 # ─────────────────────────────────────────────────────────────
-#  PRAGMATA – via Steam
-#  The shared PRAGMATA setup, started through the one Steam all Steam games share.
+#  PRAGMATA - via Steam
 #  Use:  gamey bottle create <name> --recipe pragmata-steam
 # ─────────────────────────────────────────────────────────────
 name: PRAGMATA (Steam)

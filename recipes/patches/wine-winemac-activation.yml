@@ -1,8 +1,7 @@
 # ─────────────────────────────────────────────────────────────
-#  Patch wine-winemac-activation
 #  Precise mouse timing, HID reading, AppKit loop switch and activation fixes.
 #  Touches: dlls/winemac.drv (16 files)
-#  From Recall (AsherJN), pinned by URL and sha256.
+#  From Recall (AsherJN).
 # ─────────────────────────────────────────────────────────────
 # Mouse/keyboard parts (all switched by environment variables, see features/precise-mouse.yml):
 #   WINEMAC_INPUT_VARIANT   precise = real event times, a report goes out as soon as the interval passed,

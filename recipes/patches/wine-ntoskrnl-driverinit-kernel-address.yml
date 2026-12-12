@@ -1,8 +1,7 @@
 # ─────────────────────────────────────────────────────────────
-#  Patch wine-ntoskrnl-driverinit-kernel-address
 #  Calls DriverInit with bits 48-63 of the return address set (fixes KeBugCheckEx 0x65636157).
 #  Touches: dlls/ntoskrnl.exe/instr.c, dlls/ntoskrnl.exe/ntoskrnl.c
-#  From Endfield_FineWine (stoicswe), pinned by URL and sha256.
+#  From Endfield_FineWine (stoicswe).
 # ─────────────────────────────────────────────────────────────
 name: "Kernel: DriverInit called from a kernel address"
 description: ACE-CORE sees itself started by the kernel and does not stop the game with a bug check at start.

@@ -1,9 +1,7 @@
 # ─────────────────────────────────────────────────────────────
 #  MoltenVK (DXVK-MacOS build)
-#  The MoltenVK that metalsharp/DXVK-MacOS v3.1.1-macos.5 is built to run on (itself built by
-#  metalsharp/VKD3D-Proton-MacOS). Stock MoltenVK cannot give DXVK the Vulkan features it requires
-#  (geometryShader). Third-party code, pinned by sha256. Goes into the engine's lib folder: bottles that
-#  use it run on a copy of the engine with this libMoltenVK.dylib merged in (free on APFS).
+#  The MoltenVK that metalsharp/DXVK-MacOS v3.1.1-macos.5 is built for; stock MoltenVK lacks geometryShader, which DXVK
+#  requires. Third-party, pinned by sha256. Bottles using it run on an engine copy with this libMoltenVK.dylib merged in.
 #  Use:  - runtime: moltenvk-macos
 #          version: "3.1.1-macos.5"
 # ─────────────────────────────────────────────────────────────

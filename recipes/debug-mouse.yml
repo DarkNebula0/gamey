@@ -1,11 +1,8 @@
 # ─────────────────────────────────────────────────────────────
-#  Debug bottle – mouse
-#  A small bottle with no game and no launcher, for running the mouse test.
-#  It builds on the Overwatch setup, so it uses the very same engine:
-#  nothing extra to build.
-#
-#  gamey bottle create debug-mouse --recipe debug-mouse
-#  gamey test run mouse-input --bottle debug-mouse
+#  Debug - mouse
+#  A bottle with no game or launcher, on the Overwatch engine, for the mouse test:
+#    gamey bottle create debug-mouse --recipe debug-mouse
+#    gamey test run mouse-input --bottle debug-mouse
 # ─────────────────────────────────────────────────────────────
 name: Debug – mouse
 description: Test bottle for mouse input. No game, same engine as the Overwatch recipes.

@@ -1,8 +1,7 @@
 # ─────────────────────────────────────────────────────────────
-#  Arknights: Endfield – shared setup
-#  Everything both versions of the game need (GRYPHLINK and Steam): the ACE anti-cheat,
-#  its protection layer, and the D3DMetal → MetalFX stack from Overwatch 2 (the game runs DirectX 11).
-#  The game recipes build on this one, so fix things here once.
+#  Arknights: Endfield - shared setup
+#  What the GRYPHLINK and Steam versions share: ACE anti-cheat, its protection layer, and Overwatch's D3DMetal -> MetalFX
+#  stack (the game runs DirectX 11).
 # ─────────────────────────────────────────────────────────────
 name: "Arknights: Endfield – shared setup"
 description: "ACE anti-cheat, protection layer, DirectX 11 on Metal with MetalFX, raw mouse input and Game Mode for Arknights: Endfield."

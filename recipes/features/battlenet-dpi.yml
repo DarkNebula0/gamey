@@ -1,8 +1,7 @@
 # ─────────────────────────────────────────────────────────────
 #  Battle.net display scaling
-#  Battle.net gets 200% scaling (WINE_APP_DPI) so it is readable on Retina screens,
-#  while the game keeps 100%. Needs the win32u-display-log patch (engine build).
-#  Use:  - feature: battlenet-dpi
+#  200% scaling (WINE_APP_DPI) for Battle.net so it is readable on Retina; the game keeps 100%.
+#  Needs the win32u-display-log patch.
 # ─────────────────────────────────────────────────────────────
 name: Battle.net display scaling
 description: Gives Battle.net its own 200% scaling so it isn't tiny on a Retina screen, while the game keeps 100%.

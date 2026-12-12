@@ -1,9 +1,7 @@
 # ─────────────────────────────────────────────────────────────
-#  CodeWeavers Wine 26.3 built from source.
-#  Gamey downloads CodeWeavers' open source with the patches for the 
-#  features in the recipes ask for, builds the libraries Wine needs,
-#  and puts the result into <storage>/engines/. The paid CrossOver
-#  app is not used. Run:  gamey engine build --recipe <your recipe>
+#  CodeWeavers Wine 26.3
+#  Built from CodeWeavers' open source with the patches the recipe's features need.
+#  Build:  gamey engine build --recipe <recipe>
 # ─────────────────────────────────────────────────────────────
 name: CodeWeavers Wine 26.3
 description: Wine 11.0 from CodeWeavers' open CrossOver 26.3 sources, built for Intel (x86_64) and run under Rosetta like CrossOver does.

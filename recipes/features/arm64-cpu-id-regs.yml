@@ -1,8 +1,7 @@
 # ─────────────────────────────────────────────────────────────
-#  ARM64 CPU ID registers (macOS)
-#  Lets programs read CTR_EL0 and DCZID_EL0 on Apple silicon Wine; macOS traps those reads.
-#  FEX-Emu's WoW64 module needs CTR_EL0 to start. Only for engines of base wine-12.0-rc1.
-#  Use:  - feature: arm64-cpu-id-regs
+#  ARM64 CPU ID registers
+#  Lets programs read CTR_EL0 and DCZID_EL0 on Apple silicon Wine (macOS traps those reads); FEX-Emu needs CTR_EL0.
+#  Only for engines based on wine-12.0-rc1.
 # ─────────────────────────────────────────────────────────────
 name: ARM64 CPU ID registers
 description: Wine answers reads of CTR_EL0 and DCZID_EL0 itself on Apple silicon, which FEX-Emu needs to start.

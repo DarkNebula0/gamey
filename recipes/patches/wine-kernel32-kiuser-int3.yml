@@ -1,8 +1,7 @@
 # ─────────────────────────────────────────────────────────────
-#  Patch wine-kernel32-kiuser-int3
 #  GetProcAddress hands KiUserApcDispatcher/KiUserCallbackDispatcher lookups int3 stubs (tpshell workaround).
 #  Touches: dlls/kernel32/module.c
-#  From Endfield_FineWine (stoicswe), pinned by URL and sha256.
+#  From Endfield_FineWine (stoicswe).
 # ─────────────────────────────────────────────────────────────
 name: "kernel32: int3 stubs for the KiUser dispatchers"
 description: Endfield's protection layer finds the dispatcher stubs it expects and starts.

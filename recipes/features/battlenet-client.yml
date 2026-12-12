@@ -1,8 +1,6 @@
 # ─────────────────────────────────────────────────────────────
 #  Battle.net client settings
-#  Battle.net draws its window with the CPU in Wine (SwiftShader); these launch flags
-#  make that work. Launcher feature: use it in a Battle.net game recipe.
-#  Use:  - feature: battlenet-client
+#  Launch flags that make Battle.net's CPU-drawn (SwiftShader) window work. Use in a Battle.net game recipe.
 # ─────────────────────────────────────────────────────────────
 name: Battle.net client settings
 description: Starts Battle.net with the graphics settings that work in Wine (it draws on the CPU).

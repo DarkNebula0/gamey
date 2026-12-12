@@ -1,7 +1,6 @@
 # ─────────────────────────────────────────────────────────────
-#  Arknights: Endfield – via GRYPHLINK
-#  The shared Endfield setup plus Gryphline's own launcher (installer pinned by hash).
-#  The launcher installs and updates the game and starts it as the game expects.
+#  Arknights: Endfield - via GRYPHLINK
+#  The shared setup plus Gryphline's launcher (installer pinned by hash), which installs, updates and starts the game.
 #  Use:  gamey bottle create <name> --recipe endfield-gryphlink
 # ─────────────────────────────────────────────────────────────
 name: "Arknights: Endfield (GRYPHLINK)"

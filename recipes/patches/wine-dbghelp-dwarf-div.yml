@@ -1,12 +1,9 @@
 # ─────────────────────────────────────────────────────────────
-#  Patch wine-dbghelp-dwarf-div
-#  dbghelp's DWARF reader evaluates DW_OP_div / DW_OP_mod with whatever the expression leaves on its stack, so an
-#  expression that divides by 0 (debug info it can't fully read) made dbghelp itself fault with "division by zero".
-#  Any program that reads the debug info of Wine's own DLLs to show a stack – Steam's error reporter, winedbg –
-#  crashed that way. A zero divisor now gives 0 (the expression is useless then anyway). Both copies of the code
-#  (location expressions and the call-frame unwinder).
+#  dbghelp: a zero divisor in a DWARF expression gives 0
+#  DW_OP_div / DW_OP_mod on an expression that divides by 0 made dbghelp fault itself, so every program reading the debug
+#  info of Wine's DLLs to show a stack (Steam's error reporter, winedbg) crashed. Both copies of the code are fixed.
 #  Touches: dlls/dbghelp/dwarf.c
-#  Written for Gamey; the diff is inline below, pinned by hash.
+#  Written by Gamey.
 # ─────────────────────────────────────────────────────────────
 name: dbghelp DWARF division by zero (DW_OP_div, DW_OP_mod)
 description: A DWARF expression that divides by zero gives 0 instead of crashing dbghelp (Steam's error reporter crashed on it).

@@ -1,14 +1,7 @@
 # ─────────────────────────────────────────────────────────────
 #  HoYoPlay display scaling
-#  HoYoverse's launcher (its Qt installer, which restarts itself as install_tmp, and the
-#  CEF-based HYP.exe with its updater) gets 200% scaling
-#  (WINE_APP_DPI) so it is readable with Retina mode on. Same approach as battlenet-dpi
-#  and gryphlink-dpi.
-#  The game ({game_program}) gets 200% too: the HoYoverse SDK's web pages inside the game
-#  (age check, codes) size themselves by DPI and were tiny at 100%; Unity draws in real
-#  pixels, so the game stays sharp (checked with Petit Planet).
-#  Needs the win32u-display-log patch (engine build).
-#  Use:  - feature: hoyoplay-dpi
+#  200% scaling (WINE_APP_DPI) for HoYoPlay's installer and HYP.exe, and for the game: the SDK's web pages size by DPI
+#  and were tiny at 100%, while Unity draws in real pixels and stays sharp. Needs the win32u-display-log patch.
 # ─────────────────────────────────────────────────────────────
 name: HoYoPlay display scaling
 description: Gives HoYoPlay, its installer and the game's built-in HoYoverse web pages 200% scaling so they aren't tiny on a Retina screen; the game itself still draws at full resolution.

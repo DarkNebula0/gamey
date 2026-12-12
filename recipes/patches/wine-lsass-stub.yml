@@ -1,8 +1,7 @@
 # ─────────────────────────────────────────────────────────────
-#  Patch wine-lsass-stub
-#  Adds programs/lsass and starts it from wineboot.
-#  Touches: , programs/lsass, programs/wineboot
-#  From Endfield_FineWine (stoicswe), pinned by URL and sha256.
+#  Adds programs/lsass and starts it from wineboot
+#  Touches: programs/lsass, programs/wineboot
+#  From Endfield_FineWine (stoicswe).
 # ─────────────────────────────────────────────────────────────
 name: lsass.exe stub started by wineboot
 description: An lsass.exe process exists, as on Windows, which ACE-CORE looks for before it starts.

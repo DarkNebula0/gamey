@@ -1,7 +1,6 @@
 # ─────────────────────────────────────────────────────────────
-#  PRAGMATA – shared setup
-#  Everything every PRAGMATA bottle needs (so far only the Steam one).
-#  Capcom's RE Engine game, DirectX 12, so Apple's D3DMetal draws it.
+#  PRAGMATA - shared setup
+#  Capcom's RE Engine game, DirectX 12 on D3DMetal.
 # ─────────────────────────────────────────────────────────────
 name: PRAGMATA – shared setup
 description: Metal graphics, Rosetta tweaks, raw mouse input and Game Mode for PRAGMATA.

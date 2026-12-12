@@ -1,7 +1,6 @@
 # ─────────────────────────────────────────────────────────────
-#  Overwatch 2 – via Battle.net
-#  The shared Overwatch setup plus the Battle.net launcher (installer pinned by hash,
-#  its launch flags and scaling).
+#  Overwatch 2 - via Battle.net
+#  The shared setup plus the Battle.net launcher (installer pinned by hash, launch flags, scaling).
 #  Use:  gamey bottle create <name> --recipe overwatch-battlenet
 # ─────────────────────────────────────────────────────────────
 name: Overwatch 2 (Battle.net)

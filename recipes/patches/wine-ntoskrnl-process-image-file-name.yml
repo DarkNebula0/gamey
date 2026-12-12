@@ -1,8 +1,7 @@
 # ─────────────────────────────────────────────────────────────
-#  Patch wine-ntoskrnl-process-image-file-name
 #  Implements PsGetProcessImageFileName (WineHQ bug 59411).
 #  Touches: dlls/ntoskrnl.exe
-#  From Endfield_FineWine (stoicswe), pinned by URL and sha256.
+#  From Endfield_FineWine (stoicswe).
 # ─────────────────────────────────────────────────────────────
 name: "Kernel: PsGetProcessImageFileName"
 description: Drivers can read a process's program name, which ACE checks for every process.

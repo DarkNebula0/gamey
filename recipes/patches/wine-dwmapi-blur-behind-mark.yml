@@ -1,8 +1,7 @@
 # ─────────────────────────────────────────────────────────────
-#  Patch wine-dwmapi-blur-behind-mark
 #  DwmEnableBlurBehindWindow marks the window with a property and pokes the driver.
 #  Touches: dlls/dwmapi/dwmapi_main.c
-#  From Endfield_FineWine (stoicswe), pinned by URL and sha256.
+#  From Endfield_FineWine (stoicswe).
 # ─────────────────────────────────────────────────────────────
 name: "dwmapi: tell the Mac driver about blur-behind"
 description: Windows that ask for blur-behind are marked so the Mac driver draws them see-through.

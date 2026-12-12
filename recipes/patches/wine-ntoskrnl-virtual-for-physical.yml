@@ -1,8 +1,7 @@
 # ─────────────────────────────────────────────────────────────
-#  Patch wine-ntoskrnl-virtual-for-physical
 #  Semi-stub for MmGetVirtualForPhysical (identity mapping).
 #  Touches: dlls/ntoskrnl.exe/ntoskrnl.c, dlls/ntoskrnl.exe/ntoskrnl.exe.spec
-#  From Endfield_FineWine (stoicswe), pinned by URL and sha256.
+#  From Endfield_FineWine (stoicswe).
 # ─────────────────────────────────────────────────────────────
 name: "Kernel: MmGetVirtualForPhysical semi-stub"
 description: Drivers that translate physical to virtual addresses get an answer instead of an abort.

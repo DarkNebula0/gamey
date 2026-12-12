@@ -1,11 +1,10 @@
 # ─────────────────────────────────────────────────────────────
-#  Wine 12.0-rc1 for Apple silicon – built from source on this Mac
-#  Upstream Wine (no CodeWeavers changes), native ARM64 since Wine 11.23 (needs macOS 27).
-#  32-bit x86 Windows programs run through WoW64 with FEX-Emu as the x86 emulator
-#  (Wine ships none), DirectX through MoltenVK (Vulkan) for DXVK.
-#  Signed with YOUR Apple identity and a provisioning profile that grants
-#  com.apple.developer.cross-architecture-support (Gamey's settings.yml); ad hoc it crashes at launch.
-#  Run:  gamey engine build --recipe <your recipe>
+#  Wine 12.0-rc1 for Apple silicon
+#  Upstream Wine, native ARM64 since 11.23 (needs macOS 27). 32-bit x86 programs run through WoW64 with FEX-Emu;
+#  DirectX goes through MoltenVK for DXVK.
+#  Signed with your Apple identity and a provisioning profile granting com.apple.developer.cross-architecture-support
+#  (settings.yml); ad hoc it crashes at launch.
+#  Build:  gamey engine build --recipe <recipe>
 # ─────────────────────────────────────────────────────────────
 name: Wine 12.0-rc1 (Apple silicon)
 description: Upstream Wine 12.0-rc1 built natively for Apple silicon, with FEX-Emu for 32-bit x86 games and MoltenVK for Vulkan.

@@ -1,8 +1,7 @@
 # ─────────────────────────────────────────────────────────────
-#  Patch wine-ntoskrnl-process-object-fixes
 #  Fixes create_process_object (the fields added above).
 #  Touches: dlls/ntoskrnl.exe/ntoskrnl.c
-#  From Endfield_FineWine (stoicswe), pinned by URL and sha256.
+#  From Endfield_FineWine (stoicswe).
 # ─────────────────────────────────────────────────────────────
 name: "Kernel: process object fixes"
 description: Process objects that drivers see are filled in correctly.

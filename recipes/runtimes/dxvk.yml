@@ -1,9 +1,7 @@
 # ─────────────────────────────────────────────────────────────
 #  DXVK
-#  DirectX 8/9/10/11 → Vulkan, on the Mac through MoltenVK (the engine must provide vulkan).
-#  Open source (zlib licence): Gamey downloads the pinned release itself.
-#  Only the 32-bit DLLs for now (they go into the bottle's syswow64): 32-bit DirectX 9 games
-#  like TrackMania Nations Forever. 64-bit ones need an x86_64 or ARM64EC-capable engine.
+#  DirectX 8-11 to Vulkan through MoltenVK (the engine must provide vulkan); zlib licence, downloaded and pinned.
+#  Only the 32-bit DLLs (into syswow64) for now, e.g. 32-bit DirectX 9 games; 64-bit needs an x86_64 or ARM64EC engine.
 #  Use:  - runtime: dxvk
 #          version: "3.2.1"
 #          options: [dx9]

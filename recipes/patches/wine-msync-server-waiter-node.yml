@@ -1,8 +1,7 @@
 # ─────────────────────────────────────────────────────────────
-#  Patch wine-msync-server-waiter-node
 #  add_tid() skips a thread that is already listed.
 #  Touches: server/msync.c
-#  From Endfield_FineWine (stoicswe), pinned by URL and sha256.
+#  From Endfield_FineWine (stoicswe).
 # ─────────────────────────────────────────────────────────────
 name: "msync: one waiter node per thread in wineserver"
 description: wineserver no longer grows by about 1 MB a second while a game waits on rarely signalled objects.

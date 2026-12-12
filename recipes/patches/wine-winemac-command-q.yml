@@ -1,11 +1,9 @@
 # ─────────────────────────────────────────────────────────────
-#  Patch wine-winemac-command-q
-#  Wine puts its Quit menu item on Command-Option-Q, so a plain Command-Q reaches the Windows
-#  program as a key press and closes nothing. With WINEMAC_COMMAND_Q=1 the item answers to
-#  Command-Q, except in the programs named in WINEMAC_COMMAND_Q_EXCEPT ("Game.exe;Other.exe").
-#  Quit is Wine's own (WM_QUERYENDSESSION/WM_ENDSESSION, then the program ends); launchers refuse it
-#  to stay in the tray, so WINEMAC_COMMAND_Q_FORCE=1 ends them anyway after WM_ENDSESSION (they can save).
-#  Read when a program starts, so it can change from one start to the next. Off when unset.
+#  winemac: Command-Q quits the program
+#  Wine puts Quit on Command-Option-Q, so a plain Command-Q reaches the game as a key press. WINEMAC_COMMAND_Q=1 moves it
+#  to Command-Q, except for programs in WINEMAC_COMMAND_Q_EXCEPT ("Game.exe;Other.exe"). Quit is Wine's own
+#  (WM_QUERYENDSESSION/WM_ENDSESSION); WINEMAC_COMMAND_Q_FORCE=1 ends launchers that refuse it to stay in the tray.
+#  Read at program start; off when unset.
 #  Touches: dlls/winemac.drv (cocoa_app.m, dllmain.c, macdrv_cocoa.h, macdrv_main.c)
 #  Written by Gamey.
 # ─────────────────────────────────────────────────────────────

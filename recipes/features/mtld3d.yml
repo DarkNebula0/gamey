@@ -1,9 +1,8 @@
 # ─────────────────────────────────────────────────────────────
-#  mtld3d – DirectX 9 on Metal
-#  Draws DirectX 9 (and, for 32-bit games, 8) with Metal directly instead of through DXVK and MoltenVK: one translation
-#  step, fixed-function lighting included, a shader and pipeline cache next to the game. The DLLs come from the runtimes
-#  mtld3d (engine) and mtld3d-prefix (bottle). The Wine must publish winemac's Metal table: also use the feature
-#  metal-d3d-host. Needs an arm64 Wine on macOS 26.4+ (Apple silicon).
+#  mtld3d - DirectX 9 on Metal
+#  Draws DirectX 9 (and 8 for 32-bit games) directly with Metal, no DXVK or MoltenVK, with a shader and pipeline cache
+#  next to the game. The DLLs come from the runtimes mtld3d and mtld3d-prefix. Needs metal-d3d-host and an arm64 Wine
+#  on macOS 26.4+.
 #  Use:  - feature: metal-d3d-host
 #        - feature: mtld3d
 # ─────────────────────────────────────────────────────────────

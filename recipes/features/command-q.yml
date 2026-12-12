@@ -1,14 +1,9 @@
 # ─────────────────────────────────────────────────────────────
 #  Command-Q
 #  Wine quits with Command-Option-Q; a plain Command-Q reaches the game as a key press.
-#  Option "on": Command-Q quits the program in front (game or launcher), the Mac way.
-#  "not-in-game": the game itself ignores it (shooters), its launcher still quits.
-#  The patch is always in the engine and idle until "on", so switching needs no engine
-#  build and works from the next start of a program:
-#    gamey bottle feature add <bottle> command-q --option on [--option not-in-game]
-#    gamey bottle feature remove <bottle> command-q   (or the switch in the Bottles tab)
-#    gamey start <bottle> --try command-q:on          (one run)
-#  Use:  - feature: command-q        (off; every game recipe carries it)
+#  Option "on": Command-Q quits the program in front. "not-in-game": the game ignores it (shooters), its launcher still quits.
+#  The patch is always in the engine and idle until "on", so switching needs no engine build.
+#  Use:  gamey bottle feature add <bottle> command-q --option on
 # ─────────────────────────────────────────────────────────────
 name: Command-Q
 description: Command-Q quits the game or launcher in front like a Mac app; off until switched on per bottle, and the game itself can be left out.

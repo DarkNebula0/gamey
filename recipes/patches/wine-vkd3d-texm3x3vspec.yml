@@ -1,11 +1,9 @@
 # ─────────────────────────────────────────────────────────────
-#  Patch wine-vkd3d-texm3x3vspec
-#  TrackMania materials use texm3x3pad/texm3x3tex/texm3x3vspec. Wine 12.0-rc1 reads pad and tex itself but aborts on
-#  texm3x3vspec ("unimplemented feature"), so those pixel shaders fail and the materials do not render.
-#  The reader now builds R = 2 * dot(N,E) / dot(N,N) * N - E (E = w of the three coordinate registers) from the three
-#  pad rows, writes it into the destination register and ends with a TEX, like texm3x3tex.
+#  vkd3d: texm3x3vspec
+#  Wine 12.0-rc1 reads texm3x3pad/texm3x3tex but aborts on texm3x3vspec, so TrackMania's pixel shaders fail. The reader now
+#  builds R = 2 * dot(N,E) / dot(N,N) * N - E from the three pad rows and ends with a TEX, like texm3x3tex.
 #  Touches: libs/vkd3d/libs/vkd3d-shader/d3dbc.c
-#  Ported from vakesz/TrackMania-MacOS (patches/wine/0001) to Wine 12.0-rc1; written for Gamey.
+#  Ported from vakesz/TrackMania-MacOS (patches/wine/0001) to Wine 12.0-rc1.
 # ─────────────────────────────────────────────────────────────
 name: "vkd3d-shader: implement texm3x3vspec in the SM1 reader"
 description: Lowers the D3D9 texm3x3vspec instruction (bump-mapped reflection) so TrackMania materials that use it compile instead of failing.

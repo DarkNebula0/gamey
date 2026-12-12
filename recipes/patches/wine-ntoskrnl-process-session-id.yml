@@ -1,8 +1,7 @@
 # ─────────────────────────────────────────────────────────────
-#  Patch wine-ntoskrnl-process-session-id
 #  Implements PsGetProcessSessionId (process objects remember their session).
 #  Touches: dlls/ntoskrnl.exe
-#  From Endfield_FineWine (stoicswe), pinned by URL and sha256.
+#  From Endfield_FineWine (stoicswe).
 # ─────────────────────────────────────────────────────────────
 name: "Kernel: PsGetProcessSessionId"
 description: Drivers can ask which session a process belongs to.

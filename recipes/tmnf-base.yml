@@ -1,8 +1,7 @@
 # ─────────────────────────────────────────────────────────────
-#  TrackMania Nations Forever – shared setup
-#  What every TMNF bottle shares: the game, Nadeo's official free installer (pinned by hash)
-#  and its launcher. A 32-bit DirectX 9 game: it runs in a 64-bit (WoW64) prefix. The engine,
-#  the graphics path and the Wine settings come from the setup recipe.
+#  TrackMania Nations Forever - shared setup
+#  The game, Nadeo's free installer (pinned by hash) and its launcher. A 32-bit DirectX 9 game in a 64-bit (WoW64)
+#  prefix; engine, graphics path and Wine settings come from the setup recipe.
 # ─────────────────────────────────────────────────────────────
 name: TrackMania Nations Forever – shared setup
 description: The game, its official installer and launcher, shared by every TrackMania Nations Forever bottle.

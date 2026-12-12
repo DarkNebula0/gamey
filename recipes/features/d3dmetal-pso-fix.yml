@@ -1,10 +1,8 @@
 # ─────────────────────────────────────────────────────────────
 #  D3DMetal pipeline shim
-#  A small Mac library in front of Apple's D3DMetal (GPTK 4.0b3) that repairs what it gets wrong.
-#  DirectX 12 options (Overwatch 2): fix (refused dual-source pipelines), no-aliasing, timestamps; int-targets (PRAGMATA).
-#  DirectX 11 + 12 (Arknights: Endfield): frame-latency. Without an option it only watches:
-#  <bottle>/logs/d3dm-pso-<pid>.log. Each option's scope says its DirectX. Background: docs/d3dmetal-pso-fix.md
-#  Use:  - feature: d3dmetal-pso-fix   with the options your game needs
+#  A Mac library in front of Apple's D3DMetal (GPTK 4.0b3) that repairs pipelines it refuses.
+#  Options: fix, no-aliasing, timestamps, int-targets (DirectX 12); frame-latency (DirectX 11 and 12).
+#  Without an option it only logs. Background: docs/d3dmetal-pso-fix.md
 # ─────────────────────────────────────────────────────────────
 name: D3DMetal pipeline shim
 description: Repairs what D3DMetal gets wrong for some games (DirectX 12 pipelines, aliasing and timestamps; the swap chain's frame latency); logging via debug tags.

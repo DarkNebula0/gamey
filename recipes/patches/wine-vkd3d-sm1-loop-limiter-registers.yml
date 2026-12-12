@@ -1,14 +1,11 @@
 # ─────────────────────────────────────────────────────────────
-#  Patch wine-vkd3d-sm1-loop-limiter-registers
-#  For "for (i = 0; i < n; ++i)" with an int uniform n, native compilers put n in an integer constant register
-#  and emit "rep i#", so the application sets the trip count. vkd3d identifies n as the loop limiter, but then
-#  aborts with "Loops with user-defined limiter int uniform". TrackMania car skins are vs_2_0 and bound both light
-#  loops this way, so the vertex shader fails and the car is not drawn properly.
-#  The limiter gets its own i# register (allocated from i15 down), is reported in the constant table as D3DXRS_INT4
-#  with an integer default ({n, 0, 1, 0}, as native writes it), "rep" uses that register, and the per-iteration
-#  condition checks are dropped. Limiters "rep" cannot take are still reported as not implemented.
-#  Ported from vakesz/TrackMania-MacOS patches/wine/0012 to Wine 12.0-rc1; written for Gamey.
+#  vkd3d: shader model 1 loops bounded by an int uniform
+#  For "for (i = 0; i < n; ++i)" native compilers put n in an integer constant register and emit "rep i#"; vkd3d finds
+#  the limiter but aborts with "Loops with user-defined limiter int uniform", so TrackMania's vs_2_0 car skins fail.
+#  The limiter gets its own i# register (from i15 down), is reported as D3DXRS_INT4 with default {n, 0, 1, 0}, "rep" uses
+#  it and the per-iteration condition checks are dropped. Limiters "rep" can't take stay unimplemented.
 #  Touches: libs/vkd3d/libs/vkd3d-shader/hlsl.h, hlsl_codegen.c
+#  Ported from vakesz/TrackMania-MacOS patches/wine/0012 to Wine 12.0-rc1.
 # ─────────────────────────────────────────────────────────────
 name: "vkd3d-shader: rep i# for SM2/SM3 loops bounded by an int uniform"
 description: Lets Wine compile HLSL loops whose trip count is an int uniform (TrackMania's car-skin vertex shader) into "rep i#".

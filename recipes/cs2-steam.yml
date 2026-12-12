@@ -1,6 +1,5 @@
 # ─────────────────────────────────────────────────────────────
-#  Counter-Strike 2 – via Steam
-#  The shared CS2 setup, started through the one Steam all Steam games share.
+#  Counter-Strike 2 - via Steam
 #  Use:  gamey bottle create <name> --recipe cs2-steam
 # ─────────────────────────────────────────────────────────────
 name: Counter-Strike 2 (Steam)

@@ -1,10 +1,7 @@
 # ─────────────────────────────────────────────────────────────
 #  Steam display scaling
-#  Steam (its CEF window, the in-game overlay and the error reporter) gets 200% scaling
-#  (WINE_APP_DPI) so it is readable with Retina mode on, while the game keeps 100% and
-#  draws at the display's full resolution. Same approach as battlenet-dpi, gryphlink-dpi
-#  and hoyoplay-dpi. Needs the win32u-display-log patch (engine build).
-#  Use:  - feature: steam-dpi      (together with  - feature: retina)
+#  200% scaling (WINE_APP_DPI) for Steam's window, overlay and error reporter; the game keeps 100%.
+#  Use with retina. Needs the win32u-display-log patch.
 # ─────────────────────────────────────────────────────────────
 name: Steam display scaling
 description: Gives Steam, its overlay and its helper windows 200% scaling so they aren't tiny on a Retina screen, while the game keeps 100%.

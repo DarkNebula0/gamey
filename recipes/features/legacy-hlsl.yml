@@ -1,10 +1,8 @@
 # ─────────────────────────────────────────────────────────────
 #  Legacy HLSL (Direct3D 9 shader compiler fixes)
-#  TrackMania Nations Forever compiles its material shaders when it runs (D3DXCompileShader from d3dx9_30.dll).
-#  Wine's HLSL compiler (vkd3d-shader) cannot compile some of them, so materials stay black or are not drawn.
-#  This brings the fixes found in vakesz/TrackMania-MacOS to Wine 12.0-rc1: texm3x3vspec, the legacy D3DX compiler flag
-#  and loops bounded by an int uniform (the car-skin vertex shader). Still to do: legacy function target qualifiers.
-#  Use:  - feature: legacy-hlsl
+#  vkd3d-shader can't compile some of TrackMania Nations Forever's runtime shaders, so materials stay black. Brings the
+#  fixes from vakesz/TrackMania-MacOS to Wine 12.0-rc1: texm3x3vspec, the legacy D3DX flag, loops bounded by an int uniform.
+#  Missing: legacy function target qualifiers.
 # ─────────────────────────────────────────────────────────────
 name: Legacy HLSL fixes
 description: Lets Wine compile the legacy Direct3D 9 HLSL shaders that TrackMania Nations Forever builds at run time (texm3x3vspec, legacy D3DX compiler flag, int-uniform loops).

@@ -1,8 +1,7 @@
 # ─────────────────────────────────────────────────────────────
-#  Patch wine-ntoskrnl-mm-copy-memory
 #  MmCopyMemory stub and MM_COPY_ADDRESS in wdm.h.
 #  Touches: dlls/ntoskrnl.exe, include/ddk
-#  From Endfield_FineWine (stoicswe), pinned by URL and sha256.
+#  From Endfield_FineWine (stoicswe).
 # ─────────────────────────────────────────────────────────────
 name: "Kernel: MmCopyMemory stub"
 description: Drivers that copy memory with MmCopyMemory get an answer instead of an abort.

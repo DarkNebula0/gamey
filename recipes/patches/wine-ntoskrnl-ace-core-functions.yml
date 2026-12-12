@@ -1,8 +1,7 @@
 # ─────────────────────────────────────────────────────────────
-#  Patch wine-ntoskrnl-ace-core-functions
 #  Remaining kobject/process functions (ntddk.h, ntifs.h).
 #  Touches: dlls/ntoskrnl.exe, include/ddk
-#  From Endfield_FineWine (stoicswe), pinned by URL and sha256.
+#  From Endfield_FineWine (stoicswe).
 # ─────────────────────────────────────────────────────────────
 name: "Kernel: remaining object and process functions"
 description: Drivers find the remaining object and process functions ACE-CORE calls.

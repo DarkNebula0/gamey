@@ -1,8 +1,7 @@
 # ─────────────────────────────────────────────────────────────
-#  Patch wine-win32u-display-log
 #  Per-program DPI (WINE_APP_DPI), display logging, and a font handle freeze fix.
 #  Touches: dlls/win32u (font.c, sysparams.c)
-#  From Recall (AsherJN), pinned by URL and sha256.
+#  From Recall (AsherJN).
 # ─────────────────────────────────────────────────────────────
 name: Per-program display scaling
 description: Lets chosen programs (like Battle.net) use their own DPI and avoids a Battle.net freeze when a font is freed.

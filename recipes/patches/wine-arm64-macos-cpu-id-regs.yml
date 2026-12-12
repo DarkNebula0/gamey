@@ -1,14 +1,10 @@
 # ─────────────────────────────────────────────────────────────
-#  Patch wine-arm64-macos-cpu-id-regs
-#  Wine's ARM64 SIGILL handler emulates "mrs xN, CurrentEL" only. On Linux the kernel lets programs read
-#  CTR_EL0 and DCZID_EL0, on macOS those reads trap and reach Windows code as an illegal instruction.
-#  FEX-Emu's WoW64 module (libwow64fex.dll, the x86 emulator on ARM64) reads CTR_EL0 at start-up
-#  (cache maintenance for its JIT); the trap makes Wine call FEX's BTCpuResetToConsistentState before FEX
-#  has set up its thread data, which faults again and again until the 1 MB stack is gone.
-#  The handler now answers both reads: CTR_EL0 with 64-byte cache lines (never larger than the real ones),
-#  DCZID_EL0 with DZP set (DC ZVA prohibited). Only on macOS (#ifdef __APPLE__), only for AArch64 code.
+#  ARM64 SIGILL handler answers CTR_EL0 and DCZID_EL0 reads
+#  On macOS those reads trap and reach Windows code as an illegal instruction. FEX-Emu's WoW64 module reads CTR_EL0 at
+#  start-up; the trap makes Wine call FEX before its thread data exists, which faults until the 1 MB stack is gone.
+#  CTR_EL0 now reports 64-byte cache lines, DCZID_EL0 reports DC ZVA prohibited. macOS and AArch64 code only.
 #  Touches: dlls/ntdll/unix/signal_arm64.c
-#  Written by Gamey. Found with Wine 12.0-rc1, see the TrackMania notes (Round 2).
+#  Written by Gamey.
 # ─────────────────────────────────────────────────────────────
 name: "ntdll: emulate CTR_EL0 and DCZID_EL0 reads on ARM64 macOS"
 description: Answers "mrs xN, CTR_EL0" and "mrs xN, DCZID_EL0" in Wine's SIGILL handler on ARM64 macOS, so FEX-Emu's WoW64 module can start.

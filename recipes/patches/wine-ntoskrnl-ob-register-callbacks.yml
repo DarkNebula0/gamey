@@ -1,8 +1,7 @@
 # ─────────────────────────────────────────────────────────────
-#  Patch wine-ntoskrnl-ob-register-callbacks
 #  ObRegisterCallbacks/ObUnRegisterCallbacks, called from ObReferenceObjectByHandle.
 #  Touches: dlls/ntoskrnl.exe/ntoskrnl.c, include/ddk/wdm.h
-#  From Endfield_FineWine (stoicswe), pinned by URL and sha256.
+#  From Endfield_FineWine (stoicswe).
 # ─────────────────────────────────────────────────────────────
 name: "Kernel: ObRegisterCallbacks"
 description: Drivers' handle callbacks really run instead of being accepted and ignored.

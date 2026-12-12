@@ -1,8 +1,7 @@
 # ─────────────────────────────────────────────────────────────
-#  Patch wine-ntdll-syscall-log
 #  No VM lock while loading Unix libraries (freezes), Game Mode app start, msync fd fix.
 #  Touches: dlls/ntdll/unix (file, loader, server, signal_x86_64, thread, virtual)
-#  From Recall (AsherJN), pinned by URL and sha256.
+#  From Recall (AsherJN).
 # ─────────────────────────────────────────────────────────────
 name: Game Mode and freeze fix
 description: Removes 150-400 ms freezes under Rosetta and starts chosen programs from an app bundle so macOS can turn Game Mode on.

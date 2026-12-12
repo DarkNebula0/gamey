@@ -1,8 +1,7 @@
 # ─────────────────────────────────────────────────────────────
-#  Patch wine-ntoskrnl-reference-primary-token
 #  Implements PsReferencePrimaryToken.
 #  Touches: dlls/ntoskrnl.exe
-#  From Endfield_FineWine (stoicswe), pinned by URL and sha256.
+#  From Endfield_FineWine (stoicswe).
 # ─────────────────────────────────────────────────────────────
 name: "Kernel: PsReferencePrimaryToken"
 description: Drivers can look at a process's security token.

@@ -1,9 +1,7 @@
 # ─────────────────────────────────────────────────────────────
-#  Apple D3DMetal (part of Apple's Game Porting Toolkit)
-#  Apple does not allow it to be redistributed, and its download needs
-#  a signed-in Apple Developer account. So Gamey can't fetch it by itself:
-#  it opens Apple's link in your browser, waits for the file to land in
-#  your Downloads folder, checks it, and imports it.
+#  Apple D3DMetal (Game Porting Toolkit)
+#  Can't be redistributed and its download needs an Apple Developer login. Gamey opens Apple's link in your browser,
+#  waits for the file in Downloads, checks it and imports it.
 # ─────────────────────────────────────────────────────────────
 name: Apple D3DMetal
 description: Apple's translator from DirectX 11/12 to Metal. Best for modern DirectX 12 games.

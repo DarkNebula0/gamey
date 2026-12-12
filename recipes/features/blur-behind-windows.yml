@@ -1,9 +1,7 @@
 # ─────────────────────────────────────────────────────────────
 #  See-through launcher windows
-#  Launchers drawn as a rounded window inside a transparent margin (GRYPHLINK, a Qt
-#  app) ask Windows for blur-behind; the Mac driver now draws that margin see-through
-#  instead of black. Only for windows that ask; games stay opaque.
-#  Use:  - feature: blur-behind-windows
+#  Draws the transparent margin of blur-behind windows (GRYPHLINK, a Qt app) see-through instead of black.
+#  Windows that don't ask, such as games, stay opaque.
 # ─────────────────────────────────────────────────────────────
 name: See-through launcher windows
 description: Launchers with rounded, see-through windows show no black frame around them.

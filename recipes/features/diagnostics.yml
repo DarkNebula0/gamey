@@ -1,10 +1,7 @@
 # ─────────────────────────────────────────────────────────────
-#  Diagnostics – debug tags for every bottle
-#  This feature changes nothing by itself. It only offers debug tags for
-#  Wine that work with any game:
-#    gamey start <bottle> --debug wine-seh          (one run)
-#    gamey bottle debug on <bottle> wine-loaddll    (keep it on)
-#  The output goes to the start/run log in <bottle>/logs/.
+#  Diagnostics
+#  Debug tags for Wine that work with any game, e.g.  gamey start <bottle> --debug wine-seh
+#  Changes nothing by itself. Output goes to <bottle>/logs/.
 # ─────────────────────────────────────────────────────────────
 name: Diagnostics
 description: Debug tags for Wine's own logging, usable in any bottle.

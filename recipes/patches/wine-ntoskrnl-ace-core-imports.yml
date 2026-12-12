@@ -1,8 +1,7 @@
 # ─────────────────────────────────────────────────────────────
-#  Patch wine-ntoskrnl-ace-core-imports
 #  PsGetCurrentThreadTeb, KeIpiGenericCall, KeTryToAcquireGuardedMutex, group affinity and processor-index calls, ObDereferenceObjectDeferDelete.
 #  Touches: dlls/ntoskrnl.exe
-#  From Endfield_FineWine (stoicswe), pinned by URL and sha256.
+#  From Endfield_FineWine (stoicswe).
 # ─────────────────────────────────────────────────────────────
 name: "Kernel: imports of the ACE-CORE driver"
 description: The newer ACE-CORE anti-cheat driver finds every kernel function it imports.

@@ -1,10 +1,8 @@
 # ─────────────────────────────────────────────────────────────
 #  Mouse input test
-#  Behaves like a shooter's mouse code: hides the cursor, confines it to the window,
-#  puts it back in the middle every frame. A Mac program then moves the mouse by an
-#  exact amount, and the test counts what the Windows side actually receives.
-#
-#  Run it with:   gamey test run mouse-input --bottle <bottle>
+#  Acts like a shooter's mouse code (hidden, confined cursor re-centred every frame); a Mac program moves the mouse by an
+#  exact amount and the test counts what the Windows side receives.
+#  Run:  gamey test run mouse-input --bottle <bottle>
 # ─────────────────────────────────────────────────────────────
 name: Mouse input
 description: Moves the mouse by a known amount while the cursor is hidden and re-centred, and counts what arrives – how much, how often, how late.

@@ -1,8 +1,7 @@
 # ─────────────────────────────────────────────────────────────
 #  mtld3d (prefix part)
-#  Wine loads a builtin DLL only when the prefix holds a placeholder for it: d3d9.dll and mtld3d.dll in syswow64
-#  (32-bit games) and system32 (64-bit games). These are the DLLs of the same download as the runtime "mtld3d", put into
-#  the bottle; they replace a DXVK d3d9.dll left in a bottle that used to run on DXVK. Use both together.
+#  Wine loads a builtin DLL only if the prefix holds a placeholder: d3d9.dll and mtld3d.dll in syswow64 (32-bit games) and
+#  system32 (64-bit). They come from the same download as the runtime mtld3d and replace a DXVK d3d9.dll. Use both together.
 #  Use:  - runtime: mtld3d-prefix
 #          version: "0.18.1"
 # ─────────────────────────────────────────────────────────────

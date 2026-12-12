@@ -1,11 +1,9 @@
 # ─────────────────────────────────────────────────────────────
-#  Patch wine-kernelbase-append-game-arguments
-#  CreateProcess adds arguments to a program by its file name, read from every variable named
-#  WINE_APPEND_ARGS or WINE_APPEND_ARGS_<name>  ("Game.exe= -arg1 -arg2;Other.exe= -arg").
-#  One variable per feature, so they don't overwrite each other. CrossOver's and Proton's
-#  hack_append_command_line does the same from a fixed table in the source.
+#  CreateProcess appends arguments by program file name
+#  Reads every WINE_APPEND_ARGS or WINE_APPEND_ARGS_<name> variable ("Game.exe= -arg1 -arg2;Other.exe= -arg"); one
+#  variable per feature, so they don't overwrite each other. CrossOver and Proton do the same from a fixed table.
 #  Touches: dlls/kernelbase/process.c
-#  Written by Gamey for Petit Planet (HoYoPlay starts the game and passes no arguments of ours).
+#  Written by Gamey for Petit Planet (HoYoPlay starts the game without our arguments).
 # ─────────────────────────────────────────────────────────────
 name: "kernelbase: arguments for a launcher-started program"
 description: A program its launcher starts still gets the arguments Gamey asks for (WINE_APPEND_ARGS, WINE_APPEND_ARGS_*), without changing the game's or the launcher's files.

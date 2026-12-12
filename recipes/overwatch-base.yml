@@ -1,7 +1,6 @@
 # ─────────────────────────────────────────────────────────────
-#  Overwatch 2 – shared setup
-#  Everything both versions of the game need (Steam and Battle.net).
-#  The two game recipes build on this one, so fix things here once.
+#  Overwatch 2 - shared setup
+#  What the Steam and Battle.net versions share.
 # ─────────────────────────────────────────────────────────────
 name: Overwatch 2 – shared setup
 description: Metal graphics, Rosetta tweaks, raw mouse input and Game Mode for Overwatch 2.

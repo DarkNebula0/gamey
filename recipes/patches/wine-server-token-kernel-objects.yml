@@ -1,8 +1,7 @@
 # ─────────────────────────────────────────────────────────────
-#  Patch wine-server-token-kernel-objects
 #  Allows token kernel objects.
 #  Touches: server/token.c
-#  From Endfield_FineWine (stoicswe), pinned by URL and sha256.
+#  From Endfield_FineWine (stoicswe).
 # ─────────────────────────────────────────────────────────────
 name: "wineserver: kernel objects for tokens"
 description: Drivers can hold a security token as a kernel object.

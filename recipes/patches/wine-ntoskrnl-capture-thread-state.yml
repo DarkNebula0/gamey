@@ -1,8 +1,7 @@
 # ─────────────────────────────────────────────────────────────
-#  Patch wine-ntoskrnl-capture-thread-state
 #  Stub for KeCapturePersistentThreadState.
 #  Touches: dlls/ntoskrnl.exe/ntoskrnl.c, dlls/ntoskrnl.exe/ntoskrnl.exe.spec
-#  From Endfield_FineWine (stoicswe), pinned by URL and sha256.
+#  From Endfield_FineWine (stoicswe).
 # ─────────────────────────────────────────────────────────────
 name: "Kernel: KeCapturePersistentThreadState stub"
 description: Drivers that ask for a crash-dump thread state get 'not implemented' instead of an abort.

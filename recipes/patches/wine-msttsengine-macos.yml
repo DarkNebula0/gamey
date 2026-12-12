@@ -1,9 +1,7 @@
 # ─────────────────────────────────────────────────────────────
-#  Patch wine-msttsengine-macos
 #  Wine's SAPI speech engine (empty until now) speaks with Apple's AVSpeechSynthesizer,
 #  and every macOS voice becomes a SAPI voice when the prefix is set up.
 #  Touches: dlls/msttsengine/*, loader/wine.inf.in
-#  Written for Gamey; the diff is inline below, pinned by hash.
 # ─────────────────────────────────────────────────────────────
 name: "SAPI speech engine: macOS voices"
 description: Windows programs that read text aloud through SAPI hear it in a macOS voice, through the normal Wine audio output; WINE_TTS_VOICE picks the default voice.

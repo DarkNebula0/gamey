@@ -1,8 +1,7 @@
 # ─────────────────────────────────────────────────────────────
-#  Patch wine-ntoskrnl-security-cookie
 #  Updates the security cookie once relocations are applied (upstream Wine).
 #  Touches: dlls/ntoskrnl.exe/ntoskrnl.c
-#  From Endfield_FineWine (stoicswe), pinned by URL and sha256.
+#  From Endfield_FineWine (stoicswe).
 # ─────────────────────────────────────────────────────────────
 name: "Kernel: driver security cookie after relocation"
 description: Drivers get their stack-protection cookie set after they are relocated, as on Windows.

@@ -1,6 +1,5 @@
 # ─────────────────────────────────────────────────────────────
-#  Arknights: Endfield – via Steam
-#  The shared Endfield setup, started through Steam (one Steam shared by all Steam games).
+#  Arknights: Endfield - via Steam
 #  Use:  gamey bottle create <name> --recipe endfield-steam
 # ─────────────────────────────────────────────────────────────
 name: "Arknights: Endfield (Steam)"

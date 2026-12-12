@@ -1,9 +1,9 @@
 # ─────────────────────────────────────────────────────────────
-#  Patch wine-kernel32-kiuser-int3-gate
-#  Limits the int3 hack to Endfield.exe / EM-Win64-Shipping.exe. Game-specific: the names are
-#  in the diff, so another game needs a new version of this patch with its program added.
+#  kernel32: limit the int3 hack to Endfield
+#  Game-specific: the program names (Endfield.exe, EM-Win64-Shipping.exe) are in the diff, so another game needs a new
+#  version of this patch.
 #  Touches: dlls/kernel32/module.c
-#  From Endfield_FineWine (stoicswe), pinned by URL and sha256.
+#  From Endfield_FineWine (stoicswe).
 # ─────────────────────────────────────────────────────────────
 name: "kernel32: KiUser stubs only for the games that need them"
 description: Only Endfield.exe and EM-Win64-Shipping.exe get the dispatcher stubs; every other program the real ones.

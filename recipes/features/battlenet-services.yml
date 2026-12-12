@@ -1,12 +1,9 @@
 # ─────────────────────────────────────────────────────────────
 #  Battle.net services
-#  Battle.net shows Update or Repair instead of Play when Wine breaks two of its checks:
-#  - error 2110: Wine drops the helper service's security descriptor, so the agent reinstalls
-#    itself on every start. Fixed by Recall's wine-service-security patch (engine build).
-#  - error 2123: Wine claims NTFS ACLs but rebuilds them from Unix modes, so the folder check
-#    fails after every game exit. CX_HACK_FILESYSTEM_TYPE (CrossOver hack 5870) reports the
-#    volume without persistent ACLs, so Battle.net skips that check (as Recall does).
-#  Use (one bottle):  gamey bottle feature add <bottle> battlenet-services, then engine build
+#  Fixes Battle.net showing Update or Repair instead of Play:
+#  - error 2110: Wine drops the helper service's security descriptor (patch wine-service-security).
+#  - error 2123: Wine rebuilds NTFS ACLs from Unix modes; CX_HACK_FILESYSTEM_TYPE reports a volume without them.
+#  Opt-in per bottle, needs an engine build.
 # ─────────────────────────────────────────────────────────────
 name: Battle.net services
 description: Keeps Battle.net's helper service intact (security descriptor, program path) and has it skip its folder permission check, so the client shows Play instead of an update or repair on every start.

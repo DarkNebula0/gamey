@@ -1,10 +1,7 @@
 # ─────────────────────────────────────────────────────────────
-#  Petit Planet – shared setup
-#  Everything every version of HoYoverse's Petit Planet needs: DirectX 11 on Metal with
-#  MetalFX, a shader warm-up before each start, raw mouse input and Game Mode. yaagl (its
-#  "hyg" client) runs the game without patching any file and only hides the bundled
-#  vulkan-1.dll, so no anti-cheat features are needed here.
-#  The game recipes build on this one, so fix things here once.
+#  Petit Planet - shared setup
+#  DirectX 11 on Metal with MetalFX, a shader warm-up before each start, raw mouse input and Game Mode. yaagl's "hyg"
+#  client runs the game without patching a file and only hides the bundled vulkan-1.dll, so no anti-cheat features.
 # ─────────────────────────────────────────────────────────────
 name: "Petit Planet – shared setup"
 description: "DirectX 11 on Metal with MetalFX, shader warm-up, raw mouse input and Game Mode for HoYoverse's Petit Planet."

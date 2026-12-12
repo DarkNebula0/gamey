@@ -1,12 +1,9 @@
 # ─────────────────────────────────────────────────────────────
-#  FEX-Emu with hardware TSO (x86 memory ordering in the CPU)
-#  Native Apple silicon Wine runs 32-bit x86 games through FEX-Emu. FEX emulates x86's memory ordering with
-#  barriers, which costs speed. Apple silicon can order memory like an x86 for a thread (hardware TSO); the engine's
-#  macOS helper library (libwow64fex.so) switches it on for every thread FEX runs, through a private kernel interface
-#  (Mach trap 108, see scripts/xarch-probe). It needs the Apple developer signing the engine already has
-#  (com.apple.developer.cross-architecture-support). If the kernel refuses, FEX keeps emulating the ordering itself.
-#  Opt-in, per bottle:  gamey bottle feature add <bottle> fex-hw-tso      one run:  gamey start <bottle> --try fex-hw-tso
-#  Use:  - feature: fex-hw-tso
+#  FEX-Emu with hardware TSO
+#  Apple silicon can order memory like x86 per thread; the engine's helper (libwow64fex.so) switches that on for every
+#  thread FEX runs (Mach trap 108, see scripts/xarch-probe), so FEX needs no barriers. Needs the engine's Apple
+#  developer signing (com.apple.developer.cross-architecture-support); if the kernel refuses, FEX emulates the ordering.
+#  Opt-in:  gamey start <bottle> --try fex-hw-tso
 # ─────────────────────────────────────────────────────────────
 name: FEX-Emu hardware TSO
 description: Lets FEX-Emu use Apple silicon's hardware x86 memory ordering instead of emulating it with barriers (a private kernel interface).

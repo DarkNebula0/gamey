@@ -1,9 +1,7 @@
 # ─────────────────────────────────────────────────────────────
 #  macOS Game Mode
-#  Starts the recipe's game_program from an app bundle Gamey makes in the engine
-#  (lib/wine/game-mode/<Game>.app), so macOS turns Game Mode on. The same patch
-#  removes 150–400 ms freezes under Rosetta. Needs  game_program:  in the recipe.
-#  Use:  - feature: game-mode
+#  Starts game_program from an app bundle Gamey makes in the engine (lib/wine/game-mode/<Game>.app) so macOS turns
+#  Game Mode on; the same patch removes 150-400 ms freezes under Rosetta. Needs game_program: in the recipe.
 # ─────────────────────────────────────────────────────────────
 name: macOS Game Mode
 description: Starts the game from an app bundle so macOS turns Game Mode on, and removes long freezes under Rosetta.

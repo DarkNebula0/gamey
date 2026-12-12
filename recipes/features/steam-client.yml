@@ -1,11 +1,8 @@
 # ─────────────────────────────────────────────────────────────
 #  Shared Steam
-#  One Steam install for every Steam game. Its files (the client, your login, all downloaded
-#  games) live once in <Home>/shared/steam and are linked into this bottle as
-#  C:\Program Files (x86)\Steam. The bottle keeps its own prefix, engine and settings.
-#  Only one Steam bottle runs at a time. Steam itself is installed by the first Steam bottle.
-#  Steam's window (Chromium) draws on the CPU, because on the GPU it stays black under D3DMetal.
-#  Use:  - feature: steam-client
+#  One Steam install for all Steam games, kept in <Home>/shared/steam and linked into the bottle as
+#  C:\Program Files (x86)\Steam; the first Steam bottle installs it. Only one Steam bottle runs at a time.
+#  Steam's window draws on the CPU, because on the GPU it stays black under D3DMetal.
 # ─────────────────────────────────────────────────────────────
 name: Shared Steam
 description: Uses the one Steam install shared by all Steam games, so you log in and download each game only once.

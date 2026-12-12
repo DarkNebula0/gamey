@@ -1,8 +1,7 @@
 # ─────────────────────────────────────────────────────────────
-#  Patch wine-server-directory-kernel-objects
 #  Allows directory kernel objects.
 #  Touches: server/change.c
-#  From Endfield_FineWine (stoicswe), pinned by URL and sha256.
+#  From Endfield_FineWine (stoicswe).
 # ─────────────────────────────────────────────────────────────
 name: "wineserver: kernel objects for directories"
 description: Drivers can hold a directory as a kernel object.

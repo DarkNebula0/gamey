@@ -1,7 +1,6 @@
 # ─────────────────────────────────────────────────────────────
 #  Raw mouse input
-#  Needs a Wine with the mouselook patch, so this feature makes Gamey
-#  build a special engine (see patches/wine-mouselook.yml).
+#  Needs the mouselook patch (patches/wine-mouselook.yml), so Gamey builds a special engine.
 # ─────────────────────────────────────────────────────────────
 name: Raw mouse input
 description: Reads the mouse directly for aiming, up to the mouse's full report rate. Never drops movement when a game re-centres its cursor.

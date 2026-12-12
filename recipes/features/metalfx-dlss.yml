@@ -1,10 +1,7 @@
 # ─────────────────────────────────────────────────────────────
-#  MetalFX for DLSS (Apple's nvngx-on-metalfx, part of the Game Porting Toolkit)
-#  Games that support NVIDIA DLSS call nvngx.dll. D3DMetal ships a translation of those calls to
-#  MetalFX as nvngx-on-metalfx.dll; Apple's Read Me says to rename it to nvngx.dll (.so likewise)
-#  and set D3DM_ENABLE_METALFX=1 (macOS 26+). This feature does the rename for its bottles only:
-#  Gamey links the files into {mods}/wine-dlls before each start, WINEDLLPATH points Wine there.
-#  Use (one bottle):  gamey bottle feature add <bottle> metalfx-dlss [--option nvidia]
+#  MetalFX for DLSS
+#  Games that call nvngx.dll (NVIDIA DLSS) get D3DMetal's nvngx-on-metalfx.dll instead, renamed to nvngx.dll as Apple's
+#  Read Me says, with D3DM_ENABLE_METALFX=1 (macOS 26+). The files are linked into {mods}/wine-dlls before each start.
 # ─────────────────────────────────────────────────────────────
 name: MetalFX for DLSS
 description: Games' NVIDIA DLSS upscaling runs on Apple's MetalFX (Apple's nvngx-on-metalfx as nvngx.dll), for this bottle only.

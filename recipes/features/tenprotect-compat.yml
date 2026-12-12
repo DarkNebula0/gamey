@@ -1,10 +1,8 @@
 # ─────────────────────────────────────────────────────────────
-#  TenProtect / VMProtect shell ("tpshell")
-#  The protection layer in front of the game looks up the KiUser dispatchers and
-#  expects int3 stubs. Game-specific: the gate patch hardcodes the programs it acts on
-#  (Endfield.exe, EM-Win64-Shipping.exe); another tpshell game needs its name added there
-#  (a new patch version). The Rosetta NOP patch is generic. Builds a special engine.
-#  Use:  - feature: tenprotect-compat
+#  TenProtect / VMProtect shell (tpshell)
+#  The protection layer looks up the KiUser dispatchers and expects int3 stubs. The gate patch hardcodes the programs it
+#  acts on (Endfield.exe, EM-Win64-Shipping.exe); another tpshell game needs its name added (new patch version).
+#  The Rosetta NOP patch is generic.
 # ─────────────────────────────────────────────────────────────
 name: TenProtect shell compatibility
 description: "Arknights: Endfield's protection layer (tpshell) finds the dispatcher stubs it expects and starts; acts only on the programs named in the gate patch."

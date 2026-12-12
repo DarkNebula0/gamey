@@ -1,7 +1,6 @@
 # ─────────────────────────────────────────────────────────────
-#  Metal – Apple's D3DMetal (Game Porting Toolkit)
-#  Runs DirectX 11 and 12 games on the Mac's GPU through Metal.
-#  The D3DMetal files come from Apple's disk image; see runtimes/d3dmetal.yml.
+#  Metal - Apple's D3DMetal (Game Porting Toolkit)
+#  Runs DirectX 11 and 12 games on the GPU through Metal. The files come from runtimes/d3dmetal.yml.
 # ─────────────────────────────────────────────────────────────
 name: Metal (Apple D3DMetal)
 description: Run DirectX 11 and 12 games through Apple's D3DMetal.

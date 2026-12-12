@@ -1,8 +1,7 @@
 # ─────────────────────────────────────────────────────────────
-#  Patch wine-v1-canvas
 #  Fullscreen and focus handling of the Mac driver that the other driver patches need.
 #  Touches: dlls/winemac.drv (cocoa_*, window.c, Makefile.in)
-#  From Recall (AsherJN), pinned by URL and sha256.
+#  From Recall (AsherJN).
 # ─────────────────────────────────────────────────────────────
 name: Fullscreen and focus integration
 description: Keeps the fullscreen and focus behaviour of Wine's Mac driver that other driver patches build on.

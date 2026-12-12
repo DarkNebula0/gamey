@@ -1,8 +1,7 @@
 # ─────────────────────────────────────────────────────────────
-#  Patch wine-ntoskrnl-get-context-thread-thunk
 #  HACK: PsGetContextThread becomes a thunk around the implementation.
 #  Touches: dlls/ntoskrnl.exe/ntoskrnl.c
-#  From Endfield_FineWine (stoicswe), pinned by URL and sha256.
+#  From Endfield_FineWine (stoicswe).
 # ─────────────────────────────────────────────────────────────
 name: "Kernel: PsGetContextThread as a thunk"
 description: ACE-CORE reads thread registers through the code path it expects.

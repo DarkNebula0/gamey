@@ -1,10 +1,7 @@
 # ─────────────────────────────────────────────────────────────
 #  Start in the program's folder
-#  Gamey normally starts every Windows program with the bottle's folder as its working directory.
-#  Some programs look for their files relative to where they were started (TrackMania Nations Forever:
-#  GameData\…); with this feature a program on drive C starts in its own folder, like the "Start in" of a
-#  Windows shortcut. Programs elsewhere, and bottles without the feature, keep the default.
-#  Use:  - feature: start-in-program-folder
+#  Programs on drive C start in their own folder, like a shortcut's "Start in", instead of the bottle's folder.
+#  For programs that load files relative to it (TrackMania Nations Forever: GameData\).
 # ─────────────────────────────────────────────────────────────
 name: Start in the program's folder
 description: Starts the game and its launcher in their own folder instead of the bottle's folder, for programs that find their files relative to it.

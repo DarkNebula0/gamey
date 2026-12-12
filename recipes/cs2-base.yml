@@ -1,7 +1,6 @@
 # ─────────────────────────────────────────────────────────────
-#  Counter-Strike 2 – shared setup
-#  Everything every CS2 bottle needs (so far only the Steam one).
-#  Valve's Source 2 game started with -dx11, so Apple's D3DMetal draws it, with Overwatch's raw mouse input.
+#  Counter-Strike 2 - shared setup
+#  Source 2 game started with -dx11 so D3DMetal draws it, with Overwatch's raw mouse input.
 # ─────────────────────────────────────────────────────────────
 name: Counter-Strike 2 – shared setup
 description: DirectX 11 on Metal, Rosetta tweaks, raw mouse input and Game Mode for Counter-Strike 2.

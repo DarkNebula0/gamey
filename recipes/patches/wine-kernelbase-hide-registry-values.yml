@@ -1,8 +1,7 @@
 # ─────────────────────────────────────────────────────────────
-#  Patch wine-kernelbase-hide-registry-values
-#  RegQueryValueEx (W and A, and RegGetValue through them) answers "not found" for value names
-#  listed in WINE_REG_HIDE or WINE_REG_HIDE_<name>  ("Name;Prefix*"), however often the program
-#  writes them – like deleting them before every start, without a step before the start.
+#  RegQueryValueEx hides the values named in WINE_REG_HIDE
+#  Answers "not found" for names in WINE_REG_HIDE or WINE_REG_HIDE_<name> ("Name;Prefix*"), however often the program
+#  writes them; like deleting them before every start, without a step before the start.
 #  Touches: dlls/kernelbase/registry.c
 #  Written by Gamey for Petit Planet (yaagl deletes the HoYo SDK's webview choice before each launch).
 # ─────────────────────────────────────────────────────────────

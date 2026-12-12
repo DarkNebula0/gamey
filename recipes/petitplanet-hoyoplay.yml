@@ -1,7 +1,6 @@
 # ─────────────────────────────────────────────────────────────
-#  Petit Planet – via HoYoPlay
-#  The shared Petit Planet setup plus HoYoverse's own launcher (installer pinned by hash).
-#  HoYoPlay installs, updates and starts the game; Wine adds the DirectX 12 switches when it does.
+#  Petit Planet - via HoYoPlay
+#  The shared setup plus HoYoverse's launcher (installer pinned by hash); HoYoPlay installs, updates and starts the game.
 #  Use:  gamey bottle create <name> --recipe petitplanet-hoyoplay
 # ─────────────────────────────────────────────────────────────
 name: "Petit Planet (HoYoPlay)"

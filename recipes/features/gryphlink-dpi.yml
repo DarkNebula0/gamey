@@ -1,9 +1,7 @@
 # ─────────────────────────────────────────────────────────────
 #  GRYPHLINK display scaling
-#  The GRYPHLINK launcher (a Qt app) gets 200% scaling (WINE_APP_DPI) so it is readable
-#  with Retina mode on, while the game keeps 100% and full sharpness.
-#  Needs the win32u-display-log patch (engine build), like battlenet-dpi.
-#  Use:  - feature: gryphlink-dpi
+#  200% scaling (WINE_APP_DPI) for the GRYPHLINK launcher so it is readable with Retina mode; the game keeps 100%.
+#  Needs the win32u-display-log patch.
 # ─────────────────────────────────────────────────────────────
 name: GRYPHLINK display scaling
 description: Gives the GRYPHLINK launcher its own 200% scaling so it isn't tiny on a Retina screen, while the game keeps 100%.
