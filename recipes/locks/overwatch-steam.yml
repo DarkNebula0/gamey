@@ -1,7 +1,6 @@
 # ─────────────────────────────────────────────────────────────
 #  Tested: overwatch-steam
-#  What overwatch-steam was last tested with. Written by Gamey, don't edit it by hand.
-#  After testing the game again:  gamey recipe lock overwatch-steam --note "…"
+#  Written by Gamey, not by hand. After testing again:  gamey recipe lock overwatch-steam --note "…"
 # ─────────────────────────────────────────────────────────────
 name: "Tested: overwatch-steam"
 description: The engine, runtimes, features and patches overwatch-steam was last tested with.

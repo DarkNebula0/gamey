@@ -1,7 +1,6 @@
 # ─────────────────────────────────────────────────────────────
 #  Tested: petitplanet-hoyoplay
-#  What petitplanet-hoyoplay was last tested with. Written by Gamey, don't edit it by hand.
-#  After testing the game again:  gamey recipe lock petitplanet-hoyoplay --note "…"
+#  Written by Gamey, not by hand. After testing again:  gamey recipe lock petitplanet-hoyoplay --note "…"
 # ─────────────────────────────────────────────────────────────
 name: "Tested: petitplanet-hoyoplay"
 description: The engine, runtimes, features and patches petitplanet-hoyoplay was last tested with.

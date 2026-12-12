@@ -1,7 +1,6 @@
 # ─────────────────────────────────────────────────────────────
 #  Tested: overwatch-battlenet
-#  What overwatch-battlenet was last tested with. Written by Gamey, don't edit it by hand.
-#  After testing the game again:  gamey recipe lock overwatch-battlenet --note "…"
+#  Written by Gamey, not by hand. After testing again:  gamey recipe lock overwatch-battlenet --note "…"
 # ─────────────────────────────────────────────────────────────
 name: "Tested: overwatch-battlenet"
 description: The engine, runtimes, features and patches overwatch-battlenet was last tested with.

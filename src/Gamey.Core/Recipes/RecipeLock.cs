@@ -105,8 +105,7 @@ public static class RecipeLock
         var sb = new StringBuilder();
         sb.Append("# ─────────────────────────────────────────────────────────────\n");
         sb.Append($"#  Tested: {recipe}\n");
-        sb.Append($"#  What {recipe} was last tested with. Written by Gamey, don't edit it by hand.\n");
-        sb.Append($"#  After testing the game again:  gamey recipe lock {recipe} --note \"…\"\n");
+        sb.Append($"#  Written by Gamey, not by hand. After testing again:  gamey recipe lock {recipe} --note \"…\"\n");
         sb.Append("# ─────────────────────────────────────────────────────────────\n");
         sb.Append($"name: \"Tested: {recipe}\"\n");
         sb.Append($"description: The engine, runtimes, features and patches {recipe} was last tested with.\n");

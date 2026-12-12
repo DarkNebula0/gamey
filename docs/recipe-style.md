@@ -9,23 +9,21 @@ checked by `tests/Gamey.Core.Tests/RecipeStyleTests.cs` (`dotnet test`); the Dia
 ```yaml
 # ─────────────────────────────────────────────────────────────
 #  Raw mouse input
-#  Reads the mouse directly for aiming, at the mouse's full report rate.
-#  Needs the mouselook patch, so Gamey builds a special engine.
-#  Use:  - feature: raw-mouse
+#  Needs the mouselook patch (patches/wine-mouselook.yml), so Gamey builds a special engine.
 # ─────────────────────────────────────────────────────────────
 ```
 
-- First line is the rule, then the **title**, then **what it is for and why** (1–3 lines), then **how to use it**.
+- First line is the rule, then the **title**, then **what it is and what it needs** (1–3 lines). A `Use:` line only when the usage isn't obvious from the file name
+  (options, a companion feature, a command). Don't repeat `description:`, the file name or how the format works.
 - At most 12 lines including both rules. Background, measurements and history go into `docs/`
   (example: `docs/d3dmetal-pso-fix.md`), not into the header.
-- Patches say what they change, which files they touch, and where they come from:
+- Patches have no title line of their own; they say what they change, which files they touch, and where they come from:
 
 ```yaml
 # ─────────────────────────────────────────────────────────────
-#  Patch wine-service-security
 #  Services keep their security descriptor; forward-slash program paths are kept.
 #  Touches: dlls/sechost/service.c, programs/services/rpc.c
-#  From Recall (AsherJN), pinned by URL and sha256.
+#  From Recall (AsherJN).
 # ─────────────────────────────────────────────────────────────
 ```
 

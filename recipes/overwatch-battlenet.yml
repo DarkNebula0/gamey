@@ -16,8 +16,7 @@ uses:
   - feature: retina
 
 setup:
-  # Blizzard's official installer. If Blizzard publishes a newer one the hash
-  # no longer matches and Gamey tells you; update the sha256 once you trust it.
+  # Blizzard's installer, pinned: a newer one fails the hash check until sha256 is updated.
   - download:
       url: https://downloader.battle.net/download/installer/win/1.0.69/Battle.net-Setup.exe
       sha256: f4643a2086c0cecb1ab68cc601bf38c1a0a6f7ef5914ad03375cc9449385bec6

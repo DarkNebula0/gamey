@@ -41,8 +41,6 @@ uses:
   - feature: shader-warmup
   - feature: command-q
 
-# Before the game starts Gamey builds the pipelines it will draw with, so new effects and menus don't stutter
-# the first time (Round 3b: 348 shader pairs cost 2.4 s on their first draw). Nothing leaves this Mac.
 # "common" reads the game's own shaders with AnimeStudio's GameType "Planet": a local port of the open upstream PR
 # Escartem/AnimeStudio#147 (scripts/shader-extract/petitplanet-pr147.patch) until it is merged.
 shader_warmup:

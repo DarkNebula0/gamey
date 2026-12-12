@@ -16,8 +16,7 @@ uses:
   - feature: hoyoplay-client
 
 setup:
-  # HoYoverse's official Petit Planet installer (HoYoPlay). If HoYoverse publishes a newer one the
-  # hash no longer matches and Gamey tells you; update url and sha256 once you trust it.
+  # HoYoPlay's installer, pinned: a newer one fails the hash check until url and sha256 are updated.
   - download:
       url: https://download-porter.hoyoverse.com/download-porter/2026/12/05/PetitPlanet_install_20261123.exe?trace_key=PetitPlanet_install_ua_6183b38c3267
       sha256: 9238e770001c9fb6e75dbcbc570b983ee612c286ceed35e8023cd7349f169043

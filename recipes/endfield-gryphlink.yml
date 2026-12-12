@@ -16,8 +16,7 @@ uses:
   - feature: gryphlink-dpi    
 
 setup:
-  # Gryphline's official installer (NSIS). If Gryphline publishes a newer one the hash
-  # no longer matches and Gamey tells you; update url and sha256 once you trust it.
+  # Gryphline's installer, pinned: a newer one fails the hash check until url and sha256 are updated.
   - download:
       url: https://launcher.hg-cdn.com/TiaytKBUIEdoEwRT/launcher/6/6/endfield/1.6.0_s2nHVJbcPQrJnjb8/JOvlaZ9A/GRYPHLINK_v1.6.0.1607_6_6_endfield.exe
       sha256: b4b06cdb45c88c43fc3952f9810332f2709c3d7250a93016e9a4dc2c5ebaca73

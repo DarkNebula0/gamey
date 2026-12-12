@@ -1,7 +1,6 @@
 # ─────────────────────────────────────────────────────────────
 #  Tested: endfield-gryphlink
-#  What endfield-gryphlink was last tested with. Written by Gamey, don't edit it by hand.
-#  After testing the game again:  gamey recipe lock endfield-gryphlink --note "…"
+#  Written by Gamey, not by hand. After testing again:  gamey recipe lock endfield-gryphlink --note "…"
 # ─────────────────────────────────────────────────────────────
 name: "Tested: endfield-gryphlink"
 description: The engine, runtimes, features and patches endfield-gryphlink was last tested with.

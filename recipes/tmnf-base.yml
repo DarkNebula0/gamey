@@ -18,8 +18,7 @@ uses:
   - feature: start-in-program-folder
 
 setup:
-  # Nadeo's official installer (Inno Setup, unchanged since 2011). The installer window stays
-  # visible so you see and accept the licence; /DIR only fixes the folder the launch line expects.
+  # Nadeo's installer. Its window stays visible so you accept the licence; /DIR only sets the folder the launch line expects.
   - download:
       url: http://files2.trackmaniaforever.com/tmnationsforever_setup.exe
       sha256: 2f659138ed4409da404970841e18f03d29921beaf6a424824c8312ddb20f6355

@@ -1,7 +1,6 @@
 # ─────────────────────────────────────────────────────────────
 #  Tested: endfield-steam
-#  What endfield-steam was last tested with. Written by Gamey, don't edit it by hand.
-#  After testing the game again:  gamey recipe lock endfield-steam --note "…"
+#  Written by Gamey, not by hand. After testing again:  gamey recipe lock endfield-steam --note "…"
 # ─────────────────────────────────────────────────────────────
 name: "Tested: endfield-steam"
 description: The engine, runtimes, features and patches endfield-steam was last tested with.

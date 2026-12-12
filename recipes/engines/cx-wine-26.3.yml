@@ -25,8 +25,6 @@ needs:
   - make
   - m4
 
-# What the engine can do without any patch.
-# (CodeWeavers' sources are expected to contain the hooks D3DMetal plugs into – to be confirmed.)
 provides:
   - d3dmetal
 
