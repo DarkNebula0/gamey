@@ -263,13 +263,20 @@ public sealed partial class BottleService
     /// Settings that only matter when Wine is set up (registry, Windows version, runtimes, engine) are saved too;
     /// <see cref="RefreshResult.NeedsInit"/> says when 'gamey bottle init' must run to apply them.
     /// </summary>
-    public async Task<RefreshResult> RefreshAsync(string slug, CancellationToken ct = default)
+    public async Task<RefreshResult> RefreshAsync(string slug, CancellationToken ct = default, bool update = false)
     {
         var bottle = Get(slug);
-        var (resolved, settings) = ResolveRecipe(bottle.Config.Recipe, bottle.Config.ExtraFeatures, bottle.Config.DebugTags);   // a broken recipe changes nothing
+        // Like a package lock: a feature version the bottle was built with stays while it still fits the recipe's range; 'update' moves to the newest.
+        var preferred = update || bottle.Lock is null ? null : bottle.Lock.Features
+            .Where(f => FixVersion.TryParse(f.Version, out _)).ToDictionary(f => f.Name, f => { FixVersion.TryParse(f.Version, out var v); return v; });
+        var (resolved, settings) = ResolveRecipe(bottle.Config.Recipe, bottle.Config.ExtraFeatures, bottle.Config.DebugTags, preferred: preferred);   // a broken recipe changes nothing
         await BuildNativesAsync(resolved, ct);
         var old = bottle.Config.Settings;
-        var changes = DescribeChanges(old, settings);
+        var changes = DescribeChanges(old, settings).ToList();
+        if (bottle.Lock is { } was)
+            foreach (var now in RecipeLock.Take(resolved).Features)
+                if (was.Features.FirstOrDefault(f => f.Name == now.Key) is { } before && before.Version != now.Value.Version.ToString())
+                    changes.Add($"feature {now.Key} {before.Version} → {now.Value.Version}");
         var needsInit = Yaml(old.Registry) != Yaml(settings.Registry) || Yaml(old.Runtimes) != Yaml(settings.Runtimes)
             || old.Wine.WindowsVersion != settings.Wine.WindowsVersion || old.Wine.Architecture != settings.Wine.Architecture
             || old.EngineFingerprint != settings.EngineFingerprint;
@@ -422,14 +429,14 @@ public sealed partial class BottleService
     }
 
     private (ResolveResult, BottleSettings) ResolveRecipe(string recipeId, IReadOnlyList<FeatureUse>? extraFeatures = null, IReadOnlyList<string>? debugTags = null,
-        IReadOnlyCollection<string>? withoutOptions = null)
+        IReadOnlyCollection<string>? withoutOptions = null, IReadOnlyDictionary<string, FixVersion>? preferred = null)
     {
         if (!RecipeIdPattern().IsMatch(recipeId))
             throw new BottleException($"'{recipeId}' is not a valid recipe name.");
         var file = Path.Combine(_recipesRoot, recipeId + ".yml");
         if (!File.Exists(file)) throw new BottleException($"There is no recipe called '{recipeId}'.");
 
-        var resolved = new RecipeResolver(_recipesRoot).Resolve(File.ReadAllText(file), file, extraFeatures ?? [], debugTags ?? [], withoutOptions ?? []);
+        var resolved = new RecipeResolver(_recipesRoot) { Preferred = preferred }.Resolve(File.ReadAllText(file), file, extraFeatures ?? [], debugTags ?? [], withoutOptions ?? []);
         if (resolved.HasErrors)
         {
             var problems = resolved.Diagnostics.Where(d => d.Severity == Severity.Error)

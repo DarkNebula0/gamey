@@ -48,7 +48,8 @@ Lines starting with `#` are notes for people. Indent with **spaces** (never tabs
 | `game_program` | Recipes only: the file name of the game's program, e.g. `Overwatch.exe`. Features that treat the game specially use it as `{game_program}` (Game Mode, mouselook) |
 | `game_engine`, `graphics_api` | Recipes only, optional: what the game is (`unity`, `unreal`, …) and which DirectX it draws with here (`dx11`, `dx12`, or a list). Features whose `scope` says otherwise get a warning (see "Reusing fixes") |
 | `shader_warmup` | Recipes only: lets Gamey build the game's graphics pipelines before it starts (`extractor`, `game`, `data`, `blocks`, `version`, `jobs`, `tiers`); needs the `shader-warmup` feature. See [shader-warmup.md](shader-warmup.md) |
-| `uses` | Recipes (`recipe:`), features (`feature:` + `options:`, optional `version:` / `tag:` to stay on an older variant) and runtimes (`runtime:` + `version:` + `options:`) this builds on |
+| `extends` | Features only: a base feature (`extends: metal ^1`) applied first, then this file adds or overrides |
+| `uses` | Recipes (`recipe:`), features (`feature:` + `options:`, optional `version:` range such as `^1` or `1.0`) and runtimes (`runtime:` + `version:` + `options:`) this builds on |
 | `wine` | `version` (optional with an `engine`), `sync` (msync is fastest on macOS), `architecture` (64-bit / 32-bit), `windows_version` (Windows 11/10/8.1/8/7/XP), `program` (optional path to a Wine program) – these are what Gamey uses to set up the bottle's Wine |
 | `environment` | Settings passed to the game when it starts (`NAME: "value"`) |
 | `dll_overrides` | Per component: `native`, `builtin`, `native then builtin`, `builtin then native`, `disabled` |
@@ -173,6 +174,7 @@ The DLLs are also copied as real files into the prefix's `C:\windows\system32` (
 ### Features for one bottle only, and refreshing a bottle
 - `gamey bottle feature add <bottle> <feature> [--option x]` switches a feature on for **that bottle only**. It is saved in the bottle's `bottle.yml` (`extra_features`), applied after the recipe (so it wins), and kept across refresh and recreate. Other bottles made from the same recipe don't get it. `gamey bottle feature remove <bottle> <feature>` switches it off again.
 - `gamey bottle refresh <bottle>` takes the recipe as it is now (plus the bottle's own features) into the bottle and builds its `native:` libraries. It **keeps the Wine prefix** (installed games), logs and pinned programs, and lists what changed. `recreate` instead wipes the prefix. If a change only applies when Wine is set up (registry, Windows version, runtimes, engine), refresh says to run `gamey bottle init`.
+- Like a package lock, the bottle's `bottle.lock.yml` records the version of every feature it was built with. A refresh keeps a locked version while it still fits the recipe's range (`^1`); `gamey bottle update <bottle>` moves features to the newest version the range allows and lists what changed. If a feature update breaks a game, pin the last good version in the recipe (`version: 1.0`) and keep that file as `features/<name>@1.0.yml`.
 
 ## Reusing fixes: `version`, `scope` and locks
 

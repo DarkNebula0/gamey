@@ -48,6 +48,15 @@ public sealed class PinnedProgram
     public string? Arguments { get; set; }
 }
 
+/// <summary>A feature as the bottle was built with it: the version Gamey chose from the recipe's range, and a hash of what it does.</summary>
+public sealed class LockedFeature
+{
+    public string Name { get; set; } = "";
+    public string Version { get; set; } = "";
+    public string Hash { get; set; } = "";
+    public List<string> Options { get; set; } = new();
+}
+
 public sealed class LockedFile
 {
     public string Path { get; set; } = "";
@@ -61,6 +70,7 @@ public sealed class BottleLock
     public string Recipe { get; set; } = "";
     public List<LockedFile> Files { get; set; } = new();
     public List<RuntimeUse> Runtimes { get; set; } = new();
+    public List<LockedFeature> Features { get; set; } = new();
     public string? Engine { get; set; }
     public string? EngineFingerprint { get; set; }
     public List<PatchRef> Patches { get; set; } = new();
@@ -82,6 +92,7 @@ public sealed class BottleLock
                 Sha256 = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(f))).ToLowerInvariant(),
             }).ToList(),
             Runtimes = resolved.Runtimes.Select(r => new RuntimeUse { Name = r.Name, Version = r.Version, Options = r.Options.ToList() }).ToList(),
+            Features = RecipeLock.Take(resolved).Features.Select(kv => new LockedFeature { Name = kv.Key, Version = kv.Value.Version.ToString(), Hash = kv.Value.Hash, Options = kv.Value.Options.ToList() }).ToList(),
             Engine = resolved.Engine,
             EngineFingerprint = resolved.EngineFingerprint,
             Patches = resolved.Patches.Select(p => new PatchRef { Name = p.Name, Sha256 = p.Def.Source?.Sha256 ?? "" }).ToList(),

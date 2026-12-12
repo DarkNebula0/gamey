@@ -69,7 +69,8 @@ A feature may use every recipe body key (`uses`, `wine`, `environment`, `dll_ove
 
 | Key | Type | Meaning |
 |---|---|---|
-| `version` | whole number ≥ 1 (**required**) | Behaviour revision. Raise when what it does changes; wording changes don't count. |
+| `version` | `major.minor`, a whole number means `N.0` (**required**) | Behaviour revision. Minor: compatible change; major: may break games using it. Wording changes don't count. |
+| `extends` | `<feature> [range]` | A base feature applied first (features only). |
 | `scope` | `generic`, or mapping (§5) (**required** by style tests) | What the fix is for. |
 | `needs_engine` | list of text | Abilities the Wine must have. |
 | `conflicts` | list of feature names | Can't be combined. |
@@ -108,7 +109,7 @@ Compared with the recipe: `game` ↔ `game_program`, `game_engine`, `graphics_ap
 
 **game** (`recipes/games/`): `installs` list of `{ name, recipe, description? }` (first is the default; the recipe must exist and be `kind: recipe`), plus `icon`, `wip`. A game only points at setups.
 
-**lock** (`recipes/locks/`, written by `gamey recipe lock`, never by hand): `recipe`, `tested` (date), `note`, `engine` (`"<id> <hash8>"`), `runtimes`, `features`, `patches` (lists of `feature:` / `patch:` items with `version`, `tag` (12-hex hash of what it does) and `options`, like `uses`). `protocol`, `name`, `author`, `kind`, `icon*`, `version`, `scope`, `debug` and `options` do **not** change a feature's hash.
+**lock** (`recipes/locks/`, written by `gamey recipe lock`, never by hand): `recipe`, `tested` (date), `note`, `engine` (`"<id> <hash8>"`), `runtimes`, `features`, `patches` (lists of `feature:` / `patch:` items with `version`, `hash` (12 hex digits of what it does) and `options`, like `uses`). `protocol`, `name`, `author`, `kind`, `icon*`, `version`, `scope`, `debug` and `options` do **not** change a feature's hash.
 
 ## 8. Reserved and renamed
 
@@ -130,8 +131,9 @@ Setup steps `install:` and `run:` and top-level `scripts` are reserved and repor
 
 ## 9. Shapes used in several places
 
-- `uses` item: `recipe: <file>` · `feature: <name>` (+ `options: [..]`, optional `version` and `tag`: see below) · `runtime: <name>` (+ `version`, `options`). One of the three per item.
-- Pinning a feature: `version: N` uses `features/<name>@N.yml` (an older variant kept next to the current `<name>.yml`), or the current file if it is version N. `tag:` must equal the feature's tag in the lock (a hash of what it does with the chosen options); a change then fails instead of reaching the game unnoticed. One setup uses one version of a feature.
+- `uses` item: `recipe: <file>` · `feature: <name>` (+ `options: [..]`, optional `version` range: see below) · `runtime: <name>` (+ `version`, `options`). One of the three per item.
+- Feature versions are `major.minor` (a whole number `N` means `N.0`): a minor step is a compatible fix or addition, a major step may break a game that uses it. A `uses` item asks for a range, npm style: `version: ^1` (any 1.x), `^1.2` (1.2 or a newer 1.x), `1.2` (exactly), or no `version` (the newest). Gamey picks the highest file that fits: the current `features/<name>.yml` or an older variant kept as `features/<name>@<version>.yml`. If an update breaks a game, pin the last good version and keep that file. A setup uses one version of a feature; asks that no single version fits are an error.
+- A feature can `extends: <base> [range]` (e.g. `extends: d3dmetal-pso-fix ^1`): the base is applied first, then the file's own settings, options and patches on top.
 - `wine`: `version`, `sync` (`msync` `esync` `none`), `architecture` (`64-bit` `32-bit`), `windows_version` (`Windows 11` `10` `8.1` `8` `7` `XP`), `program`.
 - `setup` step: `download: { url, sha256 (64 hex), as (plain file name) }` · `install_from_file: <file>` (+ `arguments`).
 - `launch`: `program` (Windows path), `arguments`.

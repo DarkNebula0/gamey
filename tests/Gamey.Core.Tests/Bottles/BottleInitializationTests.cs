@@ -74,6 +74,27 @@ public class BottleInitializationTests : BottleTestBase
     }
 
     [Fact]
+    public async Task The_lock_keeps_a_feature_version_until_the_bottle_is_updated()
+    {
+        await Service().CreateAsync("ow", "overwatch-steam");
+        Assert.Equal("1.0", Service().Get("ow").Lock!.Features.Single(f => f.Name == "metal").Version);
+
+        // metal 1.0 is kept as an older variant; the current file becomes 1.1. The recipe doesn't ask for a range, so 'newest' is allowed to move.
+        var features = Path.Combine(Recipes, "features");
+        File.Copy(Path.Combine(features, "metal.yml"), Path.Combine(features, "metal@1.0.yml"));
+        var current = File.ReadAllText(Path.Combine(features, "metal.yml"));
+        File.WriteAllText(Path.Combine(features, "metal.yml"), current.Replace("version: 1", "version: 1.1"));
+
+        var refreshed = await Service().RefreshAsync("ow");
+        Assert.Equal("1.0", refreshed.Bottle.Lock!.Features.Single(f => f.Name == "metal").Version);   // kept
+        Assert.DoesNotContain(refreshed.Changes, c => c.Contains("feature metal"));
+
+        var updated = await Service().RefreshAsync("ow", update: true);
+        Assert.Equal("1.1", updated.Bottle.Lock!.Features.Single(f => f.Name == "metal").Version);
+        Assert.Contains("feature metal 1.0 → 1.1", updated.Changes);
+    }
+
+    [Fact]
     public async Task Engine_bottle_uses_the_features_settings_when_wine_starts()
     {
         var bottle = await Service().CreateAsync("ow", "overwatch-steam");
