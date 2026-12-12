@@ -484,7 +484,7 @@ public sealed class RecipeResolver
                 "Write ^1 (any 1.x), ^1.2 (1.2 or newer 1.x), 1.2 (exactly) or leave it out for the newest.");
             return node;
         }
-        var have = FeatureVersions(name);
+        var have = AvailableVersions(name);
         var target = Path.GetFullPath(Path.Combine(FeaturesDir, name + ".yml"));
         if (have.Count > 0)
         {
@@ -561,7 +561,7 @@ public sealed class RecipeResolver
     }
 
     /// <summary>The versions a feature exists in: the current file and every "name@version.yml" next to it.</summary>
-    private List<(FixVersion Version, string Path)> FeatureVersions(string name)
+    public List<(FixVersion Version, string Path)> AvailableVersions(string name)
     {
         var all = new List<(FixVersion, string)>();
         var current = Path.GetFullPath(Path.Combine(FeaturesDir, name + ".yml"));

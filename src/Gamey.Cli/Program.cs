@@ -36,6 +36,9 @@ const string Usage = """
       gamey recipe inspect <recipe> [--fits]          the engine, features, patches and settings a recipe adds up to;
                                                       --fits lists every feature and whether it fits this game (what to reuse)
       gamey recipe lock <setup> [--note "…"]          after play-testing: record what the setup was tested with (recipes/locks/)
+      gamey recipe outdated <setup>                   locked / wanted / latest version of every feature
+      gamey recipe bump <setup> [<feature>[@<ver>]] [--latest]   move the lock to newer versions (untested until you lock it again)
+      gamey recipe impact [<feature>] [--md]          which setups an update of each feature would reach
       gamey recipe update                             get the latest recipes into Gamey's own copy (your edits there are kept)
       gamey recipe source [<git url>] [--branch b]    where updates come from, and which recipes are in use
       gamey recipe fetch <recipe>                     download the files its setup needs (e.g. the Battle.net installer), checked by sha256
@@ -99,6 +102,9 @@ static async Task<int> Run(string[] args)
         case "schema" when args.Length > 1 && args[1] == "export": return SchemaExport_();
         case "recipe" when args.Length > 1 && args[1] == "inspect": return Inspect(Pos(2, "recipe name"), recipes, Home, args.Contains("--fits"));
         case "recipe" when args.Length > 1 && args[1] == "lock": return Lock_(Pos(2, "setup name"), OptOrNull("--note"), recipes);
+        case "recipe" when args.Length > 1 && args[1] == "outdated": return Outdated_(Pos(2, "setup name"), recipes);
+        case "recipe" when args.Length > 1 && args[1] == "bump": return Bump_(Pos(2, "setup name"), args.Skip(3).FirstOrDefault(a => !a.StartsWith("--")), args.Contains("--latest"), recipes);
+        case "recipe" when args.Length > 1 && args[1] == "impact": return Impact_(args.Skip(2).FirstOrDefault(a => !a.StartsWith("--")), args.Contains("--md"), recipes);
         case "recipe" when args.Length > 1 && args[1] == "update": return await RecipeUpdate_();
         case "recipe" when args.Length > 1 && args[1] == "source": return RecipeSource_(args.Length > 2 && !args[2].StartsWith("--") ? args[2] : null, OptOrNull("--branch"));
         case "recipe" when args.Length > 1 && args[1] == "fetch": return await Fetch_(Pos(2, "recipe name"), recipes, Home);
@@ -580,6 +586,54 @@ static int Lock_(string name, string? note, string recipesRoot)
     Console.WriteLine(r.ChangedSinceTested
         ? $"Locked {name}: it is now recorded as tested with\n  " + string.Join("\n  ", r.UntestedChanges)
         : $"Locked {name} ({snapshot.Features.Count} features, {snapshot.Patches.Count} patches) → {Path.GetRelativePath(recipesRoot, lockPath)}");
+    return 0;
+}
+
+static int Outdated_(string setup, string recipesRoot)
+{
+    var rows = RecipeVersions.Outdated(recipesRoot, setup);
+    Console.WriteLine($"{"feature",-28} {"locked",-8} {"wanted",-8} {"latest",-8}");
+    foreach (var r in rows)
+    {
+        var note = r.ContentChanged ? "  changed without a new version" : r.Behind ? "  newer within range" : r.BlockedByRange ? "  newer outside the recipe's range" : "";
+        Console.WriteLine($"{r.Name,-28} {r.Locked?.ToString() ?? "-",-8} {r.Wanted?.ToString() ?? "-",-8} {r.Latest?.ToString() ?? "-",-8}{note}");
+    }
+    var behind = rows.Count(r => r.Behind);
+    Console.WriteLine(behind > 0 ? $"\n{behind} can move. Try it:  gamey recipe bump {setup}   then play-test and  gamey recipe lock {setup}" : "\nNothing newer within the recipe's ranges.");
+    return 0;
+}
+
+static int Bump_(string setup, string? target, bool latest, string recipesRoot)
+{
+    string? feature = target; FixVersion? version = null;
+    if (target is not null && target.Contains('@'))
+    {
+        var parts = target.Split('@', 2);
+        feature = parts[0];
+        if (!FixVersion.TryParse(parts[1], out var v)) throw new BottleException($"'{parts[1]}' isn't a version like 1.2.");
+        version = v;
+    }
+    IReadOnlyList<string> moves;
+    try { moves = RecipeVersions.Bump(recipesRoot, setup, feature, version, latest); }
+    catch (InvalidOperationException ex) { throw new BottleException(ex.Message); }
+    if (moves.Count == 0) { Console.WriteLine($"Nothing to bump in {setup}" + (latest ? "." : " within the recipe's ranges (try --latest, or name a version: <feature>@<version>)."));  return 0; }
+    foreach (var m in moves) Console.WriteLine("  " + m);
+    Console.WriteLine($"{setup}'s lock now names these versions, marked untested. Refresh your bottle to try them (gamey bottle refresh <bottle>), then:  gamey recipe lock {setup} --note \"what you tested\"\nThen commit and open a pull request.");
+    return 0;
+}
+
+static int Impact_(string? only, bool markdown, string recipesRoot)
+{
+    var items = RecipeVersions.Impact(recipesRoot, only);
+    if (items.Count == 0) { Console.WriteLine("An update would change nothing" + (only is null ? "." : $" for {only}.")); return 0; }
+    foreach (var i in items)
+    {
+        var what = i.ContentChangedWithoutBump ? $"{i.Name}: changed without a new version (still {i.To}), so the version should go up"
+            : $"{i.Name} {i.From} → {i.To} ({(i.Major ? "major" : "minor")})";
+        if (markdown) { Console.WriteLine($"### {what}"); foreach (var s in i.Setups) Console.WriteLine($"- [ ] {s}"); Console.WriteLine(); }
+        else Console.WriteLine($"{what}\n    would reach: {string.Join(", ", i.Setups)}");
+    }
+    if (!markdown) Console.WriteLine("\nFor each: gamey recipe bump <setup> <feature>, play-test, gamey recipe lock <setup>");
     return 0;
 }
 

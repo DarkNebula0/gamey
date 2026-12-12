@@ -174,7 +174,13 @@ The DLLs are also copied as real files into the prefix's `C:\windows\system32` (
 ### Features for one bottle only, and refreshing a bottle
 - `gamey bottle feature add <bottle> <feature> [--option x]` switches a feature on for **that bottle only**. It is saved in the bottle's `bottle.yml` (`extra_features`), applied after the recipe (so it wins), and kept across refresh and recreate. Other bottles made from the same recipe don't get it. `gamey bottle feature remove <bottle> <feature>` switches it off again.
 - `gamey bottle refresh <bottle>` takes the recipe as it is now (plus the bottle's own features) into the bottle and builds its `native:` libraries. It **keeps the Wine prefix** (installed games), logs and pinned programs, and lists what changed. `recreate` instead wipes the prefix. If a change only applies when Wine is set up (registry, Windows version, runtimes, engine), refresh says to run `gamey bottle init`.
-- Like a package lock, the bottle's `bottle.lock.yml` records the version of every feature it was built with. A refresh keeps a locked version while it still fits the recipe's range (`^1`); `gamey bottle update <bottle>` moves features to the newest version the range allows and lists what changed. If a feature update breaks a game, pin the last good version in the recipe (`version: 1.0`) and keep that file as `features/<name>@1.0.yml`.
+- **The lock decides.** A setup with a lock in `recipes/locks/<setup>.yml` always gets exactly the feature versions the lock names, so the same recipe gives the same bottle every time (`bottle.lock.yml` records what a bottle was built from). The recipe's `version:` range (`^1`) is only a compatibility bound: a locked version outside it is an error. When a feature gets a new version, keep the old file as `features/<name>@<old version>.yml` for the setups still locked on it; a missing file is an error.
+- **Updating, by anyone:**
+  1. `gamey recipe outdated <setup>`: locked / wanted (newest the range allows) / latest per feature.
+  2. `gamey recipe bump <setup> [<feature>[@<version>]] [--latest]`: moves the lock to newer versions and marks it `tested: bumped (untested)`.
+  3. `gamey bottle refresh <bottle>` to try them, play-test.
+  4. `gamey recipe lock <setup> --note "what you tested"`, commit, open a pull request.
+- **What could an update break?** `gamey recipe impact [<feature>] [--md]` lists, per feature, the setups a newer version would reach (major steps first, and changes made without a new version number); `--md` prints a checklist.
 
 ## Reusing fixes: `version`, `scope` and locks
 
