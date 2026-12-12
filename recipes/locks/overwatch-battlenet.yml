@@ -17,25 +17,66 @@ runtimes:
   d3dmetal: "4.0-beta3 slim"
 
 features:
-  battlenet-client: "v1 efeff0530734"
-  battlenet-dpi: "v1 0f1512bdaad4"
-  command-q: "v2 dccee8702d80"
-  game-mode: "v1 dd2729881d37"
-  macos-tts: "v1 9899fa847789"
-  metal: "v1 bde781688d2c hud"
-  object-directory-fix: "v1 b5e8e883b1ca"
-  raw-mouse: "v1 ed9f98d0a792"
-  retina: "v1 e182be7e499e"
-  rosetta-compat: "v1 9247cb6a6e94"
-  smooth-registry-save: "v1 005701ecea43"
+  - feature: battlenet-client
+    version: 1
+    tag: efeff0530734
+  - feature: battlenet-dpi
+    version: 1
+    tag: 0f1512bdaad4
+  - feature: command-q
+    version: 2
+    tag: dccee8702d80
+  - feature: game-mode
+    version: 1
+    tag: dd2729881d37
+  - feature: macos-tts
+    version: 1
+    tag: 9899fa847789
+  - feature: metal
+    version: 1
+    tag: bde781688d2c
+    options: [hud]
+  - feature: object-directory-fix
+    version: 1
+    tag: b5e8e883b1ca
+  - feature: raw-mouse
+    version: 1
+    tag: ed9f98d0a792
+  - feature: retina
+    version: 1
+    tag: e182be7e499e
+  - feature: rosetta-compat
+    version: 1
+    tag: 9247cb6a6e94
+  - feature: smooth-registry-save
+    version: 1
+    tag: 005701ecea43
 
 patches:
-  wine-mouselook: "v1 4e9d4ab2aff6"
-  wine-msttsengine-macos: "v1 185eee347887"
-  wine-ntdll-syscall-log: "v1 6954daf1e960"
-  wine-portable-directory-boolean: "v1 9c7f811b1eb8"
-  wine-sapi-voice-status: "v1 837929e8ddc6"
-  wine-server-registry-save: "v1 8f89556d5daf"
-  wine-v1-canvas: "v1 33d57c155761"
-  wine-win32u-display-log: "v1 802740252933"
-  wine-winemac-command-q: "v2 704d20b1f03c"
+  - patch: wine-mouselook
+    version: 1
+    tag: 4e9d4ab2aff6
+  - patch: wine-msttsengine-macos
+    version: 1
+    tag: 185eee347887
+  - patch: wine-ntdll-syscall-log
+    version: 1
+    tag: 6954daf1e960
+  - patch: wine-portable-directory-boolean
+    version: 1
+    tag: 9c7f811b1eb8
+  - patch: wine-sapi-voice-status
+    version: 1
+    tag: 837929e8ddc6
+  - patch: wine-server-registry-save
+    version: 1
+    tag: 8f89556d5daf
+  - patch: wine-v1-canvas
+    version: 1
+    tag: 33d57c155761
+  - patch: wine-win32u-display-log
+    version: 1
+    tag: 802740252933
+  - patch: wine-winemac-command-q
+    version: 2
+    tag: 704d20b1f03c

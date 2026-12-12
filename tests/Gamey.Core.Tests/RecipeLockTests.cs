@@ -117,7 +117,7 @@ public class RecipeLockTests : IDisposable
         var r = new RecipeResolver(_root).Resolve(File.ReadAllText(lockFile), lockFile);
         var d = Assert.Single(r.Diagnostics);
         Assert.Contains("feature retina: v1 → v3", d.Message);
-        Assert.StartsWith("  retina:", File.ReadAllLines(lockFile)[d.Line - 1]);
+        Assert.StartsWith("  - feature: retina", File.ReadAllLines(lockFile)[d.Line - 1]);
     }
 
     [Fact]

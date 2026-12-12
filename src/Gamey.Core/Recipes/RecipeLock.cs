@@ -4,17 +4,11 @@ using YamlDotNet.RepresentationModel;
 
 namespace Gamey.Core.Recipes;
 
-/// <summary>A feature or patch as a setup uses it: its version, a hash of what it does, and (features) the options switched on.</summary>
+/// <summary>A feature or patch as a setup uses it: its version, a tag (hash of what it does), and (features) the options switched on.</summary>
 public sealed record LockedFix(int Version, string Hash, IReadOnlyList<string> Options)
 {
+    /// <summary>Records compare their option lists by reference, so equality goes through this.</summary>
     public string Text => $"v{Version} {Hash}" + (Options.Count > 0 ? " " + string.Join(",", Options) : "");
-
-    public static LockedFix? Parse(string text)
-    {
-        var p = text.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        if (p.Length is < 2 or > 3 || !p[0].StartsWith('v') || !int.TryParse(p[0][1..], out var v)) return null;
-        return new LockedFix(v, p[1], p.Length == 3 ? p[2].Split(',') : []);
-    }
 }
 
 /// <summary>Everything a setup resolves to that is shared with other games: engine, runtimes, features and patches.</summary>
@@ -120,16 +114,24 @@ public static class RecipeLock
         sb.Append($"tested: \"{tested}\"\n");
         if (!string.IsNullOrWhiteSpace(note)) sb.Append($"note: \"{note.Replace("\\", "\\\\").Replace("\"", "\\\"")}\"\n");
         sb.Append($"engine: \"{s.Engine}\"\n");
-        void Section(string key, IEnumerable<KeyValuePair<string, string>> items)
+        if (s.Runtimes.Count > 0)
+        {
+            sb.Append("\nruntimes:\n");
+            foreach (var (k, v) in s.Runtimes) sb.Append($"  {k}: \"{v}\"\n");
+        }
+        void Fixes(string key, string word, IEnumerable<KeyValuePair<string, LockedFix>> items)
         {
             var list = items.ToList();
             if (list.Count == 0) return;
             sb.Append($"\n{key}:\n");
-            foreach (var (k, v) in list) sb.Append($"  {k}: \"{v}\"\n");
+            foreach (var (k, f) in list)
+            {
+                sb.Append($"  - {word}: {k}\n    version: {f.Version}\n    tag: {f.Hash}\n");
+                if (f.Options.Count > 0) sb.Append($"    options: [{string.Join(", ", f.Options)}]\n");
+            }
         }
-        Section("runtimes", s.Runtimes);
-        Section("features", s.Features.Select(kv => KeyValuePair.Create(kv.Key, kv.Value.Text)));
-        Section("patches", s.Patches.Select(kv => KeyValuePair.Create(kv.Key, kv.Value.Text)));
+        Fixes("features", "feature", s.Features);
+        Fixes("patches", "patch", s.Patches);
         return sb.ToString();
     }
 
@@ -154,18 +156,30 @@ public static class RecipeLock
             Snapshot = new LockSnapshot { Engine = Scalar("engine") ?? "" },
         };
         if (root.Children.TryGetValue(new YamlScalarNode("engine"), out var en)) lockFile.Lines["engine"] = (int)en.Start.Line;
-        foreach (var section in new[] { "runtimes", "features", "patches" })
+        if (root.Children.TryGetValue(new YamlScalarNode("runtimes"), out var rn))
         {
-            if (!root.Children.TryGetValue(new YamlScalarNode(section), out var sn)) continue;
-            if (sn is not YamlMappingNode sm) { problem = $"'{section}' must be a block of name: value lines."; return null; }
-            foreach (var (k, v) in sm.Children)
+            if (rn is not YamlMappingNode rm) { problem = "'runtimes' must be a block of name: value lines."; return null; }
+            foreach (var (k, v) in rm.Children)
             {
                 var name = (k as YamlScalarNode)?.Value ?? "";
-                var value = (v as YamlScalarNode)?.Value ?? "";
-                lockFile.Lines[$"{section}.{name}"] = (int)k.Start.Line;
-                if (section == "runtimes") { lockFile.Snapshot.Runtimes[name] = value; continue; }
-                if (LockedFix.Parse(value) is not { } fix) { problem = $"{section}.{name}: '{value}' isn't  v<version> <hash> [options]."; return null; }
-                (section == "features" ? lockFile.Snapshot.Features : lockFile.Snapshot.Patches)[name] = fix;
+                lockFile.Lines[$"runtimes.{name}"] = (int)k.Start.Line;
+                lockFile.Snapshot.Runtimes[name] = (v as YamlScalarNode)?.Value ?? "";
+            }
+        }
+        foreach (var (section, word) in new[] { ("features", "feature"), ("patches", "patch") })
+        {
+            if (!root.Children.TryGetValue(new YamlScalarNode(section), out var sn)) continue;
+            if (sn is not YamlSequenceNode sq) { problem = $"'{section}' must be a list of '- {word}: <name>' items."; return null; }
+            foreach (var item in sq.Children)
+            {
+                string? Field(string key) => item is YamlMappingNode im && im.Children.TryGetValue(new YamlScalarNode(key), out var n) ? (n as YamlScalarNode)?.Value : null;
+                var name = Field(word);
+                if (name is null || !int.TryParse(Field("version"), out var version) || Field("tag") is not { Length: > 0 } tag)
+                { problem = $"{section}: every item needs '{word}', 'version' and 'tag'."; return null; }
+                var options = item is YamlMappingNode om && om.Children.TryGetValue(new YamlScalarNode("options"), out var on) && on is YamlSequenceNode oq
+                    ? oq.Children.Select(o => (o as YamlScalarNode)?.Value ?? "").ToList() : [];
+                lockFile.Lines[$"{section}.{name}"] = (int)item.Start.Line;
+                (section == "features" ? lockFile.Snapshot.Features : lockFile.Snapshot.Patches)[name] = new LockedFix(version, tag, options);
             }
         }
         if (lockFile.Recipe.Length == 0) problem = "The lock file doesn't say which setup it is for (recipe:).";

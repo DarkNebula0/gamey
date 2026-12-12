@@ -17,70 +17,203 @@ runtimes:
   d3dmetal: "4.0-beta3 slim"
 
 features:
-  ace-anticheat: "v1 42a0b1d55b59"
-  blur-behind-windows: "v1 a895d531b38e"
-  command-q: "v2 dccee8702d80"
-  d3dmetal-pso-fix: "v1 c883b8192d33 frame-latency"
-  game-mode: "v1 dd2729881d37"
-  gryphlink-dpi: "v1 3a412e543f9a"
-  metal: "v1 bde781688d2c hud"
-  metalfx-dlss: "v1 413200464a71 nvidia"
-  msync-fixes: "v1 1f18c38cca00"
-  object-directory-fix: "v1 b5e8e883b1ca"
-  raw-mouse: "v1 ed9f98d0a792"
-  retina: "v1 e182be7e499e"
-  rosetta-compat: "v1 9247cb6a6e94"
-  shader-warmup: "v1 daf82e359fd7"
-  smooth-registry-save: "v1 005701ecea43"
-  tenprotect-compat: "v1 c4a174f19bc1"
+  - feature: ace-anticheat
+    version: 1
+    tag: 42a0b1d55b59
+  - feature: blur-behind-windows
+    version: 1
+    tag: a895d531b38e
+  - feature: command-q
+    version: 2
+    tag: dccee8702d80
+  - feature: d3dmetal-pso-fix
+    version: 1
+    tag: c883b8192d33
+    options: [frame-latency]
+  - feature: game-mode
+    version: 1
+    tag: dd2729881d37
+  - feature: gryphlink-dpi
+    version: 1
+    tag: 3a412e543f9a
+  - feature: metal
+    version: 1
+    tag: bde781688d2c
+    options: [hud]
+  - feature: metalfx-dlss
+    version: 1
+    tag: 413200464a71
+    options: [nvidia]
+  - feature: msync-fixes
+    version: 1
+    tag: 1f18c38cca00
+  - feature: object-directory-fix
+    version: 1
+    tag: b5e8e883b1ca
+  - feature: raw-mouse
+    version: 1
+    tag: ed9f98d0a792
+  - feature: retina
+    version: 1
+    tag: e182be7e499e
+  - feature: rosetta-compat
+    version: 1
+    tag: 9247cb6a6e94
+  - feature: shader-warmup
+    version: 1
+    tag: daf82e359fd7
+  - feature: smooth-registry-save
+    version: 1
+    tag: 005701ecea43
+  - feature: tenprotect-compat
+    version: 1
+    tag: c4a174f19bc1
 
 patches:
-  wine-d3dkmt-queryregistry: "v1 3ac0739b9fc7"
-  wine-dwmapi-blur-behind-mark: "v1 604e438bb19f"
-  wine-kernel32-kiuser-int3: "v1 6abcce3073e0"
-  wine-kernel32-kiuser-int3-gate: "v1 13adb8a4930d"
-  wine-lsass-stub: "v1 4aa3862e9c5e"
-  wine-mouselook: "v1 4e9d4ab2aff6"
-  wine-msync-server-waiter-node: "v1 77585d52f2cd"
-  wine-msync-waitall-rollback: "v1 954453a491a6"
-  wine-ntdll-delay-qpc: "v1 d60ce1b3f7f2"
-  wine-ntdll-rosetta-nop-privinstr: "v1 fac6610881cf"
-  wine-ntdll-syscall-log: "v1 6954daf1e960"
-  wine-ntoskrnl-ace-core-functions: "v1 da39061404df"
-  wine-ntoskrnl-ace-core-imports: "v1 d127e3ec5078"
-  wine-ntoskrnl-bugcheck-callback: "v1 b62deaf4951c"
-  wine-ntoskrnl-bugcheck-reason-callback: "v1 ea7915a00d19"
-  wine-ntoskrnl-bugcheck-reason-deregister: "v1 5ef253f56575"
-  wine-ntoskrnl-capture-thread-state: "v1 82d827134969"
-  wine-ntoskrnl-driverinit-kernel-address: "v1 06824c936417"
-  wine-ntoskrnl-get-context-thread: "v1 14e40423e885"
-  wine-ntoskrnl-get-context-thread-thunk: "v1 856eff92a841"
-  wine-ntoskrnl-guarded-mutex-acquire: "v1 813511656aeb"
-  wine-ntoskrnl-guarded-mutex-release: "v1 9729ae27fb13"
-  wine-ntoskrnl-inbv-stubs: "v1 5d9816ad826a"
-  wine-ntoskrnl-io-thread-to-process: "v1 e127f55d0faf"
-  wine-ntoskrnl-locate-process-image-name: "v1 6e89d125437a"
-  wine-ntoskrnl-locate-process-image-name-fix: "v1 82f1fddef8a4"
-  wine-ntoskrnl-mdl-section-views: "v1 4ddc13fb00ad"
-  wine-ntoskrnl-mm-copy-memory: "v1 0023446de623"
-  wine-ntoskrnl-ob-register-callbacks: "v1 55618e397c57"
-  wine-ntoskrnl-physical-memory-ranges: "v1 923417dd2ca5"
-  wine-ntoskrnl-process-create-time: "v1 0e9a3c2b215f"
-  wine-ntoskrnl-process-exit-status: "v1 cc34220b7531"
-  wine-ntoskrnl-process-image-file-name: "v1 d4362c441ec1"
-  wine-ntoskrnl-process-object-fixes: "v1 1fa3b3229c64"
-  wine-ntoskrnl-process-session-id: "v1 067c55027738"
-  wine-ntoskrnl-reference-primary-token: "v1 4597f0c779af"
-  wine-ntoskrnl-security-cookie: "v1 51b05b74b2b5"
-  wine-ntoskrnl-service-key-name: "v1 353f2f148260"
-  wine-ntoskrnl-thread-process: "v1 5bff511d3c21"
-  wine-ntoskrnl-upstream-align: "v1 95aa8204267c"
-  wine-ntoskrnl-virtual-for-physical: "v1 18b2952b4e2f"
-  wine-portable-directory-boolean: "v1 9c7f811b1eb8"
-  wine-server-directory-kernel-objects: "v1 6978ff036fa6"
-  wine-server-registry-save: "v1 8f89556d5daf"
-  wine-server-token-kernel-objects: "v1 467f7433fd2e"
-  wine-v1-canvas: "v1 33d57c155761"
-  wine-win32u-display-log: "v1 802740252933"
-  wine-winemac-blur-behind-alpha: "v1 58349cb0ad00"
-  wine-winemac-command-q: "v2 704d20b1f03c"
+  - patch: wine-d3dkmt-queryregistry
+    version: 1
+    tag: 3ac0739b9fc7
+  - patch: wine-dwmapi-blur-behind-mark
+    version: 1
+    tag: 604e438bb19f
+  - patch: wine-kernel32-kiuser-int3
+    version: 1
+    tag: 6abcce3073e0
+  - patch: wine-kernel32-kiuser-int3-gate
+    version: 1
+    tag: 13adb8a4930d
+  - patch: wine-lsass-stub
+    version: 1
+    tag: 4aa3862e9c5e
+  - patch: wine-mouselook
+    version: 1
+    tag: 4e9d4ab2aff6
+  - patch: wine-msync-server-waiter-node
+    version: 1
+    tag: 77585d52f2cd
+  - patch: wine-msync-waitall-rollback
+    version: 1
+    tag: 954453a491a6
+  - patch: wine-ntdll-delay-qpc
+    version: 1
+    tag: d60ce1b3f7f2
+  - patch: wine-ntdll-rosetta-nop-privinstr
+    version: 1
+    tag: fac6610881cf
+  - patch: wine-ntdll-syscall-log
+    version: 1
+    tag: 6954daf1e960
+  - patch: wine-ntoskrnl-ace-core-functions
+    version: 1
+    tag: da39061404df
+  - patch: wine-ntoskrnl-ace-core-imports
+    version: 1
+    tag: d127e3ec5078
+  - patch: wine-ntoskrnl-bugcheck-callback
+    version: 1
+    tag: b62deaf4951c
+  - patch: wine-ntoskrnl-bugcheck-reason-callback
+    version: 1
+    tag: ea7915a00d19
+  - patch: wine-ntoskrnl-bugcheck-reason-deregister
+    version: 1
+    tag: 5ef253f56575
+  - patch: wine-ntoskrnl-capture-thread-state
+    version: 1
+    tag: 82d827134969
+  - patch: wine-ntoskrnl-driverinit-kernel-address
+    version: 1
+    tag: 06824c936417
+  - patch: wine-ntoskrnl-get-context-thread
+    version: 1
+    tag: 14e40423e885
+  - patch: wine-ntoskrnl-get-context-thread-thunk
+    version: 1
+    tag: 856eff92a841
+  - patch: wine-ntoskrnl-guarded-mutex-acquire
+    version: 1
+    tag: 813511656aeb
+  - patch: wine-ntoskrnl-guarded-mutex-release
+    version: 1
+    tag: 9729ae27fb13
+  - patch: wine-ntoskrnl-inbv-stubs
+    version: 1
+    tag: 5d9816ad826a
+  - patch: wine-ntoskrnl-io-thread-to-process
+    version: 1
+    tag: e127f55d0faf
+  - patch: wine-ntoskrnl-locate-process-image-name
+    version: 1
+    tag: 6e89d125437a
+  - patch: wine-ntoskrnl-locate-process-image-name-fix
+    version: 1
+    tag: 82f1fddef8a4
+  - patch: wine-ntoskrnl-mdl-section-views
+    version: 1
+    tag: 4ddc13fb00ad
+  - patch: wine-ntoskrnl-mm-copy-memory
+    version: 1
+    tag: 0023446de623
+  - patch: wine-ntoskrnl-ob-register-callbacks
+    version: 1
+    tag: 55618e397c57
+  - patch: wine-ntoskrnl-physical-memory-ranges
+    version: 1
+    tag: 923417dd2ca5
+  - patch: wine-ntoskrnl-process-create-time
+    version: 1
+    tag: 0e9a3c2b215f
+  - patch: wine-ntoskrnl-process-exit-status
+    version: 1
+    tag: cc34220b7531
+  - patch: wine-ntoskrnl-process-image-file-name
+    version: 1
+    tag: d4362c441ec1
+  - patch: wine-ntoskrnl-process-object-fixes
+    version: 1
+    tag: 1fa3b3229c64
+  - patch: wine-ntoskrnl-process-session-id
+    version: 1
+    tag: 067c55027738
+  - patch: wine-ntoskrnl-reference-primary-token
+    version: 1
+    tag: 4597f0c779af
+  - patch: wine-ntoskrnl-security-cookie
+    version: 1
+    tag: 51b05b74b2b5
+  - patch: wine-ntoskrnl-service-key-name
+    version: 1
+    tag: 353f2f148260
+  - patch: wine-ntoskrnl-thread-process
+    version: 1
+    tag: 5bff511d3c21
+  - patch: wine-ntoskrnl-upstream-align
+    version: 1
+    tag: 95aa8204267c
+  - patch: wine-ntoskrnl-virtual-for-physical
+    version: 1
+    tag: 18b2952b4e2f
+  - patch: wine-portable-directory-boolean
+    version: 1
+    tag: 9c7f811b1eb8
+  - patch: wine-server-directory-kernel-objects
+    version: 1
+    tag: 6978ff036fa6
+  - patch: wine-server-registry-save
+    version: 1
+    tag: 8f89556d5daf
+  - patch: wine-server-token-kernel-objects
+    version: 1
+    tag: 467f7433fd2e
+  - patch: wine-v1-canvas
+    version: 1
+    tag: 33d57c155761
+  - patch: wine-win32u-display-log
+    version: 1
+    tag: 802740252933
+  - patch: wine-winemac-blur-behind-alpha
+    version: 1
+    tag: 58349cb0ad00
+  - patch: wine-winemac-command-q
+    version: 2
+    tag: 704d20b1f03c

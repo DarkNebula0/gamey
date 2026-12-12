@@ -108,7 +108,7 @@ Compared with the recipe: `game` ↔ `game_program`, `game_engine`, `graphics_ap
 
 **game** (`recipes/games/`): `installs` list of `{ name, recipe, description? }` (first is the default; the recipe must exist and be `kind: recipe`), plus `icon`, `wip`. A game only points at setups.
 
-**lock** (`recipes/locks/`, written by `gamey recipe lock`, never by hand): `recipe`, `tested` (date), `note`, `engine` (`"<id> <hash8>"`), `runtimes`, `features`, `patches` (entries `"v<N> <12-hex hash> [options]"`). `protocol`, `name`, `author`, `kind`, `icon*`, `version`, `scope`, `debug` and `options` do **not** change a feature's hash.
+**lock** (`recipes/locks/`, written by `gamey recipe lock`, never by hand): `recipe`, `tested` (date), `note`, `engine` (`"<id> <hash8>"`), `runtimes`, `features`, `patches` (lists of `feature:` / `patch:` items with `version`, `tag` (12-hex hash of what it does) and `options`, like `uses`). `protocol`, `name`, `author`, `kind`, `icon*`, `version`, `scope`, `debug` and `options` do **not** change a feature's hash.
 
 ## 8. Reserved and renamed
 
