@@ -456,7 +456,7 @@ build:
   # Source/Windows/UnixLib). FEX ships a Linux-only one. This is the macOS one. Its one important call is the hardware TSO
   # switch: Apple silicon can run a thread with x86 memory ordering (ACTLR_EL1.EnTSO) so FEX needs no barriers. The kernel
   # lets a process with com.apple.developer.cross-architecture-support do it through Mach trap 108 (thread_set_x86_64_compat_trap,
-  # private, see docs/wine-12-bugs/README.md section 7), per thread and NOT inherited: every thread that runs FEX's code must make the call,
+  # private, see scripts/xarch-probe), per thread and NOT inherited: every thread that runs FEX's code must make the call,
   # so the first call installs a pthread start hook. Off unless GAMEY_FEX_HW_TSO is 1 (feature fex-hw-tso); "log" also prints each thread.
   - name: fex-unix-helper
     script: |

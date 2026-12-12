@@ -4,7 +4,6 @@
 #  winemac's "macdrv_functions" table (window data with the content and client view, Metal device/view calls,
 #  OnMainThread), makes winemac.so's symbols visible to later Unix libraries, and gives WineContentView the field
 #  "d3dmetal_client_surface" so the translator can have win32u show and size the surface after a resize.
-#  Background and the table layout: docs/wine-12-bugs/README.md section 11.
 #  Touches: dlls/winemac.drv/macdrv_main.c, macdrv_cocoa.h, cocoa_window.m, window.c
 # ─────────────────────────────────────────────────────────────
 name: "winemac: publish a macdrv_functions table for Metal translators"

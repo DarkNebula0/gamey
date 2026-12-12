@@ -1,6 +1,6 @@
 // xarch-probe: does this Mac let us switch threads into hardware TSO, and does it work?
 //
-// Mach trap 108 `thread_set_x86_64_compat_trap(mode)` (found in the macOS 27.3 kernel, see docs/wine-12-bugs/README.md §7):
+// Mach trap 108 `thread_set_x86_64_compat_trap(mode)` (found in the macOS 27.3 kernel):
 // mode 1 sets the calling thread's flag, so the kernel runs it with ACTLR_EL1.EnTSO; mode 0 clears it.
 // It needs the entitlement com.apple.developer.cross-architecture-support, so the probe must be signed with it (build.sh).
 // Private, undocumented kernel interface: this tool only reports what happens.
