@@ -48,7 +48,7 @@ Lines starting with `#` are notes for people. Indent with **spaces** (never tabs
 | `game_program` | Recipes only: the file name of the game's program, e.g. `Overwatch.exe`. Features that treat the game specially use it as `{game_program}` (Game Mode, mouselook) |
 | `game_engine`, `graphics_api` | Recipes only, optional: what the game is (`unity`, `unreal`, …) and which DirectX it draws with here (`dx11`, `dx12`, or a list). Features whose `scope` says otherwise get a warning (see "Reusing fixes") |
 | `shader_warmup` | Recipes only: lets Gamey build the game's graphics pipelines before it starts (`extractor`, `game`, `data`, `blocks`, `version`, `jobs`, `tiers`); needs the `shader-warmup` feature. See [shader-warmup.md](shader-warmup.md) |
-| `uses` | Recipes (`recipe:`), features (`feature:` + `options:`) and runtimes (`runtime:` + `version:` + `options:`) this builds on |
+| `uses` | Recipes (`recipe:`), features (`feature:` + `options:`, optional `version:` / `tag:` to stay on an older variant) and runtimes (`runtime:` + `version:` + `options:`) this builds on |
 | `wine` | `version` (optional with an `engine`), `sync` (msync is fastest on macOS), `architecture` (64-bit / 32-bit), `windows_version` (Windows 11/10/8.1/8/7/XP), `program` (optional path to a Wine program) – these are what Gamey uses to set up the bottle's Wine |
 | `environment` | Settings passed to the game when it starts (`NAME: "value"`) |
 | `dll_overrides` | Per component: `native`, `builtin`, `native then builtin`, `builtin then native`, `disabled` |

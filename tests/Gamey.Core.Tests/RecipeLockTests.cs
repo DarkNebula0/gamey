@@ -109,6 +109,51 @@ public class RecipeLockTests : IDisposable
         Assert.Equal(["feature game-mode: v1 → v2"], changed.UntestedChanges);
     }
 
+    private ResolveResult ResolveWithRetina(string pin)
+    {
+        var features = Path.Combine(_root, "features");
+        File.Copy(Path.Combine(features, "retina.yml"), Path.Combine(features, "retina@1.yml"));
+        Edit("features/retina.yml", "version: 1", "version: 2");
+        var file = Path.Combine(_root, "overwatch-battlenet.yml");
+        var text = File.ReadAllText(file).Replace("  - feature: retina\n", "  - feature: retina\n" + pin);
+        return new RecipeResolver(_root).Resolve(text, file);
+    }
+
+    [Fact]
+    public void A_recipe_can_stay_on_an_older_version_of_a_feature()
+    {
+        var r = ResolveWithRetina("    version: 1\n");
+        Assert.DoesNotContain(r.Diagnostics, d => d.Severity == Severity.Error);
+        Assert.Equal(1, RecipeLock.Take(r).Features["retina"].Version);
+        var newest = ResolveWithRetinaNewest();
+        Assert.Equal(2, RecipeLock.Take(newest).Features["retina"].Version);
+    }
+
+    private ResolveResult ResolveWithRetinaNewest()
+    {
+        var file = Path.Combine(_root, "overwatch-battlenet.yml");
+        return new RecipeResolver(_root).Resolve(File.ReadAllText(file), file);
+    }
+
+    [Fact]
+    public void A_version_a_feature_does_not_have_is_an_error()
+    {
+        var r = ResolveWithRetina("    version: 7\n");
+        Assert.Contains(r.Diagnostics, d => d.Severity == Severity.Error && d.Message.Contains("no version 7"));
+    }
+
+    [Fact]
+    public void A_tag_that_no_longer_matches_is_an_error()
+    {
+        var ok = ResolveWithRetina("    version: 1\n");
+        var tag = RecipeLock.Take(ok).Features["retina"].Hash;
+        var file = Path.Combine(_root, "overwatch-battlenet.yml");
+        var bad = new RecipeResolver(_root).Resolve(File.ReadAllText(file).Replace("  - feature: retina\n", $"  - feature: retina\n    version: 1\n    tag: {tag}0\n"), file);
+        Assert.Contains(bad.Diagnostics, d => d.Severity == Severity.Error && d.Message.Contains("not the one tagged"));
+        var right = new RecipeResolver(_root).Resolve(File.ReadAllText(file).Replace("  - feature: retina\n", $"  - feature: retina\n    version: 1\n    tag: {tag}\n"), file);
+        Assert.DoesNotContain(right.Diagnostics, d => d.Severity == Severity.Error);
+    }
+
     [Fact]
     public void A_lock_opened_on_its_own_points_at_the_line_that_changed()
     {

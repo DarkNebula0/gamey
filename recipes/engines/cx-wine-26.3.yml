@@ -1,7 +1,7 @@
 # ─────────────────────────────────────────────────────────────
-#  CodeWeavers Wine 26.3 – built from source on this Mac
-#  Gamey downloads CodeWeavers' open source, applies the patches the
-#  features in your recipe ask for, builds the libraries Wine needs,
+#  CodeWeavers Wine 26.3 built from source.
+#  Gamey downloads CodeWeavers' open source with the patches for the 
+#  features in the recipes ask for, builds the libraries Wine needs,
 #  and puts the result into <storage>/engines/. The paid CrossOver
 #  app is not used. Run:  gamey engine build --recipe <your recipe>
 # ─────────────────────────────────────────────────────────────

@@ -60,7 +60,7 @@ public static class KeyHints
         ["wine"] = ["version", "sync", "architecture", "windows_version", "program"],
         ["launch"] = ["program", "arguments"],
         ["scripts"] = ["after_setup", "before_launch", "after_exit"],
-        ["uses"] = ["recipe", "runtime", "feature", "version", "options"],
+        ["uses"] = ["recipe", "runtime", "feature", "version", "tag", "options"],
         ["version"] = ["download", "open", "copy", "into", "options"],
         ["download"] = ["type", "url", "file", "volume_name", "steps", "sha256"],
         ["option"] = ["description", "dlls", "environment"],

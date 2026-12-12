@@ -46,6 +46,10 @@ public static class RecipeLock
 
     public static string Hash(string text) => Short(Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text))).ToLowerInvariant());
 
+    /// <summary>The tag of a feature as used with these options: a hash of everything that makes it do something.</summary>
+    public static string FeatureTag(FixInfo info, IEnumerable<string> options) =>
+        Hash(info.Body + string.Concat(options.Distinct().Order(StringComparer.Ordinal).Select(o => $"\noption {o}: " + info.OptionBodies.GetValueOrDefault(o, ""))));
+
     /// <summary>What a resolved setup uses. Only the recipe's own features count, never a bottle's extra ones or debug tags.</summary>
     public static LockSnapshot Take(ResolveResult r)
     {
@@ -59,8 +63,7 @@ public static class RecipeLock
             if (r.FixInfo.TryGetValue("feature:" + f.Name, out var info))
             {
                 var options = f.Options.Distinct().Order(StringComparer.Ordinal).ToList();
-                var body = info.Body + string.Concat(options.Select(o => $"\noption {o}: " + info.OptionBodies.GetValueOrDefault(o, "")));
-                s.Features[f.Name] = new LockedFix(info.Version ?? 0, Hash(body), options);
+                s.Features[f.Name] = new LockedFix(info.Version ?? 0, FeatureTag(info, options), options);
             }
         foreach (var p in r.Patches)
             s.Patches[p.Name] = new LockedFix(p.Def.Version ?? 0, Short(p.Def.Source?.Sha256 ?? "none"), []);

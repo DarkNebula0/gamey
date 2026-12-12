@@ -130,7 +130,8 @@ Setup steps `install:` and `run:` and top-level `scripts` are reserved and repor
 
 ## 9. Shapes used in several places
 
-- `uses` item: `recipe: <file>` · `feature: <name>` (+ `options: [..]`) · `runtime: <name>` (+ `version`, `options`). One of the three per item.
+- `uses` item: `recipe: <file>` · `feature: <name>` (+ `options: [..]`, optional `version` and `tag`: see below) · `runtime: <name>` (+ `version`, `options`). One of the three per item.
+- Pinning a feature: `version: N` uses `features/<name>@N.yml` (an older variant kept next to the current `<name>.yml`), or the current file if it is version N. `tag:` must equal the feature's tag in the lock (a hash of what it does with the chosen options); a change then fails instead of reaching the game unnoticed. One setup uses one version of a feature.
 - `wine`: `version`, `sync` (`msync` `esync` `none`), `architecture` (`64-bit` `32-bit`), `windows_version` (`Windows 11` `10` `8.1` `8` `7` `XP`), `program`.
 - `setup` step: `download: { url, sha256 (64 hex), as (plain file name) }` · `install_from_file: <file>` (+ `arguments`).
 - `launch`: `program` (Windows path), `arguments`.

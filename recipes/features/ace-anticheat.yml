@@ -1,7 +1,7 @@
 # ─────────────────────────────────────────────────────────────
 #  ACE anti-cheat (Tencent's Anti-Cheat Expert, ACE-BASE / ACE-CORE drivers)
 #  The kernel functions, lsass.exe, timing and Rosetta fault handling ACE's drivers
-#  need under Wine. Many engine patches (dw-proton + Endfield_FineWine), so Gamey
+#  need under Wine. Many engine patches like (dw-proton + Endfield_FineWine), so Gamey
 #  builds a special engine.
 #  Use:  - feature: ace-anticheat
 # ─────────────────────────────────────────────────────────────

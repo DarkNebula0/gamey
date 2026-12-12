@@ -44,6 +44,7 @@ public sealed class RecipeResolver
         public List<string> Order { get; } = new();
         public List<PatchReq> PatchRequests { get; } = new();
         public Dictionary<string, HashSet<string>> VisitedFeatures { get; } = new();
+        public Dictionary<string, string> UsedFeatureFiles { get; } = new();
         public HashSet<string> VisitedRecipes { get; } = new();
         public string RootKind { get; set; } = KeyHints.Recipe;
         public (string Name, string File, int Line)? EngineChoice { get; set; }
@@ -306,7 +307,7 @@ public sealed class RecipeResolver
             if (kind != KeyHints.Game && Scalar(root, "icon") is { } iconValue && Icons.IconSource.Describe(iconValue, path) is { } iconProblem)
                 Report(ctx, node, Severity.Warning, iconProblem, path, LineOf(root, "icon"));
 
-            var featureName = Path.GetFileNameWithoutExtension(path);
+            var featureName = Path.GetFileNameWithoutExtension(path).Split('@')[0];   // "name@1.yml" is an older variant of "name"
             if (isBody)
             {
                 if (Child(root, "uses") is { } uses)
@@ -447,7 +448,33 @@ public sealed class RecipeResolver
             ctx.WithoutOptionsSeen.Add($"{name}:{o}");
             options.Remove(o);
         }
+        var pinned = Scalar(m, "version");
+        var pinTag = Scalar(m, "tag");
         var target = Path.GetFullPath(Path.Combine(FeaturesDir, name + ".yml"));
+        if (pinned is not null)
+        {
+            if (!int.TryParse(pinned, out var pv) || pv < 1)
+            {
+                Report(ctx, node, Severity.Error, $"'version' of feature {name} is a whole number from 1 up.", fromPath, line, "Write it as:  version: 1");
+                return node;
+            }
+            var older = Path.GetFullPath(Path.Combine(FeaturesDir, $"{name}@{pv}.yml"));
+            if (File.Exists(older)) target = older;
+            else if (File.Exists(target) && LoadMapping(target) is { } cur && Scalar(cur, "version") != pinned)
+            {
+                var have = FeatureVersions(name);
+                Report(ctx, node, Severity.Error, $"Feature {name} has no version {pinned}.", fromPath, line,
+                    $"Available versions: {string.Join(", ", have)}");
+                return node;
+            }
+        }
+        if (ctx.UsedFeatureFiles.TryGetValue(name, out var usedFile) && usedFile != target)
+        {
+            Report(ctx, node, Severity.Error, $"Feature {name} is used in two versions ({Path.GetFileNameWithoutExtension(usedFile)} and {Path.GetFileNameWithoutExtension(target)}).", fromPath, line,
+                "A setup can use one version of a feature; make the 'version:' lines agree.");
+            return node;
+        }
+        ctx.UsedFeatureFiles[name] = target;
         if (chain.Contains(target))
         {
             var loop = string.Join(" → ", chain.Concat([target]).Select(Path.GetFileNameWithoutExtension));
@@ -456,7 +483,7 @@ public sealed class RecipeResolver
         }
         if (!File.Exists(target))
         {
-            var known = Names(FeaturesDir);
+            var known = FeatureNames();
             Report(ctx, node, Severity.Error, $"There is no feature called '{name}'.", fromPath, line,
                 (KeyHints.Suggest(name, known) is { } s ? $"Did you mean '{s}'? " : "") + $"Available features: {Join(known)}");
             return node;
@@ -479,7 +506,20 @@ public sealed class RecipeResolver
         ctx.VisitedFeatures[name] = new HashSet<string>();
         var child = Visit(File.ReadAllText(target), target, chain, ctx, KeyHints.Feature, use);
         child.Label = options.Count > 0 ? $"{name}  [{string.Join(", ", options)}]" : name;
+        if (pinTag is not null && ctx.Res.FixInfo.TryGetValue("feature:" + name, out var info) && RecipeLock.FeatureTag(info, options) != pinTag)
+            Report(ctx, child, Severity.Error, $"Feature {name} is not the one tagged {pinTag} any more (it is {RecipeLock.FeatureTag(info, options)}).", fromPath, line,
+                "The feature changed since the tag was written. Keep the old variant as features/" + name + "@<version>.yml and pin that 'version:', or update the tag.");
         return child;
+    }
+
+    /// <summary>The versions a feature exists in: the current file and every "name@N.yml" next to it.</summary>
+    private int[] FeatureVersions(string name)
+    {
+        var all = new List<int>();
+        if (LoadMapping(Path.Combine(FeaturesDir, name + ".yml")) is { } cur && int.TryParse(Scalar(cur, "version"), out var v)) all.Add(v);
+        foreach (var f in Directory.EnumerateFiles(FeaturesDir, name + "@*.yml"))
+            if (int.TryParse(Path.GetFileNameWithoutExtension(f)[(name.Length + 1)..], out var o)) all.Add(o);
+        return all.Distinct().Order().ToArray();
     }
 
     private IncludeNode UseRuntime(string name, YamlMappingNode m, string fromPath, int line, Ctx ctx)
@@ -633,7 +673,7 @@ public sealed class RecipeResolver
     public IReadOnlyList<DebugTagInfo> DebugCatalog()
     {
         var list = new List<DebugTagInfo>();
-        foreach (var name in Names(FeaturesDir))
+        foreach (var name in FeatureNames())
         {
             if (LoadMapping(Path.Combine(FeaturesDir, name + ".yml")) is not { } root || Child(root, "debug") is not YamlMappingNode tags) continue;
             foreach (var (k, v) in tags.Children)
@@ -651,7 +691,7 @@ public sealed class RecipeResolver
     {
         var facts = new FixScope.RecipeFacts(recipe.GameProgram, recipe.GameEngine, recipe.GraphicsApi, recipe.Get("wine.sync"));
         var list = new List<FeatureFit>();
-        foreach (var name in Names(FeaturesDir))
+        foreach (var name in FeatureNames())
         {
             if (LoadMapping(Path.Combine(FeaturesDir, name + ".yml")) is not { } root) continue;
             var scope = Child(root, "scope") is { } sn ? FixScope.Parse(sn, []) : null;
@@ -1325,6 +1365,9 @@ public sealed class RecipeResolver
     }
 
     // ---------------------------------------------------------------- helpers
+
+    /// <summary>Feature names; an older variant "name@1.yml" is the same feature, not another one.</summary>
+    private string[] FeatureNames() => Names(FeaturesDir).Where(n => !n.Contains('@')).ToArray();
 
     private static string[] Names(string dir) =>
         Directory.Exists(dir) ? Directory.EnumerateFiles(dir, "*.yml").Select(f => Path.GetFileNameWithoutExtension(f)!).Order().ToArray() : [];
