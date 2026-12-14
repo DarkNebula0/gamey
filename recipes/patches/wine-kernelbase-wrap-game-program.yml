@@ -1,0 +1,161 @@
+# ─────────────────────────────────────────────────────────────
+#  Start a launcher-started program through a wrapper program
+#  Reads every WINE_WRAP_PROGRAM or WINE_WRAP_PROGRAM_<name> variable ("Game.exe=C:\path\wrapper.exe --flag value;Other.exe=...");
+#  one variable per feature, so they don't overwrite each other. The wrapper's path is quoted when it has spaces and may be
+#  followed by arguments. When a program of that file name is started, the wrapper is started instead with those arguments and
+#  then the program's own command line, so the wrapper becomes its parent process. Recipes write this as  processes:. A wrapper is not
+#  wrapped again, and a missing wrapper means the program starts directly.
+#  Touches: dlls/kernelbase/process.c
+#  Written by Gamey for Petit Planet (its protection wants to run under steam.exe, and HoYoPlay starts the game).
+# ─────────────────────────────────────────────────────────────
+name: "kernelbase: start a launcher-started program through a wrapper"
+description: A program its launcher starts can run under a wrapper program of the recipe's choice (WINE_WRAP_PROGRAM, WINE_WRAP_PROGRAM_*), without changing game or launcher files.
+author: Gamey
+kind: patch
+protocol: 1
+version: 1
+scope: generic
+target: wine
+base: crossover-26.3
+license: LGPL-2.1-or-later
+source:
+  sha256: ffb86839868a16422be3aa102dabbe66144e7cad46bb659fe2037c9a7845338c
+  strip: 1
+  diff: |
+    diff --git a/dlls/kernelbase/process.c b/dlls/kernelbase/process.c
+    --- a/dlls/kernelbase/process.c
+    +++ b/dlls/kernelbase/process.c
+    @@ -573,7 +573,94 @@
+             {
+                 HeapFree( GetProcessHeap(), 0, ret );
+                 ret = added;
+    +        }
+    +    }
+    +    FreeEnvironmentStringsW( block );
+    +    return ret;
+    +}
+    +
+    +/***********************************************************************
+    + *           wrap_game_program
+    + *
+    + * Gamey: a program its launcher starts can be run through a wrapper program, so the wrapper is its parent
+    + * process (a Steam stand-in for HoYoverse games whose protection wants to run under steam.exe). Every variable
+    + * named WINE_WRAP_PROGRAM or WINE_WRAP_PROGRAM_<anything> is read:
+    + *   WINE_WRAP_PROGRAM_STEAM="Game.exe=C:\windows\system32\steam.exe --flag value;Other.exe=\"C:\my tools\wrap.exe\""
+    + * The program is matched by its file name (case ignored). The wrapper (its path is quoted when it has spaces)
+    + * may be followed by arguments; it gets those, then the program's own command line. Returns the new command line and the wrapper's path (both new strings, the caller frees
+    + * them), or NULL when the program isn't wrapped, the wrapper is missing, or this process already is the wrapper.
+    + */
+    +static WCHAR *wrap_game_program( const WCHAR *app_name, const WCHAR *cmd_line, WCHAR **wrapper_path )
+    +{
+    +    static const WCHAR prefix[] = L"WINE_WRAP_PROGRAM";
+    +    const DWORD prefix_len = ARRAY_SIZE(prefix) - 1;
+    +    const WCHAR *base, *self, *p;
+    +    WCHAR *block, *var, *eq, *copy, *entry, *next, *wrapper, *path, *wargs, *ret = NULL;
+    +
+    +    *wrapper_path = NULL;
+    +    if (!app_name || !cmd_line) return NULL;
+    +    if (!(block = GetEnvironmentStringsW())) return NULL;
+    +
+    +    base = app_name;
+    +    if ((p = wcsrchr( base, '\\' ))) base = p + 1;
+    +    if ((p = wcsrchr( base, '/' ))) base = p + 1;
+    +    self = NtCurrentTeb()->Peb->ProcessParameters->ImagePathName.Buffer;
+    +    if ((p = wcsrchr( self, '\\' ))) self = p + 1;
+    +    if ((p = wcsrchr( self, '/' ))) self = p + 1;
+    +
+    +    for (var = block; *var && !ret; var += lstrlenW( var ) + 1)
+    +    {
+    +        if (wcsncmp( var, prefix, prefix_len )) continue;
+    +        if (!(eq = wcschr( var, '=' ))) continue;
+    +        if (eq != var + prefix_len && var[prefix_len] != '_') continue;
+    +        if (!(copy = HeapAlloc( GetProcessHeap(), 0, (lstrlenW( eq + 1 ) + 1) * sizeof(WCHAR) ))) continue;
+    +        lstrcpyW( copy, eq + 1 );
+    +
+    +        for (entry = copy; *entry; entry = next)
+    +        {
+    +            if ((next = wcschr( entry, ';' ))) *next++ = 0;
+    +            else next = entry + lstrlenW( entry );
+    +            if (!(wrapper = wcschr( entry, '=' ))) continue;
+    +            *wrapper++ = 0;
+    +            while (*entry == ' ') entry++;
+    +            while (*wrapper == ' ') wrapper++;
+    +            if (lstrcmpiW( entry, base ) || !*wrapper) continue;
+    +            if (*wrapper == '"')
+    +            {
+    +                path = wrapper + 1;
+    +                if ((wargs = wcschr( path, '"' ))) *wargs++ = 0;
+    +                else wargs = path + lstrlenW( path );
+    +            }
+    +            else
+    +            {
+    +                path = wrapper;
+    +                if ((wargs = wcschr( path, ' ' ))) *wargs++ = 0;
+    +                else wargs = path + lstrlenW( path );
+    +            }
+    +            while (*wargs == ' ') wargs++;
+    +            if (!*path) continue;
+    +            if ((p = wcsrchr( path, '\\' )) ? !lstrcmpiW( p + 1, self ) : !lstrcmpiW( path, self )) break;  /* we are the wrapper */
+    +            if (GetFileAttributesW( path ) == INVALID_FILE_ATTRIBUTES)
+    +            {
+    +                FIXME( "wrapper %s for %s not found, starting it directly\n", debugstr_w(path), debugstr_w(base) );
+    +                break;
+    +            }
+    +            ret = HeapAlloc( GetProcessHeap(), 0, (lstrlenW( path ) + 3 + lstrlenW( wargs ) + 1 + lstrlenW( cmd_line ) + 1) * sizeof(WCHAR) );
+    +            *wrapper_path = HeapAlloc( GetProcessHeap(), 0, (lstrlenW( path ) + 1) * sizeof(WCHAR) );
+    +            if (!ret || !*wrapper_path)
+    +            {
+    +                HeapFree( GetProcessHeap(), 0, ret );
+    +                HeapFree( GetProcessHeap(), 0, *wrapper_path );
+    +                ret = NULL; *wrapper_path = NULL;
+    +                break;
+    +            }
+    +            lstrcpyW( *wrapper_path, path );
+    +            swprintf( ret, lstrlenW( path ) + 3 + lstrlenW( wargs ) + 1 + lstrlenW( cmd_line ) + 1, L"\"%s\" %s%s%s", path,
+    +                      wargs, *wargs ? L" " : L"", cmd_line );
+    +            FIXME( "starting %s through %s %s\n", debugstr_w(base), debugstr_w(path), debugstr_w(wargs) );
+    +            break;
+             }
+    +        HeapFree( GetProcessHeap(), 0, copy );
+         }
+         FreeEnvironmentStringsW( block );
+         return ret;
+    @@ -591,7 +678,7 @@
+     {
+         const struct proc_thread_attr *handle_list = NULL, *job_list = NULL;
+         WCHAR name[MAX_PATH];
+    -    WCHAR *p, *tidy_cmdline = cmd_line;
+    +    WCHAR *p, *tidy_cmdline = cmd_line, *wrap_app = NULL;
+         RTL_USER_PROCESS_PARAMETERS *params = NULL;
+         RTL_USER_PROCESS_INFORMATION rtl_info = { 0 };
+         HANDLE parent = 0, debug = 0;
+    @@ -631,6 +718,18 @@
+             {
+                 if (tidy_cmdline != cmd_line) HeapFree( GetProcessHeap(), 0, tidy_cmdline );
+                 tidy_cmdline = appended;
+    +        }
+    +    }
+    +
+    +    /* Gamey: run a program its launcher starts through a wrapper (WINE_WRAP_PROGRAM, WINE_WRAP_PROGRAM_*) */
+    +    {
+    +        WCHAR *wrapper, *wrapped = wrap_game_program( app_name, tidy_cmdline, &wrapper );
+    +        if (wrapped)
+    +        {
+    +            if (tidy_cmdline != cmd_line) HeapFree( GetProcessHeap(), 0, tidy_cmdline );
+    +            tidy_cmdline = wrapped;
+    +            wrap_app = wrapper;
+    +            app_name = wrap_app;
+             }
+         }
+     
+    @@ -803,6 +902,7 @@
+     
+         RtlDestroyProcessParameters( params );
+         if (tidy_cmdline != cmd_line) HeapFree( GetProcessHeap(), 0, tidy_cmdline );
+    +    HeapFree( GetProcessHeap(), 0, wrap_app );
+         return set_ntstatus( status );
+     }
+     
+
+after:
+  - wine-kernelbase-append-game-arguments

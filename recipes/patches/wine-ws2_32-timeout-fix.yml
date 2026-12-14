@@ -1,0 +1,109 @@
+# ─────────────────────────────────────────────────────────────
+#  Longer request timeout for HoYoverse games (WINE_ENABLE_TIMEOUT_FIX=1)
+#  The game's built-in libcurl asks HoYoverse's dispatch server for its security config with a ~1 s timeout. On a
+#  far or slow route the answer comes after that; the game then insists on its kernel driver (HoYoKProtect.sys),
+#  which can't load under Wine, and exits with "initDriver Failed [4,1114,0]". The first two WSACreateEvent calls
+#  look through the process heap for libcurl's handle (magic 0xC0DEDBAD) and set its timeout fields to 5000 ms.
+#  Only for the game's own exe (GenshinImpact, YuanShen, ZenlessZoneZero, PetitPlanet), only with the variable set.
+#  Touches: dlls/ws2_32/socket.c
+#  From Spritz-Wine 0009-HACK-ws2_32 (teapot4195, NelloKudo, Lily); dw-proton ships the same fix.
+#  This changes memory inside a protected game's process: use at your own risk.
+# ─────────────────────────────────────────────────────────────
+name: "ws2_32: longer libcurl timeout for HoYoverse games"
+description: The game's security-config request gets 5 s instead of ~1 s, so a slow route doesn't make it demand the kernel driver.
+author: Spritz-Wine (teapot4195, NelloKudo, Lily)
+kind: patch
+protocol: 1
+version: 1
+scope: generic
+target: wine
+base: crossover-26.3
+license: LGPL-2.1-or-later
+source:
+  sha256: 5940dbb45d98dd6a9a2e9c481420390d3e3db22ec6cca5a96338557c577f715e
+  strip: 1
+  diff: |
+    diff --git a/dlls/ws2_32/socket.c b/dlls/ws2_32/socket.c
+    --- a/dlls/ws2_32/socket.c
+    +++ b/dlls/ws2_32/socket.c
+    @@ -3877,9 +3877,71 @@
+         SetLastError( NtStatusToWSAError( status ) );
+         TRACE( "status %#lx.\n", status );
+         return status ? -1 : 0;
+    +}
+    +
+    +
+    +static BOOL is_need_timeout_fix(void)
+    +{
+    +    static volatile char cache = -1;
+    +    BOOL ret = cache;
+    +    if (ret == -1)
+    +    {
+    +        const WCHAR *p, *name = NtCurrentTeb()->Peb->ProcessParameters->ImagePathName.Buffer;
+    +        const char *env = getenv("WINE_ENABLE_TIMEOUT_FIX");
+    +
+    +        if ((p = wcsrchr(name, '/')))
+    +            name = p + 1;
+    +        if ((p = wcsrchr(name, '\\')))
+    +            name = p + 1;
+    +        /* only the game's own process: the launcher's libcurl is left alone */
+    +        ret = (env && atoi(env)) &&
+    +              (!wcsicmp(name, L"GenshinImpact.exe") || !wcsicmp(name, L"YuanShen.exe")
+    +               || !wcsicmp(name, L"ZenlessZoneZero.exe") || !wcsicmp(name, L"PetitPlanet.exe"));
+    +        cache = ret;
+    +    }
+    +    return ret;
+     }
+    +
+    +static void fix_curl_timeout(void)
+    +{
+    +    static _Atomic DWORD count = 0;
+    +    static const BYTE timeout_buf[] = {0x60, 0xea, 0x00, 0x00, 0x60, 0xea, 0x00, 0x00};
+    +    HANDLE heap;
+    +    BYTE *data;
+    +    PROCESS_HEAP_ENTRY entry;
+    +
+    +    if (count >= 2 || !is_need_timeout_fix())
+    +        return;
+     
+    +    TRACE("HACK: WSACreateEvent fixing curl timeout :xdd:\n");
+    +    count++;
+     
+    +    heap = GetProcessHeap();
+    +    HeapLock(heap);
+    +
+    +    entry.lpData = NULL;
+    +    entry.wFlags = PROCESS_HEAP_REGION;
+    +
+    +    while (HeapWalk(heap, &entry))
+    +    {
+    +        if (entry.cbData < 4)
+    +            continue;
+    +        if (!(entry.wFlags & PROCESS_HEAP_ENTRY_BUSY))
+    +            continue;
+    +
+    +        data = entry.lpData;
+    +        if (data[0] == 0xAD && data[1] == 0xDB && data[2] == 0xDE && data[3] == 0xC0)
+    +        {
+    +            if (entry.cbData < 0x300)
+    +                continue;
+    +            memcpy(data + 0x2f8, timeout_buf, sizeof(timeout_buf));
+    +            TRACE("HACK: WSACreateEvent adjusted curl timeout to 5000ms in memory at %p\n", data + 0x2f8);
+    +        }
+    +    }
+    +
+    +    HeapUnlock(heap);
+    +}
+    +
+     /***********************************************************************
+      *      WSACreateEvent          (WS2_32.31)
+      *
+    @@ -3889,6 +3951,8 @@
+         /* Create a manual-reset event, with initial state: unsignaled */
+         TRACE("\n");
+     
+    +    fix_curl_timeout();
+    +
+         return CreateEventW(NULL, TRUE, FALSE, NULL);
+     }
+     

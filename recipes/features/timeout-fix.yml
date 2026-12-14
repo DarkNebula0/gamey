@@ -1,0 +1,19 @@
+# ─────────────────────────────────────────────────────────────
+#  Longer request timeout for HoYoverse games
+#  Gives the game's security-config request 5 s instead of ~1 s (see the patch), so a slow route to HoYoverse's
+#  server doesn't make the game demand its kernel driver, which never loads under Wine. Needs an engine patch.
+# ─────────────────────────────────────────────────────────────
+name: Longer request timeout for HoYoverse games
+description: The game's security-config request doesn't time out on a slow route, so the game starts without its kernel driver.
+author: Gamey
+kind: feature
+protocol: 1
+version: 1
+scope:
+  launcher: hoyoplay
+
+patches:
+  - patch: wine-ws2_32-timeout-fix
+
+environment:
+  WINE_ENABLE_TIMEOUT_FIX: "1"

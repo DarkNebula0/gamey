@@ -38,6 +38,8 @@ uses:
   - feature: object-directory-fix
   - feature: msync-fixes
   - feature: hoyo-sdk-webview
+  - feature: steam-stand-in   # the game runs as a child of a steam.exe stand-in, as under dwproton (else initDriver Failed [4,643,0])
+  - feature: timeout-fix   # the game's security-config request gets 5 s; without it a slow route makes it demand the kernel driver
   - feature: shader-warmup
   - feature: command-q
 

@@ -1,0 +1,220 @@
+# ─────────────────────────────────────────────────────────────
+#  Steam stand-in for HoYoverse games
+#  Their protection takes the "server config, no kernel driver" way only when the game runs under steam.exe (dwproton:
+#  UMU_USE_STEAM=1). Gamey builds a small steam.exe like Proton's helper, installs it at C:\windows\system32 (elsewhere it
+#  was not accepted), and Wine starts the game through it even though HoYoPlay starts the game (processes:).
+#  Petit Planet also only starts in a Wine session HoYoPlay never ran in (ending it, with any delay, was not enough; the
+#  registry is identical), so steam.exe runs a Mac script (files:) that ends the session and starts the game in a new one. Changes a protected game's surroundings: use at your own risk.
+# ─────────────────────────────────────────────────────────────
+name: Steam stand-in for HoYoverse games
+description: The game runs as a child of a small steam.exe stand-in, as under dwproton, so its protection doesn't insist on the kernel driver.
+author: Gamey (after Proton's steam_helper)
+kind: feature
+protocol: 1
+version: 1
+scope:
+  launcher: hoyoplay
+
+patches:
+  - patch: wine-kernelbase-wrap-game-program
+
+native:
+  - name: steam
+    output: exe
+    file: steam.exe
+    install: C:\windows\system32   # the protection looks at where steam.exe lives (Proton puts it there); a copy elsewhere did not work
+    arch: x86_64
+    source: |
+      // Gamey: a stand-in for Proton's steam.exe (steam_helper/steam.c). It shows a game it starts what that helper shows -
+      // Steam's events and window, the ActiveProcess pid, SteamPath, the SteamGameId variable - without Steam itself.
+      // usage: steam.exe [--new-session <script>] [--restart <program>] [--env NAME=VALUE] <program> [args]
+      //   --new-session  don't start the program here: run the Mac script (through ntdll's __wine_unix_spawnvp) that ends this
+      //                  prefix's whole Wine session and starts the program again in a fresh one (the game was only accepted
+      //                  in a session the launcher had never run in)
+      //   --restart      a program started again when the game has exited (the launcher, so you land back in it)
+      //   --env          one more environment variable for the game (repeatable)
+      #include <windows.h>
+      #include <stdio.h>
+      #include <stdlib.h>
+      #include <stdarg.h>
+      #include <wchar.h>
+
+      typedef LONG (WINAPI *spawn_t)(char *const argv[], int wait);
+
+      /* to stderr and to C:\windows\temp\steam-stub.log (a launcher that starts us has no console) */
+      static void logw(const WCHAR *fmt, ...)
+      {
+          va_list ap;
+          FILE *f;
+          va_start(ap, fmt);
+          vfwprintf(stderr, fmt, ap);
+          va_end(ap);
+          if ((f = _wfopen(L"C:\\windows\\temp\\steam-stub.log", L"a")))
+          {
+              va_start(ap, fmt);
+              vfwprintf(f, fmt, ap);
+              va_end(ap);
+              fclose(f);
+          }
+      }
+
+      static DWORD WINAPI windows(void *a)
+      {
+          static WNDCLASSEXW wc = { sizeof(WNDCLASSEXW) };
+          MSG msg;
+          wc.lpfnWndProc = DefWindowProcW;
+          wc.lpszClassName = L"vguiPopupWindow";
+          RegisterClassExW(&wc);
+          CreateWindowW(wc.lpszClassName, L"Steam", WS_POPUP, 40, 40, 400, 300, NULL, NULL, NULL, NULL);
+          CreateWindowA("static", "SteamVR Status", WS_POPUP, 0, 0, 0, 0, NULL, NULL, NULL, NULL);
+          while (GetMessageW(&msg, NULL, 0, 0)) { TranslateMessage(&msg); DispatchMessageW(&msg); }
+          return 0;
+      }
+
+      /* the next word of a command line: "quoted" or up to a space; the line is cut up in place */
+      static WCHAR *token(WCHAR **s)
+      {
+          WCHAR *p = *s, *t;
+          while (*p == ' ') p++;
+          if (*p == '"') { t = ++p; while (*p && *p != '"') p++; }
+          else { t = p; while (*p && *p != ' ') p++; }
+          if (*p) *p++ = 0;
+          *s = p;
+          return t;
+      }
+
+      static char *utf8(const WCHAR *s)
+      {
+          int n = WideCharToMultiByte(CP_UTF8, 0, s, -1, NULL, 0, NULL, NULL);
+          char *r = malloc(n > 0 ? n : 1);
+          if (!r) return NULL;
+          if (n <= 0 || !WideCharToMultiByte(CP_UTF8, 0, s, -1, r, n, NULL, NULL)) r[0] = 0;
+          return r;
+      }
+
+      /* /bin/sh <script> <restart or -> <program> [args...]: the script runs on the Mac with this bottle's environment */
+      static BOOL new_session(const WCHAR *script, const WCHAR *restart, WCHAR *command)
+      {
+          spawn_t spawn = (spawn_t)GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "__wine_unix_spawnvp");
+          char *argv[64];
+          WCHAR *word;
+          int n = 0, i;
+
+          if (!spawn) { logw(L"steam stub: this Wine can't start Mac programs (no __wine_unix_spawnvp)\n"); return FALSE; }
+          argv[n++] = "/bin/sh";
+          argv[n++] = utf8(script);
+          argv[n++] = utf8(restart && *restart ? restart : L"-");
+          while (n < 62 && *(word = token(&command))) argv[n++] = utf8(word);
+          argv[n] = NULL;
+          for (i = 0; i < n; i++) if (!argv[i]) return FALSE;
+          logw(L"steam stub: ending this Wine session; %ls starts the program again\n", script);
+          return spawn(argv, 0) == 0;
+      }
+
+      static void start_again(const WCHAR *program)
+      {
+          STARTUPINFOW si = { sizeof(si) };
+          PROCESS_INFORMATION pi;
+          WCHAR cmd[MAX_PATH + 3], dir[MAX_PATH], *slash;
+          swprintf(cmd, sizeof(cmd) / sizeof(cmd[0]), L"\"%ls\"", program);
+          wcsncpy(dir, program, MAX_PATH - 1); dir[MAX_PATH - 1] = 0;
+          slash = wcsrchr(dir, '\\');
+          if (slash) *slash = 0;
+          if (CreateProcessW(NULL, cmd, NULL, NULL, FALSE, 0, NULL, slash ? dir : NULL, &si, &pi)) { CloseHandle(pi.hThread); CloseHandle(pi.hProcess); }
+      }
+
+      int main(void)
+      {
+          DWORD pid = GetCurrentProcessId(), rc = 1;
+          WCHAR path[MAX_PATH], *p, *cmd, *q, *script = NULL, *restart = NULL;
+          STARTUPINFOW si = { sizeof(si) };
+          PROCESS_INFORMATION pi;
+
+          if (!GetEnvironmentVariableW(L"SteamGameId", path, MAX_PATH)) SetEnvironmentVariableW(L"SteamGameId", L"umu-zenlesszonezero");
+          if (!GetEnvironmentVariableW(L"SteamAppId", path, MAX_PATH)) SetEnvironmentVariableW(L"SteamAppId", L"0");
+          CreateEventW(NULL, FALSE, FALSE, L"Steam3Master_SharedMemLock");
+          CreateEventW(NULL, FALSE, FALSE, L"Global\\Valve_SteamIPC_Class");
+          GetDesktopWindow();
+          CreateThread(NULL, 0, windows, NULL, 0, NULL);
+          RegSetKeyValueW(HKEY_CURRENT_USER, L"Software\\Valve\\Steam\\ActiveProcess", L"pid", REG_DWORD, &pid, sizeof(pid));
+          SetEnvironmentVariableW(L"SteamPath", L"C:\\Program Files (x86)\\Steam");
+          GetModuleFileNameW(NULL, path, MAX_PATH);
+          for (p = path; *p; p++) if (*p == '\\') *p = '/';
+          SetEnvironmentVariableW(L"ValvePlatformMutex", path);
+
+          /* the command line after our own name */
+          cmd = GetCommandLineW();
+          if (*cmd == '"') { cmd = wcschr(cmd + 1, '"'); if (cmd) cmd++; } else { while (*cmd && *cmd != ' ') cmd++; }
+          q = _wcsdup(cmd ? cmd : L"");
+          /* a command line given through gamey start --args arrives with escaped quotes (\"): undo that */
+          for (p = q; *p; p++) if (p[0] == '\\' && p[1] == '"') wmemmove(p, p + 1, wcslen(p));
+
+          p = q;
+          for (;;)
+          {
+              WCHAR *start = p, *flag;
+              while (*p == ' ') p++;
+              if (wcsncmp(p, L"--", 2)) break;
+              flag = token(&p);
+              if (!wcscmp(flag, L"--new-session")) script = token(&p);
+              else if (!wcscmp(flag, L"--restart")) restart = token(&p);
+              else if (!wcscmp(flag, L"--env"))
+              {
+                  WCHAR *kv = token(&p), *eq = wcschr(kv, '=');
+                  if (eq) { *eq = 0; SetEnvironmentVariableW(kv, eq + 1); }
+              }
+              else { p = start; break; }
+          }
+          while (*p == ' ') p++;
+          if (!*p) return 1;
+
+          if (script && *script)
+          {
+              if (new_session(script, restart, p)) return 0;
+              logw(L"steam stub: no new session, starting the program here\n");
+              script = NULL;
+          }
+          if (!CreateProcessW(NULL, p, NULL, NULL, FALSE, 0, NULL, NULL, &si, &pi))
+          {
+              logw(L"steam stub: could not start [%ls]: error %lu\n", p, GetLastError());
+              if (restart && *restart) start_again(restart);
+              return 1;
+          }
+          WaitForSingleObject(pi.hProcess, INFINITE);
+          GetExitCodeProcess(pi.hProcess, &rc);
+          if (restart && *restart) start_again(restart);
+          return rc;
+      }
+
+# Run by steam.exe through /bin/sh (--new-session), so it needs no execute bit.
+files:
+  "{bottle}/gamey/new-session.sh": |
+      #!/bin/sh
+      # Gamey (feature steam-stand-in): ends this bottle's Wine session, starts a program in a fresh one, and starts another
+      # program (the launcher) when that one has exited. steam.exe starts it through ntdll's __wine_unix_spawnvp, so it has
+      # the bottle's environment: WINEPREFIX, WINEDLLPATH (the engine) and the recipe's settings.
+      # usage: new-session.sh <program to start afterwards, or -> <program> [arguments...]
+      AFTER="$1"; shift
+      ENGINE="${WINEDLLPATH%%/lib/wine*}"
+      WINE="$ENGINE/bin/wine"; SERVER="$ENGINE/bin/wineserver"
+      LOGS="$(dirname "$WINEPREFIX")/logs"
+      mkdir -p "$LOGS"
+      {
+        echo "new-session: engine $ENGINE"
+        sleep 1
+        "$SERVER" -k
+        "$SERVER" -w
+        echo "new-session: starting $1"
+        "$WINE" 'C:\windows\system32\steam.exe' "$@"
+        echo "new-session: the program exited"
+        if [ "$AFTER" != "-" ]; then echo "new-session: starting $AFTER"; "$WINE" "$AFTER"; fi
+      } >> "$LOGS/new-session-$(date +%Y%m%d-%H%M%S).log" 2>&1 < /dev/null &
+
+# What gamey does when the launcher starts the game: the game is started through steam.exe in a fresh Wine session.
+# (Add  --restart  and a program path to wrap_args to start HoYoPlay again when the game exits.)
+processes:
+  "{game_program}":
+    wrap: C:\windows\system32\steam.exe
+    wrap_args:
+      - --new-session
+      - "{bottle}/gamey/new-session.sh"
