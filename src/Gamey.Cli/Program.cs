@@ -39,6 +39,7 @@ const string Usage = """
       gamey recipe outdated <setup>                   locked / wanted / latest version of every feature
       gamey recipe bump <setup> [<feature>[@<ver>]] [--latest]   move the lock to newer versions (untested until you lock it again)
       gamey recipe impact [<feature>] [--md]          which setups an update of each feature would reach
+      gamey recipe status [--md|--json]               which setups are play-tested as they are now, which changed since (and what)
       gamey recipe update                             get the latest recipes into Gamey's own copy (your edits there are kept)
       gamey recipe source [<git url>] [--branch b]    where updates come from, and which recipes are in use
       gamey recipe fetch <recipe>                     download the files its setup needs (e.g. the Battle.net installer), checked by sha256
@@ -75,7 +76,7 @@ const string Usage = """
     Editor
       gamey lsp                                       the language server the VS Code extension talks to (stdin/stdout)
       gamey schema export                             the recipe protocol's keys, values and help texts as JSON
-      --json on  games, bottle list, programs <bottle>, debug list [<bottle>], home show   the same lists as JSON (for the VS Code side bar)
+      --json on  games, bottle list, programs <bottle>, debug list [<bottle>], home show, recipe status   the same lists as JSON (for the VS Code side bar)
 
     Settings through the environment: GAMEY_HOME, GAMEY_RECIPES, GAMEY_WINE (a Wine program to use)
     """;
@@ -83,6 +84,7 @@ const string Usage = """
 try { return await Run(args); }
 catch (BottleException ex) { Console.Error.WriteLine(ex.Message); return 1; }
 catch (DownloadException ex) { Console.Error.WriteLine(ex.Message); return 1; }
+catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Console.Error.WriteLine($"Gamey couldn't read or write a file: {ex.Message}"); return 1; }
 
 static async Task<int> Run(string[] args)
 {
@@ -104,6 +106,7 @@ static async Task<int> Run(string[] args)
         case "recipe" when args.Length > 1 && args[1] == "lock": return Lock_(Pos(2, "setup name"), OptOrNull("--note"), recipes);
         case "recipe" when args.Length > 1 && args[1] == "outdated": return Outdated_(Pos(2, "setup name"), recipes);
         case "recipe" when args.Length > 1 && args[1] == "bump": return Bump_(Pos(2, "setup name"), args.Skip(3).FirstOrDefault(a => !a.StartsWith("--")), args.Contains("--latest"), recipes);
+        case "recipe" when args.Length > 1 && args[1] == "status": return Status_(args.Contains("--md"), args.Contains("--json"), recipes);
         case "recipe" when args.Length > 1 && args[1] == "impact": return Impact_(args.Skip(2).FirstOrDefault(a => !a.StartsWith("--")), args.Contains("--md"), recipes);
         case "recipe" when args.Length > 1 && args[1] == "update": return await RecipeUpdate_();
         case "recipe" when args.Length > 1 && args[1] == "source": return RecipeSource_(args.Length > 2 && !args[2].StartsWith("--") ? args[2] : null, OptOrNull("--branch"));
@@ -168,16 +171,23 @@ static async Task<int> SteamOpen_(string? bottle, string recipesRoot, Func<strin
 static int Games_(string recipesRoot, Func<string> home, bool json)
 {
     var games = GameDefinition.LoadAll(recipesRoot);
+    // The games come from the recipes; only which are installed needs the storage folder. Without it (drive not
+    // connected) they are still listed, none installed.
+    string? where = null;
+    string? problem = null;
+    try { where = home(); }
+    catch (BottleException ex) { problem = ex.Message; }
+    var bottles = where is null ? [] : new BottleService(where, recipesRoot, new ProcessWineRunner()).List();
     if (json)
     {
-        Console.WriteLine(StatusJson.Write(StatusJson.Games(games, new BottleService(home(), recipesRoot, new ProcessWineRunner()).List(), recipesRoot, home())));
+        Console.WriteLine(StatusJson.Write(StatusJson.Games(games, bottles, recipesRoot, where)));
         return 0;
     }
+    if (problem is not null) Console.WriteLine($"({problem.Split('\n')[0]} Showing the games without what is installed.)\n");
     if (games.Count == 0) { Console.WriteLine($"No games found in {Path.Combine(recipesRoot, "games")}."); return 0; }
-    var bottles = new BottleService(home(), recipesRoot, new ProcessWineRunner()).List();
     foreach (var g in games)
     {
-        Console.WriteLine($"{g.Id,-16} {g.Title,-24} {Library.StateOf(g, bottles, Library.InstallStates(g, bottles, recipesRoot, home()))}");
+        Console.WriteLine($"{g.Id,-16} {g.Title,-24} {Library.StateOf(g, bottles, Library.InstallStates(g, bottles, recipesRoot, where))}");
         Console.WriteLine($"{"",-16} installs: {string.Join(", ", g.Installs.Select(i => i.Name))}");
     }
     return 0;
@@ -619,6 +629,46 @@ static int Bump_(string setup, string? target, bool latest, string recipesRoot)
     if (moves.Count == 0) { Console.WriteLine($"Nothing to bump in {setup}" + (latest ? "." : " within the recipe's ranges (try --latest, or name a version: <feature>@<version>)."));  return 0; }
     foreach (var m in moves) Console.WriteLine("  " + m);
     Console.WriteLine($"{setup}'s lock now names these versions, marked untested. Refresh your bottle to try them (gamey bottle refresh <bottle>), then:  gamey recipe lock {setup} --note \"what you tested\"\nThen commit and open a pull request.");
+    return 0;
+}
+
+static int Status_(bool markdown, bool json, string recipesRoot)
+{
+    var all = RecipeVersions.Status(recipesRoot);
+    if (json) { Console.WriteLine(StatusJson.Write(StatusJson.RecipeStatus(all))); return 0; }
+    static string Words(SetupStatus s) => s.State switch
+    {
+        PlaytestState.Tested => "play-tested",
+        PlaytestState.ChangedSinceTested => "changed since tested",
+        PlaytestState.BumpedUntested => "bumped, not played yet",
+        PlaytestState.NotLocked => "not locked",
+        _ => "broken",
+    } + (s.IsWip ? " (wip)" : "");
+    static string When(SetupStatus s) => s.Tested is null || s.Tested == RecipeVersions.BumpedTested ? "-" : s.Tested;
+    if (markdown)
+    {
+        Console.WriteLine("| Setup | Game | State | Tested | Note |\n|---|---|---|---|---|");
+        foreach (var s in all) Console.WriteLine($"| {s.Setup} | {s.Game} | {Words(s)} | {When(s)} | {(s.Note ?? "").Replace("|", "\\|")} |");
+        foreach (var s in all.Where(s => s.Changes.Count > 0 || s.Problems.Count > 0))
+        {
+            Console.WriteLine($"\n### {s.Setup}: {Words(s)}");
+            foreach (var p in s.Problems) Console.WriteLine($"- {p}");
+            foreach (var c in s.Changes) Console.WriteLine($"- [ ] {c}");
+        }
+        return 0;
+    }
+    Console.WriteLine($"{"setup",-24} {"game",-28} {"state",-30} tested");
+    foreach (var s in all)
+    {
+        Console.WriteLine($"{s.Setup,-24} {s.Game,-28} {Words(s),-30} {When(s)}");
+        foreach (var p in s.Problems) Console.WriteLine($"    ! {p}");
+        foreach (var c in s.Changes) Console.WriteLine($"    - {c}");
+    }
+    int Count(PlaytestState st) => all.Count(s => s.State == st && !s.IsWip);
+    Console.WriteLine($"\n{Count(PlaytestState.Tested)} play-tested, {Count(PlaytestState.ChangedSinceTested)} changed since tested, {Count(PlaytestState.BumpedUntested)} bumped, "
+        + $"{Count(PlaytestState.NotLocked)} not locked, {Count(PlaytestState.Broken)} broken; {all.Count(s => s.IsWip)} work in progress.");
+    if (all.Any(s => !s.IsWip && s.State is PlaytestState.ChangedSinceTested or PlaytestState.BumpedUntested))
+        Console.WriteLine("After play-testing one:  gamey recipe lock <setup> --note \"what you tested\"");
     return 0;
 }
 

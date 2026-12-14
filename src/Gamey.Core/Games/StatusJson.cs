@@ -11,8 +11,10 @@ namespace Gamey.Core.Games;
 /// </summary>
 public static class StatusJson
 {
-    public static JsonArray Games(IEnumerable<GameDefinition> games, IReadOnlyList<Bottle> bottles, string recipesRoot, string? home = null) =>
-        Arr(games.Select(g =>
+    public static JsonArray Games(IEnumerable<GameDefinition> games, IReadOnlyList<Bottle> bottles, string recipesRoot, string? home = null)
+    {
+        var playtest = RecipeVersions.Status(recipesRoot).ToDictionary(s => s.Setup);
+        return Arr(games.Select(g =>
         {
             var mine = Library.BottlesOf(g, bottles);
             var states = Library.InstallStates(g, bottles, recipesRoot, home);
@@ -27,6 +29,7 @@ public static class StatusJson
                 ["installs"] = Arr(states.Select(s =>
                 {
                     var i = new JsonObject { ["name"] = s.Install.Name, ["recipe"] = s.Install.Recipe, ["description"] = s.Install.Description, ["bottle"] = s.Bottle?.Slug };
+                    if (s.Install.Recipe is { } setup && playtest.TryGetValue(setup, out var pt)) i["playtest"] = Playtest(pt);
                     if (s.UsesSharedSteam)
                     {
                         i["shared_steam"] = true;
@@ -42,6 +45,38 @@ public static class StatusJson
             if (g.Icon is not null) o["icon"] = g.Icon;
             return o;
         }));
+    }
+
+    /// <summary>`gamey recipe status --json`: every setup's play-test state (see <see cref="Playtest"/>).</summary>
+    public static JsonArray RecipeStatus(IEnumerable<SetupStatus> all) => Arr(all.Select(s =>
+    {
+        var o = Playtest(s);
+        o["setup"] = s.Setup;
+        o["game"] = s.Game;
+        return (JsonNode)o;
+    }));
+
+    /// <summary>Where a setup stands against its lock: state (tested, changed_since_tested, bumped_untested, not_locked, broken), when, the note, what changed.</summary>
+    public static JsonObject Playtest(SetupStatus s)
+    {
+        var o = new JsonObject
+        {
+            ["state"] = s.State switch
+            {
+                PlaytestState.Tested => "tested",
+                PlaytestState.ChangedSinceTested => "changed_since_tested",
+                PlaytestState.BumpedUntested => "bumped_untested",
+                PlaytestState.NotLocked => "not_locked",
+                _ => "broken",
+            },
+            ["changes"] = new JsonArray(s.Changes.Select(c => (JsonNode?)JsonValue.Create(c)).ToArray()),
+            ["problems"] = new JsonArray(s.Problems.Select(c => (JsonNode?)JsonValue.Create(c)).ToArray()),
+        };
+        if (s.Tested is not null && s.Tested != RecipeVersions.BumpedTested) o["tested"] = s.Tested;
+        if (s.Note is not null) o["note"] = s.Note;
+        if (s.Wip is not null) o["wip"] = true;
+        return o;
+    }
 
     public static JsonArray Bottles(IEnumerable<Bottle> bottles, IReadOnlySet<string> running, string home) =>
         Arr(bottles.Select(b =>

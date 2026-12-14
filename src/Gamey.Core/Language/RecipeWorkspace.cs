@@ -9,11 +9,16 @@ namespace Gamey.Core.Language;
 public sealed class RecipeEntry
 {
     public required string Kind { get; init; }
-    /// <summary>The name other files use for it (the file name without .yml).</summary>
+    /// <summary>The file name without .yml: "fx", or "fx@1.0" for an older variant of a feature.</summary>
     public required string Name { get; init; }
+    /// <summary>The name other files use for it: "fx" for both features/fx.yml and features/fx@1.0.yml.</summary>
+    public string BaseName { get; init; } = "";
+    /// <summary>A features/&lt;name&gt;@&lt;version&gt;.yml file: an older version kept for the setups still locked on it.</summary>
+    public bool IsVariant { get; init; }
     public required string File { get; init; }
     public string? Title { get; init; }
     public string? Description { get; init; }
+    /// <summary>`version:` (a feature without one is 1.0; a variant's version is the one in its file name).</summary>
     public FixVersion? Version { get; init; }
     /// <summary>`scope:` in one line ("generic", "graphics_api: dx12").</summary>
     public string? Scope { get; init; }
@@ -46,7 +51,13 @@ public sealed class RecipeWorkspace
     }
 
     public IEnumerable<RecipeEntry> All => _byFile.Values;
-    public IEnumerable<RecipeEntry> OfKind(string kind) => _byFile.Values.Where(e => e.Kind == kind).OrderBy(e => e.Name, StringComparer.Ordinal);
+    /// <summary>The files of a kind other files can name (a feature's older @version variants are left out: see <see cref="Variants"/>).</summary>
+    public IEnumerable<RecipeEntry> OfKind(string kind) => _byFile.Values.Where(e => e.Kind == kind && !e.IsVariant).OrderBy(e => e.Name, StringComparer.Ordinal);
+
+    /// <summary>Every version a feature exists in (the current file and its @version files), newest first.</summary>
+    public IReadOnlyList<RecipeEntry> Variants(string feature) =>
+        _byFile.Values.Where(e => e.Kind == KeyHints.Feature && e.BaseName == feature && e.Version is not null)
+            .OrderByDescending(e => e.Version!.Value).ThenBy(e => e.IsVariant).ToList();
 
     /// <summary>The folder (relative to the root) where a kind's files live by name.</summary>
     public static string FolderOf(string kind) => kind switch
@@ -105,14 +116,20 @@ public sealed class RecipeWorkspace
         string? S(YamlMappingNode? m, string k) => m is not null && m.Children.TryGetValue(new YamlScalarNode(k), out var v) && v is YamlScalarNode s ? s.Value : null;
         YamlNode? N(YamlMappingNode? m, string k) => m is not null && m.Children.TryGetValue(new YamlScalarNode(k), out var v) ? v : null;
 
+        var name = Path.GetFileNameWithoutExtension(path);
+        var at = kind == KeyHints.Feature ? name.IndexOf('@') : -1;
+        FixVersion? version = FixVersion.TryParse(S(root, "version"), out var v) ? v : kind == KeyHints.Feature ? new FixVersion(1, 0) : null;
+        if (at > 0) version = FixVersion.TryParse(name[(at + 1)..], out var fv) ? fv : null;   // what the resolver goes by
         var entry = new RecipeEntry
         {
             Kind = kind,
-            Name = Path.GetFileNameWithoutExtension(path),
+            Name = name,
+            BaseName = at > 0 ? name[..at] : name,
+            IsVariant = at > 0,
             File = path,
             Title = S(root, "name"),
             Description = S(root, "description"),
-            Version = int.TryParse(S(root, "version"), out var v) ? v : null,
+            Version = version,
             Scope = N(root, "scope") is { } sc ? OneLine(sc) : null,
             Wip = S(root, "wip"),
         };
@@ -139,6 +156,9 @@ public sealed class RecipeWorkspace
             var m = UseLine.Match(lines[i]);
             if (m.Success) entry.Uses.Add((m.Groups["kind"].Value, m.Groups["name"].Value, i + 1));
         }
+        // extends: <feature> [range]
+        if (kind == KeyHints.Feature && N(root, "extends") is YamlScalarNode { Value: { } ext } en && ext.Split(' ', StringSplitOptions.RemoveEmptyEntries) is [var baseFeature, ..])
+            entry.Uses.Add((KeyHints.Feature, baseFeature, (int)en.Start.Line));
         // tests: [metal] / - metal, and a lock's recipe:
         if (N(root, "tests") is YamlSequenceNode tests)
             foreach (var t in tests.Children)

@@ -77,12 +77,16 @@ public sealed class NativeLibrary
     public string Output { get; set; } = "dylib";
     public string Arch { get; set; } = "x86_64";
     public string Source { get; set; } = "";
+    /// <summary>For a Windows program (<c>output: exe</c>): the file's name, e.g. steam.exe. Default: the library's name plus .exe.</summary>
+    public string File { get; set; } = "";
+    /// <summary>For a Windows program: a folder on C: (e.g. C:\windows\system32) it is copied into, before every start. Empty: stays in Gamey's tools folder.</summary>
+    public string Install { get; set; } = "";
     /// <summary>The feature that brought it.</summary>
     public string Feature { get; set; } = "";
 
     /// <summary>Fingerprint of everything that goes into the build: equal fingerprint, equal file.</summary>
     public string Sha256 => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
-        System.Text.Encoding.UTF8.GetBytes($"{Language}\n{Output}\n{Arch}\n{Source}"))).ToLowerInvariant();
+        System.Text.Encoding.UTF8.GetBytes($"{Language}\n{Output}\n{Arch}\n{Source}" + (Output == "exe" ? "\n" + File : "")))).ToLowerInvariant();
 }
 
 /// <summary>

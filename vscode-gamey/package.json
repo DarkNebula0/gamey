@@ -2,7 +2,7 @@
   "name": "gamey-recipes",
   "displayName": "Gamey",
   "description": "Gamey in VS Code: a side bar with your games and bottles (start, stop, install, debug tags), and help writing recipes (completion, linked features, Gamey's own checks, compiled code blocks).",
-  "version": "0.4.2",
+  "version": "0.5.1",
   "publisher": "gamey",
   "license": "UNLICENSED",
   "private": true,
@@ -234,6 +234,11 @@
       {
         "command": "gamey.tools.gpuLog",
         "title": "D3DMetal log",
+        "category": "Gamey"
+      },
+      {
+        "command": "gamey.tools.playtestStatus",
+        "title": "Play-test status (which setups need playing)",
         "category": "Gamey"
       },
       {

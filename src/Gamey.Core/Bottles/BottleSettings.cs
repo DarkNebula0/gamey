@@ -33,6 +33,11 @@ public sealed class NativeRef
     public string Feature { get; set; } = "";
     public string Arch { get; set; } = "x86_64";
     public string Sha256 { get; set; } = "";
+    /// <summary>"dylib" (a Mac library) or "exe" (a Windows program, <see cref="File"/> is its name).</summary>
+    public string Output { get; set; } = "dylib";
+    public string File { get; set; } = "";
+    /// <summary>A folder on C: the program is copied into before every start (see <see cref="RecipeFiles"/>); empty: not copied.</summary>
+    public string Install { get; set; } = "";
 }
 
 /// <summary>The resolved recipe in typed form – what a bottle is configured with.</summary>
@@ -93,7 +98,7 @@ public sealed class BottleSettings
             Tests = r.Tests.ToList(),
             Patches = r.Patches.Select(p => new PatchRef { Name = p.Name, Sha256 = p.Def.Source?.Sha256 ?? "" }).ToList(),
             Runtimes = r.Runtimes.Select(x => new RuntimeUse { Name = x.Name, Version = x.Version, Options = x.Options.ToList() }).ToList(),
-            Native = r.Natives.Select(n => new NativeRef { Name = n.Name, Feature = n.Feature, Arch = n.Arch, Sha256 = n.Sha256 }).ToList(),
+            Native = r.Natives.Select(n => new NativeRef { Name = n.Name, Feature = n.Feature, Arch = n.Arch, Sha256 = n.Sha256, Output = n.Output, File = n.File, Install = n.Install }).ToList(),
             WineDlls = r.WineDlls.Select(d => new WineDll { Name = d.Name, From = d.From, Unix = d.Unix, Feature = d.Feature }).ToList(),
             DebugTags = r.DebugTags.ToList(),
             GameProgram = r.GameProgram,

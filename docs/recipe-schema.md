@@ -106,6 +106,17 @@ A feature can bring everything a recipe can: `environment`, `dll_overrides`, `re
 
 Lists (`setup`, `launch.arguments`) are added together, features first. Using the same feature twice is fine; its options are combined.
 
+### Per-program overrides (`processes:`)
+A program a launcher starts (the game, started by HoYoPlay) can be started through a wrapper program instead, without changing game or launcher files. Written per program file name, in a recipe or a feature:
+
+```yaml
+processes:
+  "{game_program}":                           # a file name, or {game_program}
+    wrap: C:\windows\system32\steam.exe       # full Windows path of the wrapper
+    wrap_args: [--close, HYP.exe, --restart, 'C:\Program Files\HoYoPlay\launcher.exe']
+```
+The wrapper is started with `wrap_args` followed by the program's own command line, so it is the program's parent process. Gamey turns each entry into one `WINE_WRAP_PROGRAM_<NAME>` setting (`recipes/patches/wine-kernelbase-wrap-game-program.yml` reads it; the feature needs that patch), so a recipe overrides a feature by writing the same program name, and `gamey recipe inspect` shows the result. A missing wrapper means the program starts normally; a wrapper is never wrapped again. Arguments can't contain `;` or `"`. `recipes/features/steam-stand-in.yml` is the example (the wrapper there is a small Windows program built from the feature's own `native:` source and installed with `install:`).
+
 ### Mac libraries a feature builds (`native:`)
 A feature can bring a small Mac library as C source. Like test programs, the code is part of the YAML, never a file next to it:
 ```yaml
@@ -180,6 +191,7 @@ The DLLs are also copied as real files into the prefix's `C:\windows\system32` (
   2. `gamey recipe bump <setup> [<feature>[@<version>]] [--latest]`: moves the lock to newer versions and marks it `tested: bumped (untested)`.
   3. `gamey bottle refresh <bottle>` to try them, play-test.
   4. `gamey recipe lock <setup> --note "what you tested"`, commit, open a pull request.
+- **What needs a play-test now?** `gamey recipe status [--md]` (see *Locks* below).
 - **What could an update break?** `gamey recipe impact [<feature>] [--md]` lists, per feature, the setups a newer version would reach (major steps first, and changes made without a new version number); `--md` prints a checklist.
 
 ## Reusing fixes: `version`, `scope` and locks
@@ -216,9 +228,13 @@ This writes `recipes/locks/endfield-gryphlink.yml` (`kind: lock`, never edited b
 and every feature (version, options, a hash of what it does) and patch (version, sha256) the setup uses. From then on
 the setup warns when something shared changed since, for example *"Changed since endfield-gryphlink was tested
 (2026-12-06): feature msync-fixes: v1 → v2"*. The warning shows in Recipe Studio, `recipe inspect`, `bottle
-create/refresh` and the Library. A bottle's own features and debug tags are not compared. The tests require every
-setup a game lists to match its lock. A change to a shared fix therefore fails `dotnet test` until each game that uses
-it has been tested and locked again, and the lock diff lands in the same commit as the change.
+create/refresh` and the Library. A bottle's own features and debug tags are not compared.
+
+**`gamey recipe status [--md]` lists where every setup stands:** play-tested as it is now, changed since tested (with
+what changed), bumped but not played yet, not locked, or broken; work-in-progress setups are marked and listed last.
+Run it after changing something shared to see which games need a play-test; `--md` prints a table and a checklist for a
+pull request. A setup that changed since it was tested doesn't fail `dotnet test`. The tests only require that no setup
+is broken and that every finished (not `wip`) setup has a lock.
 
 ## Patches and engines
 Some behaviour (like reading the mouse directly) needs a change inside Wine's source code. Gamey builds the Wine from source, with exactly the patches your features ask for:

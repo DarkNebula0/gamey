@@ -14,9 +14,14 @@ interface BottleInfo {
   game_program?: string; features: FeatureUse[]; extra_features: FeatureUse[]; debug_tags: string[];
   engine?: string; engine_built?: boolean;
 }
+/** Where a setup stands against its lock (gamey recipe status): play-tested as it is now, or what changed since. */
+interface Playtest {
+  state: "tested" | "changed_since_tested" | "bumped_untested" | "not_locked" | "broken";
+  tested?: string; note?: string; wip?: boolean; changes: string[]; problems: string[];
+}
 interface GameInfo {
   id: string; title: string; description?: string; state: string; installed: boolean; file: string; wip?: string;
-  installs: { name: string; recipe: string; description?: string; bottle?: string; shared_steam?: boolean; steam_app?: string; in_shared_steam?: boolean; steam_name?: string }[];
+  installs: { name: string; recipe: string; description?: string; bottle?: string; shared_steam?: boolean; steam_app?: string; in_shared_steam?: boolean; steam_name?: string; playtest?: Playtest }[];
   bottles: string[];
 }
 interface SteamAppInfo { appid: string; name: string; installed: boolean; size: number; games: string[]; setups: string[] }
@@ -31,7 +36,9 @@ class Model {
   bottles: BottleInfo[] = [];
   home?: HomeInfo;
   steam?: SteamInfo;
-  error?: string;
+  /** Why the games or the bottles couldn't be listed (each list on its own: no drive must not hide the games). */
+  gamesError?: string;
+  bottlesError?: string;
   private readonly emitter = new vscode.EventEmitter<void>();
   readonly changed = this.emitter.event;
   private busy?: Promise<void>;
@@ -40,23 +47,20 @@ class Model {
     if (this.busy) return this.busy;
     this.busy = (async () => {
       try {
+        const failed = (e: unknown) => ({ error: (e as Error).message });
         const [bottles, games, home, steam] = await Promise.all([
-          runJson<BottleInfo[]>(["bottle", "list"]),
-          what === "all" || this.games.length === 0 ? runJson<GameInfo[]>(["games"]) : Promise.resolve(this.games),
-          what === "all" || !this.home ? runJson<HomeInfo>(["home", "show"]) : Promise.resolve(this.home),
+          runJson<BottleInfo[]>(["bottle", "list"]).catch(failed),
+          what === "all" || this.games.length === 0 || this.gamesError ? runJson<GameInfo[]>(["games"]).catch(failed) : Promise.resolve(this.games),
+          // while the storage folder has a problem (a drive not connected), look again every time: it may be back
+          what === "all" || !this.home || this.home.problems.length > 0 ? runJson<HomeInfo>(["home", "show"]).catch(() => undefined) : Promise.resolve(this.home),
           what === "all" || !this.steam ? runJson<SteamInfo>(["steam"]).catch(() => undefined) : Promise.resolve(this.steam),
         ]);
+        const before = JSON.stringify([this.bottles, this.games, this.gamesError, this.bottlesError, this.home?.problems]);
         this.steam = steam;
-        const before = JSON.stringify([this.bottles, this.games]);
-        this.bottles = bottles;
-        this.games = games;
         this.home = home;
-        const hadError = this.error !== undefined;
-        this.error = undefined;
-        if (what === "all" || hadError || before !== JSON.stringify([bottles, games])) this.emitter.fire();
-      } catch (e) {
-        this.error = (e as Error).message;
-        this.emitter.fire();
+        if ("error" in bottles) { this.bottles = []; this.bottlesError = bottles.error; } else { this.bottles = bottles; this.bottlesError = undefined; }
+        if ("error" in games) { this.games = []; this.gamesError = games.error; } else { this.games = games; this.gamesError = undefined; }
+        if (what === "all" || before !== JSON.stringify([this.bottles, this.games, this.gamesError, this.bottlesError, this.home?.problems])) this.emitter.fire();
       } finally {
         this.busy = undefined;
       }
@@ -117,6 +121,25 @@ function recipeFile(name: string): vscode.Uri | undefined {
   return f && fs.existsSync(f) ? vscode.Uri.file(f) : undefined;
 }
 
+/** A setup's play-test state for the tree (short) and its tooltip (markdown). */
+function playtestWords(setup: string, p?: Playtest): { short: string; long: string } | undefined {
+  if (!p) return undefined;
+  const list = (xs: string[]) => xs.map((x) => `- ${x}`).join("\n");
+  const note = p.note ? `\n\n_${p.note}_` : "";
+  switch (p.state) {
+    case "tested":
+      return { short: `✓ play-tested ${p.tested ?? ""}`.trim(), long: `**Play-tested** ${p.tested ?? ""}: it uses exactly what it was tested with.${note}` };
+    case "changed_since_tested":
+      return { short: "⚠ changed since tested", long: `**Changed since it was play-tested** (${p.tested ?? "?"}):\n\n${list(p.changes)}\n\nPlay it, then: \`gamey recipe lock ${setup}\`${note}` };
+    case "bumped_untested":
+      return { short: "⚠ bumped, not played yet", long: `**Bumped to newer versions, not played yet.**${note}` };
+    case "not_locked":
+      return { short: p.wip ? "not locked (wip)" : "not locked", long: `**Not locked yet:** no play-test recorded. After playing it: \`gamey recipe lock ${setup}\`.` };
+    default:
+      return { short: "✗ broken", long: `**Broken:**\n\n${list(p.problems)}` };
+  }
+}
+
 // ------------------------------------------------------------------ providers
 
 class GamesProvider implements vscode.TreeDataProvider<Node> {
@@ -128,7 +151,7 @@ class GamesProvider implements vscode.TreeDataProvider<Node> {
 
   getChildren(node?: Node): Node[] {
     if (!node) {
-      if (this.model.error) return [{ kind: "message", label: this.model.error, icon: "error" }];
+      if (this.model.gamesError) return [{ kind: "message", label: this.model.gamesError, icon: "error" }];
       return this.model.games.map((game) => ({ kind: "game", game }));
     }
     if (node.kind === "game")
@@ -169,7 +192,10 @@ class GamesProvider implements vscode.TreeDataProvider<Node> {
           item.iconPath = icon("cloud-download");
           item.contextValue = "install";
         }
+        const pt = playtestWords(i.recipe, i.playtest);
+        if (pt) item.description = [item.description, pt.short].filter((x) => x).join(" · ");
         const lines = [i.description ?? `Setup: ${i.recipe}`];
+        if (pt) lines.push(pt.long);
         if (i.shared_steam)
           lines.push(i.in_shared_steam
             ? `${i.steam_name ?? "The game"} (Steam app ${i.steam_app}) is downloaded in the shared Steam, which every Steam bottle links in.`
@@ -197,7 +223,10 @@ class BottlesProvider implements vscode.TreeDataProvider<Node> {
 
   async getChildren(node?: Node): Promise<Node[]> {
     if (!node) {
-      if (this.model.error) return [{ kind: "message", label: this.model.error, icon: "error" }];
+      // a storage problem (drive not connected) says what to do; any other failure shows its message
+      const problems = this.model.home?.problems ?? [];
+      if (problems.length > 0) return problems.map((p) => ({ kind: "message" as const, label: p, icon: "warning" }));
+      if (this.model.bottlesError) return [{ kind: "message", label: this.model.bottlesError, icon: "error" }];
       return this.model.bottles.map((bottle) => ({ kind: "bottle", bottle }));
     }
     switch (node.kind) {
@@ -357,6 +386,7 @@ class ToolsProvider implements vscode.TreeDataProvider<Node> {
         command: { command: "gamey.tools.d3dmetal", title: "Get" } },
       { kind: "tool", id: "update", label: "Update recipes", description: "gamey recipe update", icon: "sync",
         command: { command: "gamey.tools.updateRecipes", title: "Update" } },
+      playtestTool(m.games),
       { kind: "tool", id: "gpulog", label: "D3DMetal log (last 30 min)", description: "gamey gpu-log", icon: "output",
         command: { command: "gamey.tools.gpuLog", title: "Show" } },
     );
@@ -381,6 +411,21 @@ class ToolsProvider implements vscode.TreeDataProvider<Node> {
     item.contextValue = node.context;
     return item;
   }
+}
+
+/** "Play-test status": how many setups changed since they were play-tested; opens `gamey recipe status`. */
+function playtestTool(games: GameInfo[]): Node {
+  const seen = new Map<string, Playtest>();
+  for (const g of games) for (const i of g.installs) if (i.playtest) seen.set(i.recipe, i.playtest);
+  const all = [...seen.values()];
+  const count = (s: Playtest["state"]) => all.filter((p) => p.state === s && !p.wip).length;
+  const attention = count("changed_since_tested") + count("bumped_untested") + count("broken");
+  const description = attention > 0 ? `${attention} need a play-test` : `${count("tested")} play-tested`;
+  return {
+    kind: "tool", id: "playtest", label: "Play-test status", description, icon: attention > 0 ? "warning" : "pass",
+    tooltip: `${count("tested")} play-tested, ${count("changed_since_tested")} changed since tested, ${count("bumped_untested")} bumped, ${count("not_locked")} not locked, ${count("broken")} broken; ${all.filter((p) => p.wip).length} work in progress.\nOpens gamey recipe status.`,
+    command: { command: "gamey.tools.playtestStatus", title: "Show" },
+  };
 }
 
 // ------------------------------------------------------------------ registration and actions
@@ -574,6 +619,7 @@ export function registerSidebar(context: vscode.ExtensionContext) {
   reg("gamey.tools.d3dmetal", () => long("Get Apple's D3DMetal", ["runtime", "get", "d3dmetal"]));
   reg("gamey.tools.updateRecipes", () => long("Update recipes", ["recipe", "update"]));
   reg("gamey.tools.gpuLog", () => long("D3DMetal log", ["gpu-log"]));
+  reg("gamey.tools.playtestStatus", () => long("Play-test status", ["recipe", "status"]));
 
   // keep it fresh: after a bottle.yml changes, and the running state every few seconds while the side bar is visible
   model.changed(() => {

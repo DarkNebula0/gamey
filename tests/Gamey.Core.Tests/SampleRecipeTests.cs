@@ -3,7 +3,10 @@ using Xunit;
 
 namespace Gamey.Core.Tests;
 
-/// <summary>The shipped samples are the documentation – they must always be clean.</summary>
+/// <summary>
+/// The shipped samples are the documentation – they must always be clean. "Changed since it was tested" is the one
+/// exception: it says a setup needs play-testing, not that a file is wrong, and `gamey recipe status` lists it.
+/// </summary>
 public class SampleRecipeTests
 {
     private static string RecipesRoot() => TestPaths.RecipesRoot();
@@ -16,7 +19,8 @@ public class SampleRecipeTests
     public void Sample_has_no_diagnostics(string file)
     {
         var r = new RecipeResolver(RecipesRoot()).Resolve(File.ReadAllText(file), file);
-        Assert.True(r.Diagnostics.Count == 0, string.Join("\n", r.Diagnostics.Select(d => $"{d.Line}: {d.Message}")));
+        var problems = r.Diagnostics.Where(d => !(d.Severity == Severity.Warning && d.Message.StartsWith(RecipeResolver.LockWarningStart))).ToList();
+        Assert.True(problems.Count == 0, string.Join("\n", problems.Select(d => $"{d.Line}: {d.Message}")));
     }
 
     [Fact]

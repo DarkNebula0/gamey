@@ -76,6 +76,7 @@ Engines and tests follow the order of their build and their test (sources and pr
   version, sync mode, launcher, anti-cheat or protection it depends on. Options that only work with one DirectX get
   their own `scope`.
 - After play-testing a setup: `gamey recipe lock <setup> --note "…"`. Commit the lock with the change.
+- After changing something shared: `gamey recipe status` lists the setups that need a play-test (and what changed for each).
 
 ## 4. Values
 

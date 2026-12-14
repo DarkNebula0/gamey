@@ -137,11 +137,11 @@ public sealed class RecipeLanguageService(RecipeWorkspace workspace)
                 yield return new CompletionEntry($"feature: {f.Name}", ItemKind.Feature, f.Title, Describe(f), $"feature: {f.Name}", false, ctx.TypedStart, column, "000" + f.Name);
     }
 
-    /// <summary>A `uses:` item is one of `recipe:`, `feature:` (+ options) or `runtime:` (+ version, options).</summary>
+    /// <summary>A `uses:` item is one of `recipe:`, `feature:` (+ version range, options) or `runtime:` (+ version, options).</summary>
     private static bool UsesKeyFits(string key, IReadOnlyList<string> siblings)
     {
         if (siblings.Contains("recipe")) return false;
-        if (siblings.Contains("feature")) return key == "options";
+        if (siblings.Contains("feature")) return key is "options" or "version";
         if (siblings.Contains("runtime")) return key is "version" or "options";
         return key is "feature" or "recipe" or "runtime";
     }
@@ -202,6 +202,17 @@ public sealed class RecipeLanguageService(RecipeWorkspace workspace)
                 return Named(KeyHints.Runtime, ItemKind.Runtime);
             case "version" when place == "uses" && ctx.Values.TryGetValue("runtime", out var rt):
                 return (workspace.Find(KeyHints.Runtime, rt)?.Versions ?? []).Select(v => V(v));
+            case "version" when place == "uses" && ctx.Values.TryGetValue("feature", out var vf):
+                return VersionChoices(vf, start, column);
+            case "extends" when ctx.Parents.Count == 0 && ctx.Kind == KeyHints.Feature:
+            {
+                // "extends: fx ^1": the feature first, then its version range
+                var colon = lineText.IndexOf(':');
+                var typed = colon < 0 || column > lineText.Length ? "" : lineText[(colon + 1)..column].TrimStart();
+                if (typed.IndexOf(' ') is var space and > 0)
+                    return VersionChoices(typed[..space], column - (typed.Length - space - 1), column);
+                return Named(KeyHints.Feature, ItemKind.Feature);
+            }
             case "patch" when place == "patch-ref":
                 return Named(KeyHints.Patch, ItemKind.Patch);
             case "engine" when ctx.Parents.Count == 0:
@@ -253,6 +264,87 @@ public sealed class RecipeLanguageService(RecipeWorkspace workspace)
                 _ => null,
             }));
         return [];
+    }
+
+    /// <summary>
+    /// What `version:` of a feature can say: each version there is a file for (exactly that one), and per major the caret
+    /// range ("^1": the newest 1.x). Ranges come first: they are what a recipe usually wants.
+    /// </summary>
+    private IEnumerable<CompletionEntry> VersionChoices(string feature, int start, int column)
+    {
+        var all = workspace.Variants(feature);
+        var order = 0;
+        foreach (var major in all.Select(e => e.Version!.Value.Major).Distinct())
+        {
+            var newest = all.First(e => e.Version!.Value.Major == major).Version!.Value;
+            yield return new CompletionEntry($"^{major}", ItemKind.Value, $"newest {major}.x (now {newest})",
+                $"Any {major}.x: Gamey takes the newest one there is, {newest} now. A setup's lock still decides which one it gets.", $"^{major}", false, start, column, $"0{order++:D2}");
+            if (newest.Minor > 0)
+                yield return new CompletionEntry($"^{newest}", ItemKind.Value, $"{newest} or a newer {major}.x",
+                    $"At least {newest}, for a fix this setup needs; never {major + 1}.0.", $"^{newest}", false, start, column, $"0{order++:D2}");
+        }
+        foreach (var e in all)
+        {
+            var v = e.Version!.Value.ToString();
+            yield return new CompletionEntry(v, ItemKind.Value, e.IsVariant ? "exactly this · kept for older locks" : "exactly this · the current file",
+                Describe(e), $"\"{v}\"", false, start, column, $"1{order++:D2}");
+        }
+    }
+
+    /// <summary>The version a `- feature:` line gets: the setup's lock when it names one, else the newest its range allows (null: none fits).</summary>
+    private (FixVersion? Version, bool Locked, VersionRange Range, RecipeEntry? File) ChosenVersion(string feature, string? rangeText, IReadOnlyDictionary<string, FixVersion>? locked)
+    {
+        VersionRange.TryParse(rangeText, out var range);
+        var all = workspace.Variants(feature);
+        if (locked?.TryGetValue(feature, out var lv) == true) return (lv, true, range, all.FirstOrDefault(e => e.Version == lv));
+        var fit = all.FirstOrDefault(e => range.Allows(e.Version!.Value));
+        return (fit?.Version, false, range, fit);
+    }
+
+    /// <summary>The feature versions a setup's lock names, when the file is a setup at the recipes root with a lock.</summary>
+    private IReadOnlyDictionary<string, FixVersion>? LockedFor(string? path)
+    {
+        if (path is null || !string.Equals(Path.GetDirectoryName(Path.GetFullPath(path)), workspace.Root, StringComparison.Ordinal)) return null;
+        var lockPath = RecipeLock.PathFor(workspace.Root, Path.GetFileNameWithoutExtension(path));
+        try { return File.Exists(lockPath) && RecipeLock.Read(File.ReadAllText(lockPath), out _) is { } l ? l.Snapshot.Features.ToDictionary(kv => kv.Key, kv => kv.Value.Version) : null; }
+        catch (IOException) { return null; }
+    }
+
+    /// <summary>Which setups' locks name which version of a feature: version → setups.</summary>
+    private Dictionary<FixVersion, List<string>> LocksOf(string feature)
+    {
+        var map = new Dictionary<FixVersion, List<string>>();
+        var dir = Path.Combine(workspace.Root, RecipeLock.Folder);
+        if (!Directory.Exists(dir)) return map;
+        foreach (var f in Directory.EnumerateFiles(dir, "*.yml").Order(StringComparer.Ordinal))
+        {
+            try
+            {
+                if (RecipeLock.Read(File.ReadAllText(f), out _) is { } l && l.Snapshot.Features.TryGetValue(feature, out var fx))
+                    (map.TryGetValue(fx.Version, out var list) ? list : map[fx.Version] = new List<string>()).Add(l.Recipe);
+            }
+            catch (IOException) { }
+        }
+        return map;
+    }
+
+    /// <summary>A range in words, and what it picks now.</summary>
+    private string RangeWords(string feature, string? rangeText, string? path)
+    {
+        if (!VersionRange.TryParse(rangeText, out var range)) return $"`{rangeText}` isn't a version range. Write ^1 (any 1.x), ^1.2 (1.2 or a newer 1.x), 1.2 (exactly) or leave it out for the newest.";
+        var what = range.Kind switch
+        {
+            '^' => $"`{range}`: the newest {range.Base.Major}.x, at least {range.Base}.",
+            '=' => $"`{range}`: exactly {range.Base}.",
+            _ => "No range: the newest version there is.",
+        };
+        var (v, locked, _, file) = ChosenVersion(feature, rangeText, LockedFor(path));
+        var have = string.Join(", ", workspace.Variants(feature).Select(e => e.Version!.Value.ToString()));
+        if (v is null) return $"{what}\n\nNo version of {feature} fits. There are: {have}.";
+        var why = locked ? $"Gamey uses **{v}**, because this setup's lock names it." : $"Gamey uses **{v}**.";
+        if (locked && !range.Allows(v.Value)) why = $"This setup's lock names **{v}**, which is outside this range: that is an error until the lock or the range changes.";
+        if (locked && file is null) why = $"This setup's lock names **{v}**, but there is no file for it (keep it as features/{feature}@{v}.yml).";
+        return $"{what}\n\n{why}\n\nVersions: {have}.";
     }
 
     private IEnumerable<CompletionEntry> ListValues(YamlContext ctx, int column, string lineText)
@@ -362,6 +454,12 @@ public sealed class RecipeLanguageService(RecipeWorkspace workspace)
 
         var l = lines[line];
         var km = Regex.Match(l, @"^(?<indent>\s*)(?:-\s+)?(?<key>[A-Za-z_][A-Za-z0-9_]*)\s*:");
+        if (km.Success && km.Groups["key"].Value == "version" && column > km.Groups["key"].Index + km.Groups["key"].Length)
+        {
+            var vctx = YamlContext.At(text, line, km.Groups["key"].Index);
+            if (vctx.Place == "uses" && vctx.Values.TryGetValue("feature", out var vf))
+                return RangeWords(vf, l[(l.IndexOf(':') + 1)..].Split('#')[0].Trim().Trim('"', '\''), path);
+        }
         if (km.Success && column <= km.Groups["key"].Index + km.Groups["key"].Length)
         {
             var key = km.Groups["key"].Value;
@@ -385,11 +483,23 @@ public sealed class RecipeLanguageService(RecipeWorkspace workspace)
         return null;
     }
 
-    public FileLocation? Definition(string text, int line, int column)
+    /// <summary>The file a name points at; for a feature, the version file this line gets (its range, or the setup's lock).</summary>
+    public FileLocation? Definition(string text, int line, int column, string? path = null)
     {
         var lines = text.Replace("\r\n", "\n").Split('\n');
         if (line >= lines.Length || NameAt(lines, line, column) is not { } n) return null;
+        if (n.Kind == KeyHints.Feature && FeatureRange(text, lines, line) is var range && ChosenVersion(n.Name, range, LockedFor(path)).File is { } chosen)
+            return new FileLocation(chosen.File, 0);
         return workspace.Find(n.Kind, n.Name) is { } e ? new FileLocation(e.File, 0) : null;
+    }
+
+    /// <summary>The version range written with a feature: `version:` next to `- feature:`, or the word after the name in `extends:`.</summary>
+    private static string? FeatureRange(string text, string[] lines, int line)
+    {
+        var ext = Regex.Match(lines[line], @"^\s*extends\s*:\s*\S+\s+(?<range>[^#\s]+)");
+        if (ext.Success) return ext.Groups["range"].Value;
+        if (Regex.IsMatch(lines[line], @"^\s*extends\s*:")) return null;
+        return YamlContext.At(text, line, lines[line].Length).Values.TryGetValue("version", out var v) ? v.Trim('"', '\'') : null;
     }
 
     /// <summary>Where the thing under the cursor is used; on a file's own `name:`/`kind:` line, where this file is used.</summary>
@@ -410,11 +520,12 @@ public sealed class RecipeLanguageService(RecipeWorkspace workspace)
     private static (string Kind, string Name, int Start, int KeyStart)? RefOn(string[] lines, int line)
     {
         var l = lines[line];
-        var m = Regex.Match(l, @"^\s*(?:-\s+)?(?<key>feature|recipe|runtime|patch|engine)\s*:\s*[""']?(?<name>[A-Za-z0-9_.\-]+)");
+        var m = Regex.Match(l, @"^\s*(?:-\s+)?(?<key>feature|recipe|runtime|patch|engine|extends)\s*:\s*[""']?(?<name>[A-Za-z0-9_.\-]+)");
         if (m.Success)
         {
             var key = m.Groups["key"].Value;
-            var kind = key switch { "feature" => KeyHints.Feature, "recipe" => KeyHints.Recipe, "runtime" => KeyHints.Runtime, "patch" => KeyHints.Patch, _ => KeyHints.Engine };
+            if (key == "extends" && YamlContext.KindOf(lines) != KeyHints.Feature) return null;
+            var kind = key switch { "feature" or "extends" => KeyHints.Feature, "recipe" => KeyHints.Recipe, "runtime" => KeyHints.Runtime, "patch" => KeyHints.Patch, _ => KeyHints.Engine };
             if (key == "engine" && YamlContext.KindOf(lines) is not (KeyHints.Recipe)) return null;
             return (kind, m.Groups["name"].Value, m.Groups["name"].Index, m.Groups["key"].Index);
         }
@@ -504,11 +615,15 @@ public sealed class RecipeLanguageService(RecipeWorkspace workspace)
 
     // ------------------------------------------------------------------ hints at the end of lines
 
-    /// <summary>A feature's description after `- feature: metal`, an option's after `- hud`, a test's after `- metal`.</summary>
-    public IReadOnlyList<LineHint> LineHints(string text)
+    /// <summary>
+    /// A feature's version and description after `- feature: metal` ("v1.0 locked · 1.2 available"), an option's after
+    /// `- hud`, a test's after `- metal`. With the file's path a setup's lock is taken into account.
+    /// </summary>
+    public IReadOnlyList<LineHint> LineHints(string text, string? path = null)
     {
         var lines = text.Replace("\r\n", "\n").Split('\n');
         var list = new List<LineHint>();
+        var locked = LockedFor(path);
         for (var i = 0; i < lines.Length; i++)
         {
             var l = lines[i];
@@ -516,7 +631,20 @@ public sealed class RecipeLanguageService(RecipeWorkspace workspace)
             if (NameAt(lines, i, l.Length) is { } n)
             {
                 if (workspace.Find(n.Kind, n.Name) is { } e && (e.Description ?? e.Title) is { } d)
-                    list.Add(new LineHint(i, l.TrimEnd().Length, $"↗ {KindWord(n.Kind)} · {Short(d)}", Card(e)));
+                {
+                    var label = $"↗ {KindWord(n.Kind)}";
+                    var tip = Card(e);
+                    if (n.Kind == KeyHints.Feature)
+                    {
+                        var range = FeatureRange(text, lines, i);
+                        var (v, isLocked, asked, _) = ChosenVersion(n.Name, range, locked);
+                        var newest = workspace.Variants(n.Name).FirstOrDefault()?.Version;
+                        label += v is { } cv ? $" {cv}" + (isLocked ? " locked" : asked.Kind == '*' ? "" : $" ({asked})") + (newest is { } nv && nv > cv ? $", {nv} available" : "")
+                            : $" · no version fits {asked}";
+                        tip = RangeWords(n.Name, range, path) + "\n\n---\n\n" + tip;
+                    }
+                    list.Add(new LineHint(i, l.TrimEnd().Length, $"{label} · {Short(d)}", tip));
+                }
                 continue;
             }
             var item = Regex.Match(l, @"^\s*-\s+(?<name>[a-z0-9\-]+)\s*$");
@@ -558,7 +686,20 @@ public sealed class RecipeLanguageService(RecipeWorkspace workspace)
         if (e.DebugTags.Count > 0)
             sb.Append("\n\n**Debug tags:** ").Append(string.Join(", ", e.DebugTags.Keys.Select(t => $"`{t}`")));
         if (e.Versions.Count > 0) sb.Append("\n\n**Versions:** ").Append(string.Join(", ", e.Versions.Select(x => $"`{x}`")));
-        var users = workspace.UsedBy(e.Kind, e.Name).Select(u => u.By.Name).Distinct().ToList();
+        if (e.Kind == KeyHints.Feature && workspace.Variants(e.BaseName) is { Count: > 0 } variants)
+        {
+            var locks = LocksOf(e.BaseName);
+            sb.Append("\n\n**Versions:**");
+            foreach (var x in variants)
+            {
+                var ver = x.Version!.Value;
+                sb.Append($"\n- `{ver}`{(x.IsVariant ? $" ({Path.GetFileName(x.File)})" : " (current)")}{(x.File == e.File && variants.Count > 1 ? " ← this file" : "")}");
+                if (locks.TryGetValue(ver, out var by)) sb.Append($": locked by {string.Join(", ", by)}");
+            }
+            foreach (var (ver, by) in locks.Where(kv => variants.All(x => x.Version != kv.Key)))
+                sb.Append($"\n- `{ver}`: ⚠ no file, but locked by {string.Join(", ", by)}");
+        }
+        var users = workspace.UsedBy(e.Kind, e.BaseName.Length > 0 ? e.BaseName : e.Name).Select(u => u.By.Name).Distinct().ToList();
         if (users.Count > 0) sb.Append("\n\n**Used by:** ").Append(string.Join(", ", users.Take(12))).Append(users.Count > 12 ? $" and {users.Count - 12} more" : "");
         return sb.ToString();
     }

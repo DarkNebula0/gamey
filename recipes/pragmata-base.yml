@@ -24,11 +24,10 @@ uses:
       - hud
   - feature: d3dmetal-pso-fix
     options:
-      - int-targets   # a pass writes uint into an _SINT target: Metal refuses it and D3DMetal draws nothing
+      - int-targets   
   - feature: metalfx-dlss
     options:
-      - nvidia        # Streamline (sl.*.dll) offers DLSS only on an NVIDIA GPU; the calls run on MetalFX
-  - feature: rosetta-compat
+      - nvidia        
   - feature: raw-mouse
   - feature: game-mode
   - feature: smooth-registry-save

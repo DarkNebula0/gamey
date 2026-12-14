@@ -193,7 +193,7 @@ public sealed class LspServer
             case "textDocument/definition":
             {
                 var (doc, svc, line, col) = At(p!);
-                if (doc is null || svc?.Definition(doc.Text, line, col) is not { } loc) return null;
+                if (doc is null || svc?.Definition(doc.Text, line, col, doc.Path) is not { } loc) return null;
                 return Location(loc);
             }
             case "textDocument/references":
@@ -234,7 +234,7 @@ public sealed class LspServer
                 if (!_docs.TryGetValue(uri, out var doc) || ServiceFor(doc.Path) is not { } svc) return arr;
                 var from = p["range"]?["start"]?["line"]?.GetValue<int>() ?? 0;
                 var to = p["range"]?["end"]?["line"]?.GetValue<int>() ?? int.MaxValue;
-                foreach (var h in svc.LineHints(doc.Text).Where(h => h.Line >= from && h.Line <= to))
+                foreach (var h in svc.LineHints(doc.Text, doc.Path).Where(h => h.Line >= from && h.Line <= to))
                 {
                     var hint = new JsonObject
                     {

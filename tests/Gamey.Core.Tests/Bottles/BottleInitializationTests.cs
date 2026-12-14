@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using Gamey.Core.Bottles;
+using Gamey.Core.Recipes;
 using Xunit;
 
 namespace Gamey.Core.Tests.Bottles;
@@ -64,7 +65,10 @@ public class BottleInitializationTests : BottleTestBase
             Assert.Contains(expected, l.Files.Select(f => f.Path));
         Assert.Equal("cx-wine-26.3", l.Engine);
         Assert.Equal(Service().Get("ow").Config.Settings.EngineFingerprint, l.EngineFingerprint);
-        Assert.Equal(9, l.Patches.Count);
+        var recipe = Path.Combine(Recipes, "overwatch-steam.yml");
+        var resolved = new RecipeResolver(Recipes).Resolve(File.ReadAllText(recipe), recipe);
+        Assert.Equal(resolved.Patches.Select(p => p.Name), l.Patches.Select(p => p.Name));   // every patch, in build order
+        Assert.Contains("wine-mouselook", l.Patches.Select(p => p.Name));
         foreach (var f in l.Files)
         {
             var hash = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(Path.Combine(Recipes, f.Path)))).ToLowerInvariant();
@@ -96,6 +100,29 @@ public class BottleInitializationTests : BottleTestBase
         var moved = await Service().RefreshAsync("ow");
         Assert.Equal("1.1", moved.Bottle.Lock!.Features.Single(f => f.Name == "metal").Version);
         Assert.Contains("feature metal 1.0 → 1.1", moved.Changes);
+    }
+
+    [Fact]
+    public async Task Refreshing_a_bottle_locked_before_feature_versions_names_the_versions_it_gets()
+    {
+        await Service().CreateAsync("ow", "overwatch-steam");
+        var features = Path.Combine(Recipes, "features");
+        File.Copy(Path.Combine(features, "metal.yml"), Path.Combine(features, "metal@1.0.yml"));
+        File.WriteAllText(Path.Combine(features, "metal.yml"), File.ReadAllText(Path.Combine(features, "metal.yml")).Replace("version: 1", "version: 2"));
+
+        // an old bottle.lock.yml: no features list
+        var lockFile = Path.Combine(Home, "bottles", "ow", "bottle.lock.yml");
+        var lines = File.ReadAllLines(lockFile).ToList();
+        var start = lines.IndexOf("features:");
+        var end = lines.FindIndex(start + 1, l => l.Length > 0 && !l.StartsWith(' ') && !l.StartsWith('-'));
+        lines.RemoveRange(start, end - start);
+        File.WriteAllLines(lockFile, lines);
+        Assert.Empty(Service().Get("ow").Lock!.Features);
+
+        var r = await Service().RefreshAsync("ow");
+        Assert.Contains(r.Changes, c => c.StartsWith("feature metal is now 1.0") && c.Contains("others: 2.0"));   // the setup's lock still names 1.0
+        Assert.DoesNotContain(r.Changes, c => c.StartsWith("feature raw-mouse"));                                  // only one version: nothing to say
+        Assert.DoesNotContain((await Service().RefreshAsync("ow")).Changes, c => c.StartsWith("feature "));        // recorded now
     }
 
     [Fact]

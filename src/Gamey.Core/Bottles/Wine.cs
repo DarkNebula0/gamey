@@ -220,12 +220,13 @@ public static class WineInitializer
 
 /// <summary>
 /// Words in braces that recipes can use in settings: {engine} (the folder of the Wine being used, when it lives in
-/// a bin folder), {bottle}, {prefix}, {mods}, {runtime:name} and {native:name}. Anything else is left as written.
+/// a bin folder), {bottle}, {prefix}, {mods}, {runtime:name}, {native:name} and {native-win:name} (the Windows path of a Windows program a feature built). Anything else is left as written.
 /// </summary>
 public static class Placeholders
 {
     private static readonly System.Text.RegularExpressions.Regex RuntimeWord = new(@"\{runtime:(?<name>[A-Za-z0-9_.-]+)\}", System.Text.RegularExpressions.RegexOptions.Compiled);
     private static readonly System.Text.RegularExpressions.Regex NativeWord = new(@"\{native:(?<name>[a-z0-9-]+)\}", System.Text.RegularExpressions.RegexOptions.Compiled);
+    private static readonly System.Text.RegularExpressions.Regex NativeWinWord = new(@"\{native-win:(?<name>[a-z0-9-]+)\}", System.Text.RegularExpressions.RegexOptions.Compiled);
 
     /// <param name="home">Gamey's storage folder; with <paramref name="runtimes"/> it makes {runtime:name} (the imported files of a runtime this bottle uses) work.</param>
     /// <param name="natives">With <paramref name="home"/> it makes {native:name} (a library a feature of this bottle built from source) work.</param>
@@ -244,6 +245,9 @@ public static class Placeholders
         if (home is not null && natives is not null)
             result = NativeWord.Replace(result, m =>
                 natives.FirstOrDefault(n => n.Name == m.Groups["name"].Value) is { } n ? new NativeBuilder(home).PathFor(n) : m.Value);
+        if (home is not null && natives is not null)
+            result = NativeWinWord.Replace(result, m =>
+                natives.FirstOrDefault(n => n.Name == m.Groups["name"].Value && n.Output == "exe") is { } n ? new NativeBuilder(home).WindowsPathFor(n) : m.Value);
         return engine is null ? result : result.Replace("{engine}", engine);
     }
 }

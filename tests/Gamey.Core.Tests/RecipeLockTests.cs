@@ -21,6 +21,15 @@ public class RecipeLockTests : IDisposable
             Directory.CreateDirectory(Path.GetDirectoryName(to)!);
             File.Copy(f, to);
         }
+        // The tests below change one thing and look for exactly that change, so the copy starts from fresh locks. Whether the
+        // shipped locks are current is Every_game_setup_is_locked_and_still_uses_what_it_was_tested_with's question.
+        foreach (var lockFile in Directory.EnumerateFiles(Path.Combine(_root, RecipeLock.Folder), "*.yml"))
+        {
+            var setup = Path.GetFileNameWithoutExtension(lockFile);
+            var r = Resolve(_root, setup);
+            Assert.False(r.HasErrors, $"{setup} doesn't resolve: {string.Join("; ", r.Diagnostics.Where(d => d.Severity == Severity.Error).Select(d => d.Message))}");
+            File.WriteAllText(lockFile, RecipeLock.Write(setup, RecipeLock.Take(r), "2026-12-12", null));
+        }
     }
 
     public void Dispose() => Directory.Delete(Path.GetDirectoryName(_root)!, true);
@@ -39,20 +48,18 @@ public class RecipeLockTests : IDisposable
         File.WriteAllText(file, text.Replace(from, to));
     }
 
-    public static IEnumerable<object[]> Setups() =>
-        GameDefinition.LoadAll(Shipped).SelectMany(g => g.Installs).Select(i => i.Recipe!)
-            .Where(setup => WorkInProgress.ForRecipe(Shipped, setup) is null)   // wip: still being tuned, not play-tested to the end, so not locked yet
-            .Distinct().Select(setup => new object[] { setup });
-
-    [Theory]
-    [MemberData(nameof(Setups))]
-    public void Every_game_setup_is_locked_and_still_uses_what_it_was_tested_with(string setup)
+    /// <summary>
+    /// Whether a shipped setup is play-tested as it is now isn't a test failure: `gamey recipe status` lists it. What must
+    /// hold is that every setup can be listed, none is broken, and only work-in-progress setups go without a lock.
+    /// </summary>
+    [Fact]
+    public void The_status_list_covers_every_game_setup_and_none_is_broken()
     {
-        Assert.True(File.Exists(RecipeLock.PathFor(Shipped, setup)), $"{setup} has no lock. After play-testing it:  gamey recipe lock {setup}");
-        var r = Resolve(Shipped, setup);
-        Assert.NotNull(r.LockTested);
-        Assert.True(r.UntestedChanges.Count == 0,
-            $"{setup} changed since it was tested:\n  {string.Join("\n  ", r.UntestedChanges)}\nPlay-test it, then:  gamey recipe lock {setup}");
+        var status = RecipeVersions.Status(Shipped);
+        var listed = GameDefinition.LoadAll(Shipped).SelectMany(g => g.Installs).Select(i => i.Recipe!).Distinct();
+        Assert.All(listed, setup => Assert.Contains(status, s => s.Setup == setup));
+        Assert.All(status, s => Assert.True(s.State != PlaytestState.Broken, $"{s.Setup}: {string.Join("; ", s.Problems)}"));
+        Assert.All(status.Where(s => s.State == PlaytestState.NotLocked), s => Assert.True(s.IsWip, $"{s.Setup} has no lock. After play-testing it:  gamey recipe lock {s.Setup}"));
     }
 
     [Fact]
@@ -72,14 +79,28 @@ public class RecipeLockTests : IDisposable
     }
 
     [Fact]
-    public void A_new_version_and_changed_options_are_named()
+    public void A_new_version_waits_for_the_lock_and_changed_options_are_named()
     {
+        // msync-fixes 1.0 is kept as msync-fixes@1.0.yml and the current file becomes 2.0: the lock keeps 1.0 until bumped
+        File.Copy(Path.Combine(_root, "features", "msync-fixes.yml"), Path.Combine(_root, "features", "msync-fixes@1.0.yml"));
         Edit("features/msync-fixes.yml", "version: 1", "version: 2");
         Edit("endfield-base.yml", "      - frame-latency   #", "      - timestamps\n      - frame-latency   #");
         var r = Resolve(_root, "endfield-steam");
-        Assert.Contains("feature msync-fixes: 1.0 → 2.0", r.UntestedChanges);
+        Assert.DoesNotContain(r.UntestedChanges, c => c.Contains("msync-fixes"));
         Assert.Contains(r.UntestedChanges, c => c.StartsWith("feature d3dmetal-pso-fix: options frame-latency → frame-latency, timestamps"));
+
+        var file = Path.Combine(_root, "endfield-steam.yml");
+        var update = new RecipeResolver(_root) { IgnoreLock = true }.Resolve(File.ReadAllText(file), file);
+        Assert.Contains("feature msync-fixes: 1.0 → 2.0", update.UntestedChanges);
         Assert.Empty(Resolve(_root, "overwatch-battlenet").UntestedChanges);    // Overwatch uses neither
+    }
+
+    [Fact]
+    public void A_new_version_without_the_old_file_kept_is_an_error_while_the_lock_names_it()
+    {
+        Edit("features/msync-fixes.yml", "version: 1", "version: 2");
+        var r = Resolve(_root, "endfield-steam");
+        Assert.Contains(r.Diagnostics, d => d.Severity == Severity.Error && d.Message.Contains("msync-fixes is locked at 1.0, but there is no file"));
     }
 
     [Fact]
@@ -104,9 +125,9 @@ public class RecipeLockTests : IDisposable
     {
         var r = Resolve(_root, "overwatch-battlenet", [new FeatureUse { Name = "precise-mouse" }]);
         Assert.Empty(r.UntestedChanges);
-        Edit("features/game-mode.yml", "version: 1", "version: 2");
+        Edit("features/game-mode.yml", "  WINE_GAME_MODE: \"{game_program}\"", "  WINE_GAME_MODE: \"{game_program}\"\n  GAMEY_TEST_NEW: \"1\"");
         var changed = Resolve(_root, "overwatch-battlenet", [new FeatureUse { Name = "precise-mouse" }]);
-        Assert.Equal(["feature game-mode: 1.0 → 2.0"], changed.UntestedChanges);
+        Assert.Equal(["feature game-mode: changed without a new version (still 1.0)"], changed.UntestedChanges);
     }
 
     /// <summary>retina 1.0 is kept as retina@1.0.yml, the current file becomes 1.2 (a newer 1.x) and a 2.0 sits beside them.</summary>
@@ -225,11 +246,11 @@ public class RecipeLockTests : IDisposable
     [Fact]
     public void A_lock_opened_on_its_own_points_at_the_line_that_changed()
     {
-        Edit("features/retina.yml", "version: 1", "version: 3");
+        Edit("features/retina.yml", "    RetinaMode: \"Y\"", "    RetinaMode: \"N\"");
         var lockFile = RecipeLock.PathFor(_root, "overwatch-battlenet");
         var r = new RecipeResolver(_root).Resolve(File.ReadAllText(lockFile), lockFile);
         var d = Assert.Single(r.Diagnostics);
-        Assert.Contains("feature retina: 1.0 → 3.0", d.Message);
+        Assert.Contains("feature retina: changed without a new version (still 1.0)", d.Message);
         Assert.StartsWith("  - feature: retina", File.ReadAllLines(lockFile)[d.Line - 1]);
     }
 

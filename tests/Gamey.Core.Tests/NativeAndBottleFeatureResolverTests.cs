@@ -51,6 +51,61 @@ public class NativeAndBottleFeatureResolverTests : IDisposable
         Assert.Equal("{native:my-shim}", r.Get("environment.DYLD_INSERT_LIBRARIES"));   // filled in at start, not here
     }
 
+    [Fact]
+    public void A_windows_program_is_collected_under_the_file_name_it_asks_for()
+    {
+        Write("features/stub.yml", "name: stub\nkind: feature\nnative:\n  - name: steam\n    output: exe\n    file: steam.exe\n    source: |\n      int main(void) { return 0; }\n");
+        Write("game.yml", "name: game\nuses:\n  - feature: stub\n");
+
+        var r = Run("game.yml");
+
+        Assert.Empty(r.Diagnostics);
+        var lib = Assert.Single(r.Natives);
+        Assert.Equal(("exe", "steam.exe"), (lib.Output, lib.File));
+        Assert.NotEqual(new NativeLibrary { Name = "steam", Output = "dylib", Source = lib.Source }.Sha256, lib.Sha256);
+    }
+
+    [Fact]
+    public void A_windows_program_without_a_file_gets_its_name_plus_exe()
+    {
+        Write("features/stub.yml", "name: stub\nkind: feature\nnative:\n  - name: helper\n    output: exe\n    source: |\n      int main(void) { return 0; }\n");
+        Write("game.yml", "name: game\nuses:\n  - feature: stub\n");
+
+        Assert.Equal("helper.exe", Assert.Single(Run("game.yml").Natives).File);
+    }
+
+    [Theory]
+    [InlineData("    output: exe\n    install: C:\\windows\\system32\n    source: |\n      int x;\n", true)]
+    [InlineData("    output: exe\n    install: D:\\x\n    source: |\n      int x;\n", false)]
+    [InlineData("    output: exe\n    install: C:\\..\\x\n    source: |\n      int x;\n", false)]
+    [InlineData("    install: C:\\windows\n    source: |\n      int x;\n", false)]
+    public void Install_takes_a_folder_on_C_for_a_windows_program(string body, bool ok)
+    {
+        Write("features/i.yml", "name: i\nkind: feature\nnative:\n  - name: x\n" + body);
+        Write("game.yml", "name: game\nuses:\n  - feature: i\n");
+
+        var r = Run("game.yml");
+
+        Assert.Equal(ok, r.Diagnostics.All(d => d.Severity != Severity.Error));
+        Assert.Equal(ok, r.Natives.Count == 1);
+    }
+
+    [Theory]
+    [InlineData("    output: exe\n    file: ../steam.exe\n    source: |\n      int x;\n", "plain file name")]
+    [InlineData("    output: exe\n    arch: arm64\n    source: |\n      int x;\n", "built for x86_64")]
+    [InlineData("    file: a.exe\n    source: |\n      int x;\n", "only goes with")]
+    [InlineData("    output: msi\n    source: |\n      int x;\n", "output must be")]
+    public void Bad_windows_program_entries_are_errors(string body, string message)
+    {
+        Write("features/bad.yml", "name: bad\nkind: feature\nnative:\n  - name: x\n" + body);
+        Write("game.yml", "name: game\nuses:\n  - feature: bad\n");
+
+        var r = Run("game.yml");
+
+        Assert.Contains(r.Diagnostics, d => d.Severity == Severity.Error && d.Message.Contains(message));
+        Assert.Empty(r.Natives);
+    }
+
     [Theory]
     [InlineData("    source: shim.c\n", "not a file name")]
     [InlineData("", "has no source")]

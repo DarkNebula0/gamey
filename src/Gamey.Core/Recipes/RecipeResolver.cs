@@ -54,7 +54,13 @@ public sealed class RecipeResolver
         public List<PatchReq> PatchRequests { get; } = new();
         public Dictionary<string, HashSet<string>> VisitedFeatures { get; } = new();
         public IReadOnlyDictionary<string, FixVersion>? LockedVersions { get; init; }
-        public Dictionary<string, (FixVersion Version, VersionRange Range)> UsedFeatureVersions { get; } = new();
+        /// <summary>Every range a feature was asked for with, and the version chosen for it.</summary>
+        public Dictionary<string, (FixVersion Version, List<VersionRange> Ranges)> UsedFeatureVersions { get; } = new();
+        /// <summary>Versions to choose up front, learned from a run where a later range ruled out the first choice.</summary>
+        public IReadOnlyDictionary<string, FixVersion> Narrowed { get; init; } = new Dictionary<string, FixVersion>();
+        /// <summary>Found in this run: a version every range of a feature allows, where the first choice didn't fit them all.</summary>
+        public Dictionary<string, FixVersion> NarrowNext { get; } = new();
+        public bool MayNarrow { get; init; } = true;
         public HashSet<string> VisitedRecipes { get; } = new();
         public string RootKind { get; set; } = KeyHints.Recipe;
         public (string Name, string File, int Line)? EngineChoice { get; set; }
@@ -98,7 +104,24 @@ public sealed class RecipeResolver
     public ResolveResult Resolve(string rootText, string rootPath, IReadOnlyList<FeatureUse> extraFeatures, IReadOnlyList<string> debugTags,
         IReadOnlyCollection<string> withoutOptions)
     {
-        var ctx = new Ctx { Res = new ResolveResult(), WithoutOptions = withoutOptions.ToHashSet(), LockedVersions = LockedFor(rootPath) };
+        // A feature asked for with several ranges gets the newest version all of them allow. Requests are met in 'uses'
+        // order, so when a later range rules out what an earlier one chose, resolve again with the common version chosen
+        // up front. Nested features could in theory keep changing which ranges are seen, so after a few rounds the
+        // conflict is reported as an error instead.
+        var narrowed = new Dictionary<string, FixVersion>();
+        for (var round = 0; round < 8; round++)
+        {
+            var (res, next) = ResolveOnce(rootText, rootPath, extraFeatures, debugTags, withoutOptions, narrowed, mayNarrow: true);
+            if (next.Count == 0) return res;
+            foreach (var (k, v) in next) narrowed[k] = v;
+        }
+        return ResolveOnce(rootText, rootPath, extraFeatures, debugTags, withoutOptions, narrowed, mayNarrow: false).Item1;
+    }
+
+    private (ResolveResult, IReadOnlyDictionary<string, FixVersion>) ResolveOnce(string rootText, string rootPath, IReadOnlyList<FeatureUse> extraFeatures,
+        IReadOnlyList<string> debugTags, IReadOnlyCollection<string> withoutOptions, IReadOnlyDictionary<string, FixVersion> narrowed, bool mayNarrow)
+    {
+        var ctx = new Ctx { Res = new ResolveResult(), WithoutOptions = withoutOptions.ToHashSet(), LockedVersions = LockedFor(rootPath), Narrowed = narrowed, MayNarrow = mayNarrow };
         ctx.Res.Tree = Visit(rootText, rootPath, new List<string>(), ctx, null, null);
         foreach (var extra in extraFeatures)
         {
@@ -122,8 +145,9 @@ public sealed class RecipeResolver
             CheckShaderWarmupFeature(rootPath, ctx);
         }
         foreach (var k in ctx.Order) ctx.Res.Effective.Add(ctx.Merged[k]);
+        if (ctx.NarrowNext.Count > 0) return (ctx.Res, ctx.NarrowNext);   // resolved again with these; checks would only repeat
         if (ctx.RootKind == KeyHints.Recipe) CheckLock(rootText, rootPath, extraFeatures.Count == 0 && debugTags.Count == 0 && withoutOptions.Count == 0, ctx);
-        return ctx.Res;
+        return (ctx.Res, ctx.NarrowNext);
     }
 
     // ---------------------------------------------------------------- scopes, warm-up, locks
@@ -512,18 +536,29 @@ public sealed class RecipeResolver
                 }
                 chosen = lockedFile;
             }
-            else chosen = fits[0];
-            if (ctx.UsedFeatureVersions.TryGetValue(name, out var used) && used.Version != chosen.Version)
+            else chosen = ctx.Narrowed.TryGetValue(name, out var narrow) && fits.FirstOrDefault(f => f.Version == narrow) is { Path: not null } common ? common : fits[0];
+            if (ctx.UsedFeatureVersions.TryGetValue(name, out var used))
             {
-                if (range.Allows(used.Version)) chosen = fits.First(f => f.Version == used.Version);
-                else
+                used.Ranges.Add(range);
+                if (used.Version != chosen.Version)
                 {
-                    Report(ctx, node, Severity.Error, $"Feature {name} is asked for as {used.Range} and as {range}, which no single version fits ({used.Version} was chosen first).", fromPath, line,
-                        "A setup uses one version of a feature; make the 'version:' lines agree.");
-                    return node;
+                    if (range.Allows(used.Version)) chosen = fits.First(f => f.Version == used.Version);
+                    else if (ctx.MayNarrow && ctx.LockedVersions?.ContainsKey(name) != true
+                             && fits.FirstOrDefault(f => used.Ranges.All(r => r.Allows(f.Version))) is { Path: not null } all)
+                    {
+                        ctx.NarrowNext[name] = all.Version;   // an earlier request chose too new a version: resolve again with this one
+                        return node;
+                    }
+                    else
+                    {
+                        var earlier = string.Join(" and as ", used.Ranges.Take(used.Ranges.Count - 1).Distinct());
+                        Report(ctx, node, Severity.Error, $"Feature {name} is asked for as {earlier} and as {range}, which no single version fits ({used.Version} was chosen first).", fromPath, line,
+                            "A setup uses one version of a feature; make the 'version:' lines agree.");
+                        return node;
+                    }
                 }
             }
-            ctx.UsedFeatureVersions.TryAdd(name, (chosen.Version, range));
+            else ctx.UsedFeatureVersions[name] = (chosen.Version, [range]);
             target = chosen.Path;
         }
         if (chain.Contains(target))
@@ -831,6 +866,8 @@ public sealed class RecipeResolver
     /// <summary>Where problems with a bottle's own features are reported (they are not written in any recipe file).</summary>
     public const string BottleFeaturesLabel = "bottle.yml (extra_features)";
 
+    private static readonly System.Text.RegularExpressions.Regex WindowsFileName = new(@"^[A-Za-z0-9][A-Za-z0-9._-]{0,60}\.exe$");
+    private static readonly System.Text.RegularExpressions.Regex WindowsFolder = new(@"^[Cc]:\\[A-Za-z0-9 _.()\\-]+$");
     private static readonly System.Text.RegularExpressions.Regex NativeName = new("^[a-z0-9][a-z0-9-]{0,39}$");
 
     /// <summary>`native:` – Mac libraries a feature carries as source text. Checked here, built by the bottle service.</summary>
@@ -847,12 +884,17 @@ public sealed class RecipeResolver
             {
                 Name = Scalar(m, "name") ?? "", Feature = feature,
                 Language = Scalar(m, "language") ?? "c", Output = Scalar(m, "output") ?? "dylib", Arch = Scalar(m, "arch") ?? "x86_64",
-                Source = Scalar(m, "source") ?? "",
+                Source = Scalar(m, "source") ?? "", File = Scalar(m, "file") ?? "", Install = Scalar(m, "install") ?? "",
             };
+            if (lib.Output == "exe" && lib.File == "") lib.File = lib.Name + ".exe";
             var line = Line(item);
             if (!NativeName.IsMatch(lib.Name)) { Report(ctx, node, Severity.Error, $"'{lib.Name}' is not a usable name for a native library.", path, line, "Use small letters, digits and dashes, e.g.  name: d3dm-pso-shim"); continue; }
             if (lib.Language != "c") { Report(ctx, node, Severity.Error, $"Native library '{lib.Name}': only  language: c  is supported.", path, LineOf(m, "language")); continue; }
-            if (lib.Output != "dylib") { Report(ctx, node, Severity.Error, $"Native library '{lib.Name}': only  output: dylib  is supported.", path, LineOf(m, "output")); continue; }
+            if (lib.Output is not ("dylib" or "exe")) { Report(ctx, node, Severity.Error, $"Native library '{lib.Name}': output must be dylib (a Mac library) or exe (a Windows program).", path, LineOf(m, "output")); continue; }
+            if (lib.Output == "exe" && lib.Arch != "x86_64") { Report(ctx, node, Severity.Error, $"Native library '{lib.Name}': a Windows program (output: exe) is built for x86_64.", path, LineOf(m, "arch")); continue; }
+            if (lib.Output == "exe" && !WindowsFileName.IsMatch(lib.File)) { Report(ctx, node, Severity.Error, $"Native library '{lib.Name}': 'file' must be a plain file name ending in .exe.", path, LineOf(m, "file"), "e.g.  file: steam.exe"); continue; }
+            if (lib.Install != "" && (lib.Output != "exe" || !WindowsFolder.IsMatch(lib.Install) || lib.Install.Contains(".."))) { Report(ctx, node, Severity.Error, $"Native library '{lib.Name}': 'install' is a folder on C: for a Windows program (output: exe).", path, LineOf(m, "install"), "e.g.  install: C:\\windows\\system32"); continue; }
+            if (lib.Output == "dylib" && lib.File != "") { Report(ctx, node, Severity.Error, $"Native library '{lib.Name}': 'file' only goes with  output: exe.", path, LineOf(m, "file")); continue; }
             if (lib.Arch is not ("x86_64" or "arm64")) { Report(ctx, node, Severity.Error, $"Native library '{lib.Name}': arch must be x86_64 (Wine under Rosetta) or arm64.", path, LineOf(m, "arch")); continue; }
             if (string.IsNullOrWhiteSpace(lib.Source)) { Report(ctx, node, Severity.Error, $"Native library '{lib.Name}' has no source.", path, line, "Put the C source right here:\n    source: |\n      …"); continue; }
             if (LooksLikeFilePath(lib.Source.Trim())) { Report(ctx, node, Severity.Error, $"Native library '{lib.Name}': 'source' must be the C code itself, not a file name.", path, LineOf(m, "source"), "Recipes are self-contained: paste the code as a block (source: |)."); continue; }
@@ -1304,6 +1346,7 @@ public sealed class RecipeResolver
     {
         if (path == "registry") { FlattenRegistry(value, file, ctx, node); return; }
         if (path == "files") { FlattenFiles(value, file, ctx, node); return; }
+        if (path == "processes") { FlattenProcesses(value, file, ctx, node); return; }
         switch (value)
         {
             case YamlMappingNode map:
@@ -1326,6 +1369,72 @@ public sealed class RecipeResolver
         var append = IsAppending(path);
         if (append && ctx.Merged.TryGetValue(path, out var old)) items.InsertRange(0, old.Values);
         Set(ctx, new EffectiveEntry(path, items, append));
+    }
+
+    private static readonly System.Text.RegularExpressions.Regex ProgramFileName = new(@"^[A-Za-z0-9][A-Za-z0-9 ._()-]{0,80}\.exe$");
+    private static readonly System.Text.RegularExpressions.Regex WindowsAbsolutePath = new(@"^[A-Za-z]:\\[^;""]+$");
+
+    private static string QuoteArgument(string s) => s.Length == 0 || s.Contains(' ') ? "\"" + s + "\"" : s;
+
+    /// <summary>
+    /// processes: program file name → { wrap, wrap_args }. Each entry becomes one WINE_WRAP_PROGRAM_&lt;NAME&gt; setting
+    /// (<c>Game.exe=&lt;wrapper&gt; &lt;args&gt;</c>) that the engine patch wine-kernelbase-wrap-game-program reads, so merging, {game_program},
+    /// "recipe overrides feature" and `recipe inspect` work like for any other setting.
+    /// </summary>
+    private static void FlattenProcesses(YamlNode value, string file, Ctx ctx, IncludeNode node)
+    {
+        const string Example = "Example:\n    processes:\n      Game.exe:\n        wrap: C:\\windows\\system32\\wrapper.exe\n        wrap_args: [--flag, value]";
+        if (value is not YamlMappingNode programs)
+        {
+            Report(ctx, node, Severity.Error, "'processes' must map a program's file name to what to do with it.", file, Line(value), Example);
+            return;
+        }
+        foreach (var (k, v) in programs.Children)
+        {
+            var program = ((YamlScalarNode)k).Value ?? "";
+            if (!ProgramFileName.IsMatch(program.Replace(GameProgramWord, "game.exe")))
+            {
+                Report(ctx, node, Severity.Error, $"'{program}' is not a program file name.", file, Line(k), "Use the file name, like  PetitPlanet.exe  (or {game_program}).");
+                continue;
+            }
+            if (v is not YamlMappingNode body)
+            {
+                Report(ctx, node, Severity.Error, $"'{program}' needs  wrap:  and optionally  wrap_args:.", file, Line(v), Example);
+                continue;
+            }
+            string? wrap = null;
+            var args = new List<string>();
+            var ok = true;
+            foreach (var (bk, bv) in body.Children)
+            {
+                switch (((YamlScalarNode)bk).Value)
+                {
+                    case "wrap" when bv is YamlScalarNode { Value: { Length: > 0 } w }: wrap = w; break;
+                    case "wrap_args" when bv is YamlSequenceNode seq && seq.Children.All(c => c is YamlScalarNode):
+                        args.AddRange(seq.Children.Select(c => ((YamlScalarNode)c).Value ?? ""));
+                        break;
+                    default:
+                        Report(ctx, node, Severity.Error, $"'{program}': '{((YamlScalarNode)bk).Value}' is not understood here (or has the wrong shape).", file, Line(bk),
+                            "Use  wrap: <Windows path>  and  wrap_args: [list of arguments].");
+                        ok = false;
+                        break;
+                }
+            }
+            if (!ok) continue;
+            if (wrap is null || !WindowsAbsolutePath.IsMatch(wrap))
+            {
+                Report(ctx, node, Severity.Error, $"'{program}' needs  wrap:  with the wrapper's full Windows path.", file, Line(v), Example);
+                continue;
+            }
+            if (args.Any(a => a.Contains(';') || a.Contains('"')))
+            {
+                Report(ctx, node, Severity.Error, $"'{program}': wrap_args can't contain ';' or '\"' (the engine patch separates entries with ';').", file, Line(v));
+                continue;
+            }
+            var name = "WINE_WRAP_PROGRAM_" + System.Text.RegularExpressions.Regex.Replace(program.ToUpperInvariant(), "[^A-Z0-9]+", "_").Trim('_');
+            var command = QuoteArgument(wrap) + string.Concat(args.Select(a => " " + QuoteArgument(a)));
+            Set(ctx, new EffectiveEntry("environment." + name, [new SourcedValue($"{program}={command}", file, Line(v))], false));
+        }
     }
 
     /// <summary>files: a mapping of destination path → text content. Stored as files.PATH (the path may contain dots).</summary>

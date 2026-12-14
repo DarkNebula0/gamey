@@ -1,7 +1,8 @@
 namespace Gamey.Core.Bottles;
 
 /// <summary>
-/// The text files a recipe's <c>files:</c> key puts into a bottle (a dxvk.conf with per-program sections, a small ini).
+/// The text files a recipe's <c>files:</c> key puts into a bottle (a dxvk.conf with per-program sections, a small ini), and the Windows programs
+/// a feature built that ask to be installed into the prefix (<c>native: install:</c>).
 /// Written before every start and when the bottle is made, only when the content differs, and never outside the bottle's own folder.
 /// </summary>
 public static class RecipeFiles
@@ -31,6 +32,20 @@ public static class RecipeFiles
             Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
             var tmp = dest + ".gamey-new";
             File.WriteAllText(tmp, text);
+            File.Move(tmp, dest, overwrite: true);
+            written.Add(dest);
+        }
+        foreach (var n in settings.Native.Where(n => n.Output == "exe" && n.Install != ""))
+        {
+            var source = new NativeBuilder(home ?? "").PathFor(n);
+            if (home is null || !File.Exists(source)) continue;   // not built: the start says so
+            var folder = n.Install[3..].Replace('\\', '/').Trim('/');
+            if (folder.Split('/').Contains("..")) throw new BottleException($"The program '{n.Name}' wants to be installed outside the bottle ({n.Install}).");
+            var dest = Path.Combine(layout.Prefix, "drive_c", folder, n.File);
+            if (File.Exists(dest) && new FileInfo(dest).Length == new FileInfo(source).Length && File.ReadAllBytes(dest).AsSpan().SequenceEqual(File.ReadAllBytes(source))) continue;
+            Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
+            var tmp = dest + ".gamey-new";
+            File.Copy(source, tmp, overwrite: true);
             File.Move(tmp, dest, overwrite: true);
             written.Add(dest);
         }

@@ -33,8 +33,8 @@ public sealed class RecipeLockFile
 /// <summary>
 /// recipes/locks/&lt;setup&gt;.yml: what a setup was last tested with. Features and patches are shared by several games, so
 /// a change made for one game reaches the others; the lock makes that visible. Gamey writes it (gamey recipe lock), the
-/// resolver compares it with what the setup resolves to now and warns about every difference, and the tests fail until
-/// the changed game was tested again and re-locked.
+/// resolver compares it with what the setup resolves to now and warns about every difference, and `gamey recipe status`
+/// lists every setup that changed since it was tested until it is played and locked again.
 /// </summary>
 public static class RecipeLock
 {

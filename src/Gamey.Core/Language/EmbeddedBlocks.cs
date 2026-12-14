@@ -9,7 +9,7 @@ public enum BlockLanguage
 {
     /// <summary>A Mac library (`native[].source`), built with Xcode's clang.</summary>
     MacC,
-    /// <summary>A Windows test program (`program:` of a test), built with mingw.</summary>
+    /// <summary>A Windows program (`program:` of a test, or a `native:` entry with `output: exe`), built with mingw.</summary>
     WindowsC,
     /// <summary>A Mac test driver (`driver:` of a test), built with swiftc.</summary>
     Swift,
@@ -66,7 +66,7 @@ public static class EmbeddedBlocks
             case KeyHints.Feature:
                 if (Child(root, "native") is YamlSequenceNode natives)
                     foreach (var n in natives.Children.OfType<YamlMappingNode>())
-                        Add(n, "source", BlockLanguage.MacC, Scalar(n, "arch") ?? "x86_64");
+                        Add(n, "source", Scalar(n, "output") == "exe" ? BlockLanguage.WindowsC : BlockLanguage.MacC, Scalar(n, "arch") ?? "x86_64");   // output: exe is a Windows program
                 break;
             case KeyHints.Test:
                 var libs = Child(root, "libraries") is YamlSequenceNode l ? l.Children.OfType<YamlScalarNode>().Select(x => x.Value ?? "").ToList() : [];

@@ -128,7 +128,8 @@ public static class StorageLocation
         if (home.StartsWith(volumes, StringComparison.Ordinal))
         {
             var name = home[volumes.Length..].Split('/')[0];
-            if (name.Length == 0 || !Directory.Exists(volumes + name))
+            // An unplugged drive can leave its folder in /Volumes behind (owned by root, nothing mounted): that is not the drive.
+            if (name.Length == 0 || !Directory.Exists(volumes + name) || !IsMountPoint(volumes + name))
                 return [$"The drive '{name}' isn't connected. Connect it, or choose another storage folder."];
         }
         if (home.Contains("/Library/Mobile Documents/") || home.Contains("com~apple~CloudDocs"))
@@ -157,7 +158,25 @@ public static class StorageLocation
     {
         var problems = Problems(home, probe);
         if (problems.Count > 0) throw new BottleException(string.Join("\n", problems));
-        Directory.CreateDirectory(home);
+        try { Directory.CreateDirectory(home); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            throw new BottleException($"Gamey can't use the storage folder '{home}': {ex.Message} Is the drive connected? Or choose another storage folder.");
+        }
         return Path.GetFullPath(home);
+    }
+
+    /// <summary>
+    /// Whether a folder is where a drive is mounted: it sits on another device than its parent folder. A folder left in
+    /// /Volumes by an unplugged drive is on the Mac's own disk, like /Volumes itself. When it can't be told, it counts as one.
+    /// </summary>
+    public static bool IsMountPoint(string folder)
+    {
+        var full = Path.GetFullPath(folder).TrimEnd('/');
+        if (full.Length == 0) return true;   // "/"
+        var parent = Path.GetDirectoryName(full) ?? "/";
+        var r = Proc.Run("/usr/bin/stat", ["-f", "%d", full, parent]);
+        var devices = r.Stdout.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        return !r.Ok || devices.Length != 2 || devices[0] != devices[1];
     }
 }

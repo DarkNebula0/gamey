@@ -13,4 +13,4 @@ protocol: 1
 uses:
   - recipe: overwatch-base
   - feature: retina
-  - feature: battlenet-dpi   # only here so the Wine patches match the Battle.net recipe exactly: same engine, no rebuild
+  - feature: battlenet-dpi  

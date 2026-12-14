@@ -74,6 +74,28 @@ public class StorageTests : IDisposable
     }
 
     [Fact]
+    public void Only_a_folder_with_a_drive_mounted_on_it_counts_as_one()
+    {
+        // an unplugged drive can leave its /Volumes folder behind; that folder is on the Mac's own disk like its parent
+        Assert.True(StorageLocation.IsMountPoint("/"));
+        Assert.False(StorageLocation.IsMountPoint(_dir));
+    }
+
+    [Fact]
+    public void A_folder_that_cannot_be_created_is_a_readable_error()
+    {
+        var locked = Path.Combine(_dir, "locked");
+        Directory.CreateDirectory(locked);
+        File.SetUnixFileMode(locked, UnixFileMode.UserExecute);   // like an unplugged drive's leftover folder: no write
+        try
+        {
+            var ex = Assert.Throws<BottleException>(() => StorageLocation.EnsureUsable(Path.Combine(locked, "Gamey"), new FakeProbe(Good)));
+            Assert.Contains("can't use the storage folder", ex.Message);
+        }
+        finally { File.SetUnixFileMode(locked, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute); }
+    }
+
+    [Fact]
     public void Missing_parent_is_not_created()
     {
         var home = Path.Combine(_dir, "no-such-parent", "Gamey");

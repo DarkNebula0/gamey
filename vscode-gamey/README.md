@@ -9,6 +9,8 @@ Click the gamepad in the activity bar (left edge). Three lists:
 
 - **Games**: every game in `recipes/games/`, installed or not, and where you can get it (Steam, Battle.net …).
   ▶ plays an installed one, ⬇ installs it (`gamey install <game> --via <where>`), ■ stops it while it runs.
+  Each setup also says whether it is play-tested as it is now (✓ play-tested, ⚠ changed since tested, ⚠ bumped, not
+  locked); the tooltip lists what changed since the play-test (`gamey recipe status`).
 - **Bottles**: every bottle with its state: ● running, ✓ ready, needs its engine built, needs Apple's D3DMetal, failed.
   ▶ / ■ start and stop it. Open a bottle for:
   - **Programs**: what can be started (the recipe's own ★, installed programs, pinned ones). Click one to start it;
@@ -21,7 +23,8 @@ Click the gamepad in the activity bar (left edge). Three lists:
 - **Tools**: the **Shared Steam** (one Steam for all Steam games) with the games it has downloaded; its button opens
   Steam itself, without a game (store, downloads, log in), in the bottle Steam already runs in or the one used last
   (`gamey steam open`). The same button sits at the top of Games. Then where Gamey keeps everything, the engines your bottles use and whether they are built, installing the
-  build tools, getting Apple's D3DMetal, updating recipes, the D3DMetal log.
+  build tools, getting Apple's D3DMetal, updating recipes, **Play-test status** (how many setups need playing after a
+  shared change; opens `gamey recipe status`), the D3DMetal log.
 
 Long actions (install, engine build, starting with a shader warm-up …) run in the terminal panel, where you see the
 progress and can stop them with Ctrl+C. Building an engine or warming up shaders asks first when a game is running,
@@ -40,7 +43,13 @@ is open, so a game you start or quit shows up as running or not.
   features teal, recipes blue, patches orange, runtimes and engines purple, tests yellow. A name with no file behind it
   is red. Cmd+click opens it. The colours are a default of `editor.semanticTokenColorCustomizations`; change them
   there (token types `gameyFeature`, `gameyRecipe`, `gameyPatch`, `gameyRuntime`, `gameyEngine`, `gameyTest`).
-- **Go to it.** `F12` (or Cmd+click) on a feature, recipe, patch, runtime, engine or test name opens its file.
+- **Feature versions.** Under `- feature: fx`, `version:` completes the ranges (`^1`: the newest 1.x) and every version
+  there is a file for. The end of the `- feature:` line shows the version the setup gets: `1.0 locked` when its lock
+  names it, `1.2 (^1.0)` from the range, and `, 2.0 available` when a newer one exists. Hover over the feature for every
+  version, its file (older ones are `features/<name>@<version>.yml`) and which setups are locked on it; hover over the
+  range for what it means and what it picks. `extends: fx ^1` completes, links and counts as a use the same way.
+- **Go to it.** `F12` (or Cmd+click) on a feature, recipe, patch, runtime, engine or test name opens its file; for a
+  feature, the file of the version that line gets.
   `Shift+F12` lists where something is used.
 - **Gamey's own checks while you type.** The same diagnostics as Recipe Studio and `gamey recipe inspect`: unknown or
   renamed keys (with a one-click fix), features that may not fit this game, missing `game_program`, locks that need a

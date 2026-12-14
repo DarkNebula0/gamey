@@ -58,12 +58,12 @@ public class LanguageServiceTests
     }
 
     [Fact]
-    public void A_feature_item_offers_every_feature_and_then_only_its_options()
+    public void A_feature_item_offers_every_feature_and_then_only_its_version_and_options()
     {
         var names = Labels("uses:\n  - feature: ‸");
         Assert.Contains("metal", names);
         Assert.Contains("raw-mouse", names);
-        Assert.Equal(["options"], Labels("uses:\n  - feature: metal\n    ‸"));
+        Assert.Equal(["version", "options"], Labels("uses:\n  - feature: metal\n    ‸"));
     }
 
     [Fact]

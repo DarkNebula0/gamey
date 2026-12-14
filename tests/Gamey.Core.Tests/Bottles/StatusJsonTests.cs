@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using Gamey.Core.Bottles;
 using Gamey.Core.Games;
 using Gamey.Core.Recipes;
@@ -52,6 +53,32 @@ public class StatusJsonTests
         Assert.Equal("ow", (string?)ow["bottles"]![0]);
         Assert.NotEmpty(ow["installs"]!.AsArray());
         Assert.Contains(json, g => !(bool)g!["installed"]!);
+    }
+
+    [Fact]
+    public void Each_install_carries_its_setups_playtest_state()
+    {
+        var root = TestPaths.RecipesRoot();
+        var json = StatusJson.Games(GameDefinition.LoadAll(root), [], root);
+        JsonNode Install(string game) => json.Single(g => (string?)g!["id"] == game)!["installs"]!.AsArray()[0]!["playtest"]!;
+
+        var ow = Install("overwatch");
+        Assert.Contains((string?)ow["state"], new[] { "tested", "changed_since_tested", "bumped_untested" });   // locked; whether it is current changes with the recipes
+        Assert.NotNull(ow["changes"]);
+        var cs2 = Install("cs2");
+        Assert.Equal("not_locked", (string?)cs2["state"]);
+        Assert.True((bool)cs2["wip"]!);
+    }
+
+    [Fact]
+    public void Recipe_status_json_lists_every_setup_with_its_state()
+    {
+        var root = TestPaths.RecipesRoot();
+        var json = StatusJson.RecipeStatus(RecipeVersions.Status(root));
+        var item = json.Single(s => (string?)s!["setup"] == "overwatch-battlenet")!;
+        Assert.Equal("Overwatch 2", (string?)item["game"]);
+        Assert.NotNull((string?)item["tested"]);
+        Assert.DoesNotContain(json, s => (string?)s!["state"] == "broken");
     }
 
     [Fact]

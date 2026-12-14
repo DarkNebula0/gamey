@@ -271,9 +271,17 @@ public sealed partial class BottleService
         var old = bottle.Config.Settings;
         var changes = DescribeChanges(old, settings).ToList();
         if (bottle.Lock is { } was)
+        {
+            // A lock from before feature versions records none: whichever version the bottle had, name the ones it gets now
+            // where there is a choice, so a move to a new major isn't silent.
+            var unrecorded = was.Features.Count == 0;
+            var resolver = new RecipeResolver(_recipesRoot);
             foreach (var now in RecipeLock.Take(resolved).Features)
                 if (was.Features.FirstOrDefault(f => f.Name == now.Key) is { } before && before.Version != now.Value.Version.ToString())
                     changes.Add($"feature {now.Key} {before.Version} → {now.Value.Version}");
+                else if (unrecorded && resolver.AvailableVersions(now.Key).Count > 1)
+                    changes.Add($"feature {now.Key} is now {now.Value.Version} (the bottle's lock didn't record which version it had; others: {string.Join(", ", resolver.AvailableVersions(now.Key).Select(v => v.Version).Where(v => v != now.Value.Version).OrderDescending())})");
+        }
         var needsInit = Yaml(old.Registry) != Yaml(settings.Registry) || Yaml(old.Runtimes) != Yaml(settings.Runtimes)
             || old.Wine.WindowsVersion != settings.Wine.WindowsVersion || old.Wine.Architecture != settings.Wine.Architecture
             || old.EngineFingerprint != settings.EngineFingerprint;
