@@ -25,9 +25,14 @@ interface GameInfo {
   bottles: string[];
 }
 interface SteamAppInfo { appid: string; name: string; installed: boolean; size: number; games: string[]; setups: string[] }
-interface SteamInfo { folder: string; installed: boolean; running_in?: string; opens_in?: string; apps: SteamAppInfo[] }
+interface SteamInfo { folder: string; installed: boolean; running_in?: string; opens_in?: string; management?: { bottle: string; exists: boolean }; apps: SteamAppInfo[] }
 interface ProgramInfo { number: number; name: string; path: string; arguments: string; source: string; pinned: boolean }
 interface DebugTagInfo { feature: string; tag: string; name: string; kind: string; description: string; on: boolean; feature_used: boolean }
+/** The bottle Steam runs in: the one holding the lock, or the Steam bottle when it is running (the lock can be gone while Steam still runs). */
+function steamRunningIn(m: { steam?: SteamInfo; bottles: BottleInfo[] }): string | undefined {
+  return m.steam?.running_in ?? m.bottles.find((b) => b.slug === (m.steam?.management?.bottle ?? "steam") && b.running)?.slug;
+}
+
 interface HomeInfo { home: string; bottles: string; problems: string[] }
 
 /** What the side bar shows, fetched from gamey; `changed` fires after every refresh. */
@@ -355,8 +360,8 @@ class ToolsProvider implements vscode.TreeDataProvider<Node> {
       items.push({
         kind: "tool", id: "steam", label: "Shared Steam",
         description: !m.steam.installed ? "not installed yet"
-          : (m.steam.running_in ? `running in ${m.steam.running_in} · ` : "") + `${m.steam.apps.filter((a) => a.installed).length} downloaded`,
-        icon: m.steam.running_in ? "circle-filled" : "library", context: "tool-steam",
+          : (steamRunningIn(m) ? `running in ${steamRunningIn(m)} · ` : "") + `${m.steam.apps.filter((a) => a.installed).length} downloaded`,
+        icon: steamRunningIn(m) ? "circle-filled" : "library", context: "tool-steam",
         tooltip: `One Steam for every Steam game: ${m.steam.folder}. Each Steam bottle links it in, so you log in and download each game once.`,
       });
     if (m.home)
@@ -604,13 +609,13 @@ export function registerSidebar(context: vscode.ExtensionContext) {
 
   // tools
   reg("gamey.steam.open", async () => {
-    const where = model.steam?.running_in ?? model.steam?.opens_in;
-    await long(where ? `Open Steam (${where})` : "Open Steam", ["steam", "open"], false);
+    await long("Open Steam", ["steam", "open"]);
   });
+  reg("gamey.steam.stop", () => long("Close Steam", ["steam", "stop"]));
   reg("gamey.steam.openIn", async () => {
     const steamBottles = model.bottles.filter((b) => b.features.some((f) => f.name === "steam-client"));
-    const pick = await vscode.window.showQuickPick(steamBottles.map((b) => ({ label: b.slug, description: `${look(b).text} · ${b.recipe}` })), { placeHolder: "Open Steam in which bottle? (they all share the same Steam)" });
-    if (pick) await long(`Open Steam (${pick.label})`, ["steam", "open", "--bottle", pick.label], false);
+    const pick = await vscode.window.showQuickPick(steamBottles.map((b) => ({ label: b.slug, description: `${look(b).text} · ${b.recipe}` })), { placeHolder: "Open Steam in which game bottle? (Steam normally opens in its own bottle; a game closes it when it starts)" });
+    if (pick) await long(`Open Steam (${pick.label})`, ["steam", "open", "--bottle", pick.label]);
   });
   reg("gamey.tools.prepare", async () => {
     const engine = model.bottles.find((b) => b.engine)?.engine ?? "cx-wine-26.3";

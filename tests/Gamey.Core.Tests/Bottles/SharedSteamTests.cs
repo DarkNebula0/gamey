@@ -1,3 +1,4 @@
+using Gamey.Core.Recipes;
 using Gamey.Core.Bottles;
 
 namespace Gamey.Core.Tests.Bottles;
@@ -64,6 +65,40 @@ public sealed class SharedSteamTests : IDisposable
         File.WriteAllText(SharedSteam.LockFile(_home), "2147483000 b");   // a pid that doesn't exist
         Assert.Null(SharedSteam.Holder(_home));
         SharedSteam.Acquire(_home, "c");
+    }
+}
+
+public sealed class SteamManagementBottleTests : IDisposable
+{
+    private readonly string _home = Path.Combine(Path.GetTempPath(), "gamey-steam-mgmt-" + Guid.NewGuid().ToString("N"));
+    public SteamManagementBottleTests() => Directory.CreateDirectory(_home);
+    public void Dispose() { try { Directory.Delete(_home, true); } catch (IOException) { } }
+
+    private static Bottle SteamBottle(string slug)
+    {
+        var settings = new BottleSettings { Features = [new FeatureUse { Name = SharedSteam.Feature }] };
+        var config = new BottleConfig { Name = slug, Slug = slug, Recipe = "x", Status = BottleStatus.Ready, Settings = settings };
+        return new Bottle(new BottleLayout("/nowhere/bottles/" + slug), config, null);
+    }
+
+    [Fact]
+    public void Open_goes_to_the_management_bottle_once_it_exists_whatever_was_used_last()
+    {
+        var bottles = new[] { SteamBottle("cs2-steam"), SteamBottle("steam") };
+        Assert.Equal("steam", SharedSteam.BottleToOpen(_home, bottles)!.Slug);
+        Assert.Equal("cs2-steam", SharedSteam.BottleToOpen(_home, bottles, "cs2-steam")!.Slug);   // --bottle still wins
+        Assert.Equal("cs2-steam", SharedSteam.BottleToOpen(_home, new[] { SteamBottle("cs2-steam") })!.Slug);   // before it exists: the old way
+    }
+
+    [Fact]
+    public void Only_the_management_Steam_is_taken_over_by_a_game()
+    {
+        SharedSteam.Acquire(_home, "steam");
+        Assert.True(SharedSteam.ManagementHolds(_home));
+        SharedSteam.Release(_home, "steam");
+        SharedSteam.Acquire(_home, "cs2-steam");
+        Assert.False(SharedSteam.ManagementHolds(_home));   // a game's Steam is never closed for another
+        Assert.Throws<BottleException>(() => SharedSteam.Acquire(_home, "steam"));
     }
 }
 

@@ -2,7 +2,7 @@
   "name": "gamey-recipes",
   "displayName": "Gamey",
   "description": "Gamey in VS Code: a side bar with your games and bottles (start, stop, install, debug tags), and help writing recipes (completion, linked features, Gamey's own checks, compiled code blocks).",
-  "version": "0.5.1",
+  "version": "0.5.4",
   "publisher": "gamey",
   "license": "UNLICENSED",
   "private": true,
@@ -22,6 +22,18 @@
     "onView:gamey.bottles"
   ],
   "contributes": {
+    "taskDefinitions": [
+      {
+        "type": "gamey",
+        "required": ["command"],
+        "properties": {
+          "command": {
+            "type": "string",
+            "description": "The gamey command line this task runs."
+          }
+        }
+      }
+    ],
     "grammars": [
       {
         "scopeName": "gamey.embedded.injection",
@@ -258,8 +270,14 @@
         "icon": "$(library)"
       },
       {
+        "command": "gamey.steam.stop",
+        "title": "Close Steam",
+        "category": "Gamey",
+        "icon": "$(debug-stop)"
+      },
+      {
         "command": "gamey.steam.openIn",
-        "title": "Open Steam in a bottle…",
+        "title": "Open Steam in a game's bottle…",
         "category": "Gamey"
       }
     ],
@@ -452,9 +470,19 @@
           "group": "inline"
         },
         {
+          "command": "gamey.steam.stop",
+          "when": "view == gamey.tools && viewItem == tool-steam",
+          "group": "inline"
+        },
+        {
           "command": "gamey.steam.open",
           "when": "view == gamey.tools && viewItem == tool-steam",
           "group": "1@1"
+        },
+        {
+          "command": "gamey.steam.stop",
+          "when": "view == gamey.tools && viewItem == tool-steam",
+          "group": "1@3"
         },
         {
           "command": "gamey.steam.openIn",

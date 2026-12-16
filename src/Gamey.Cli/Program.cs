@@ -11,7 +11,8 @@ const string Usage = """
     Games
       gamey games                                     the games in your library and whether they are installed
       gamey steam [--json]                            the one shared Steam and the games it has downloaded
-      gamey steam open [--bottle <b>]                 open Steam itself (store, downloads, settings), in the bottle Steam runs in or the last used one
+      gamey steam open [--bottle <b>]                 open Steam itself (store, downloads, settings) in its own 'steam' bottle (made on first use)
+      gamey steam stop                                close the management Steam (a game's Steam closes it by itself)
       gamey install <game> [--via <install>]          make a bottle for a game (e.g. --via Steam); the first install is the default
 
     Where things live
@@ -118,6 +119,7 @@ static async Task<int> Run(string[] args)
         case "runtime" when args.Length > 1 && args[1] == "import": return await Import_(Pos(2, "runtime name"), Pos(3, "disk image or folder"), OptOrNull("--version"), recipes, Home);
         case "test" when args.Length > 1: return await Test_(args, recipes, Home);
         case "games": return Games_(recipes, Home, args.Contains("--json"));
+        case "steam" when args.Length > 1 && args[1] == "stop": return await SteamStop_(recipes, Home);
         case "steam" when args.Length > 1 && args[1] == "open": return await SteamOpen_(OptOrNull("--bottle"), recipes, Home);
         case "steam": return Steam_(recipes, Home, args.Contains("--json"));
         case "install": return await Install_(Pos(1, "game name"), OptOrNull("--via"), recipes, Home);
@@ -153,18 +155,46 @@ static int Steam_(string recipesRoot, Func<string> home, bool json)
     return 0;
 }
 
-/// <summary>`gamey steam open [--bottle b]`: Steam itself, without a game (store, downloads, settings, log in).</summary>
+/// <summary>`gamey steam open [--bottle b]`: Steam itself, without a game (store, downloads, settings, log in). Without --bottle it opens in the management bottle 'steam', made on first use.</summary>
 static async Task<int> SteamOpen_(string? bottle, string recipesRoot, Func<string> home)
 {
     var h = home();
     var service = new BottleService(h, recipesRoot, new ProcessWineRunner());
-    var b = SharedSteam.BottleToOpen(h, service.List(), bottle)
-        ?? throw new BottleException("There is no ready Steam bottle yet. Install a Steam game first, e.g.  gamey install cs2");
-    if (SharedSteam.NeedsInstall(h)) throw new BottleException($"Steam isn't installed in the shared folder yet. Run the setup of a Steam bottle:  gamey bottle setup {b.Slug}");
+    Bottle b;
+    if (bottle is null)
+    {
+        if (!service.List().Any(x => SharedSteam.IsManagement(x.Slug)))
+        {
+            Console.WriteLine("Making the bottle for Steam itself ('steam')…");
+            var created = await service.CreateAsync("Steam", SharedSteam.ManagementRecipe, ConsoleCancel.Token);
+            if (created.Status != BottleStatus.Ready) throw new BottleException($"The Steam bottle is {created.Status}, not ready. See:  gamey bottle show {created.Slug}");
+        }
+        b = service.Get(SharedSteam.ManagementBottle);
+    }
+    else b = SharedSteam.BottleToOpen(h, service.List(), bottle)!;
+    if (SharedSteam.NeedsInstall(h))
+    {
+        Console.WriteLine("Installing Steam (shared by all Steam games)…");
+        var steps = await BottleSetup.RunAsync(service, b.Slug, Console.WriteLine, (s, d, t) => Progress(d, t), ct: ConsoleCancel.Token);
+        Console.Error.WriteLine();
+        if (steps.Any(x => x.ExitCode is > 0)) throw new BottleException("The Steam installer failed. Logs: " + b.Layout.Logs);
+    }
     var already = SharedSteam.Holder(h) is { } holder && holder.Bottle == b.Slug;
     var r = await service.StartAsync(b.Slug, SharedSteam.SteamExe, [], new RunOptions { SkipWarmup = true }, ConsoleCancel.Token);
     Console.WriteLine(already ? $"▶ Steam is already running in {b.Slug}; brought it to the front." : $"▶ Opened Steam in {b.Slug} (process {r.Pid})");
-    Console.WriteLine($"  close it again with:  gamey stop {b.Slug}");
+    Console.WriteLine("  close it again with:  gamey steam stop");
+    return 0;
+}
+
+/// <summary>`gamey steam stop`: closes the management bottle's Steam. A game's Steam is stopped with `gamey stop &lt;bottle&gt;`.</summary>
+static async Task<int> SteamStop_(string recipesRoot, Func<string> home)
+{
+    var h = home();
+    var service = new BottleService(h, recipesRoot, new ProcessWineRunner());
+    if (!service.List().Any(x => SharedSteam.IsManagement(x.Slug))) { Console.WriteLine("There is no Steam bottle yet; nothing to close."); return 0; }
+    await service.StopAsync(SharedSteam.ManagementBottle, ConsoleCancel.Token);
+    Console.WriteLine("■ Closed the Steam bottle.");
+    if (SharedSteam.Holder(h) is { } other) Console.WriteLine($"  Steam still runs in '{other.Bottle}' (a game); close it with:  gamey stop {other.Bottle}");
     return 0;
 }
 

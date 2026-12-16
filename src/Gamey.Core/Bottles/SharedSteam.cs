@@ -13,6 +13,18 @@ public static partial class SharedSteam
     /// <summary>The feature a recipe uses to opt in.</summary>
     public const string Feature = "steam-client";
 
+    /// <summary>
+    /// The bottle for Steam itself (login, settings, downloads, anything not about one game). Games keep running Steam in
+    /// their own bottles, since a game and its Steam must share one wineserver; starting one closes this bottle's Steam.
+    /// </summary>
+    public const string ManagementBottle = "steam";
+    public const string ManagementRecipe = "steam";
+
+    public static bool IsManagement(string slug) => string.Equals(slug, ManagementBottle, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>True while the management bottle's Steam holds the lock (the one a game's Steam may close).</summary>
+    public static bool ManagementHolds(string home) => Holder(home) is { } h && IsManagement(h.Bottle);
+
     public static string Dir(string home) => Path.Combine(home, "shared", "steam");
     public static string LockFile(string home) => Path.Combine(Dir(home), ".gamey-lock");
 
@@ -39,12 +51,13 @@ public static partial class SharedSteam
     public const string SteamExe = @"C:\Program Files (x86)\Steam\steam.exe";
 
     /// <summary>
-    /// The bottle to open the shared Steam in (without a game): the one Steam already runs in, else <paramref name="wanted"/>,
+    /// The bottle to open the shared Steam in (without a game): the management bottle when it exists, else the one Steam already runs in, else <paramref name="wanted"/>,
     /// else the ready Steam bottle used last (newest log). Null when there is no Steam bottle.
     /// </summary>
     public static Bottle? BottleToOpen(string home, IReadOnlyList<Bottle> bottles, string? wanted = null)
     {
         var steam = bottles.Where(b => Uses(b.Config.Settings)).ToList();
+        if (wanted is null && steam.FirstOrDefault(b => IsManagement(b.Slug)) is { } management) return management;
         if (Holder(home) is { } h && steam.FirstOrDefault(b => b.Slug == h.Bottle) is { } running) return running;
         if (wanted is not null) return steam.FirstOrDefault(b => b.Slug == wanted)
             ?? throw new BottleException($"'{wanted}' isn't a Steam bottle (its recipe doesn't use the steam-client feature).");

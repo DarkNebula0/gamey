@@ -1,0 +1,21 @@
+# ─────────────────────────────────────────────────────────────
+#  Steam itself - the management bottle
+#  Gamey makes it on the first  gamey steam open  (bottle name: steam).
+#  For logging in, settings and downloads that belong to no single game. Games run Steam in their own bottles (a game and
+#  its Steam need one wineserver) and share this Steam's files and login; starting a game closes this bottle's Steam.
+#  It uses cs2-base only so it gets the same engine build as the Steam games, instead of one more engine build.
+# ─────────────────────────────────────────────────────────────
+name: Steam (management)
+description: Steam on its own, to log in, change settings and download games without starting a game.
+author: Gamey
+kind: recipe
+protocol: 1
+
+uses:
+  - feature: steam-client
+  - feature: retina
+  - feature: steam-dpi
+  - recipe: cs2-base
+
+launch:
+  program: C:\Program Files (x86)\Steam\steam.exe

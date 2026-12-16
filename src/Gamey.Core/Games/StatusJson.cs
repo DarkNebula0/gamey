@@ -116,6 +116,7 @@ public static class StatusJson
             ["installed"] = !SharedSteam.NeedsInstall(home),
             ["running_in"] = SharedSteam.Holder(home)?.Bottle,
             ["opens_in"] = SharedSteam.BottleToOpen(home, bottles)?.Slug,
+            ["management"] = new JsonObject { ["bottle"] = SharedSteam.ManagementBottle, ["exists"] = bottles.Any(b => SharedSteam.IsManagement(b.Slug)) },
             ["apps"] = Arr(SteamApps.Installed(home).Select(a => new JsonObject
             {
                 ["appid"] = a.AppId, ["name"] = a.Name, ["installed"] = a.Installed, ["size"] = a.SizeOnDisk,

@@ -155,6 +155,8 @@ public sealed partial class BottleService
         var steam = SharedSteam.Uses(settings);
         if (steam)
         {
+            // A game's Steam takes over from the management Steam (it only manages, nothing is lost); another game's Steam is never closed.
+            if (!SharedSteam.IsManagement(bottle.Slug) && SharedSteam.ManagementHolds(Home)) await StopAsync(SharedSteam.ManagementBottle, ct).ConfigureAwait(false);
             SharedSteam.Acquire(Home, bottle.Slug);   // one Steam at a time: refuses while another bottle's Steam runs
             SharedSteam.LinkInto(Home, bottle.Layout);
             // Bottles made before the shared machine id existed get it now (about a second; writing the same value again changes nothing).
