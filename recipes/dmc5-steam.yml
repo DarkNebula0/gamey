@@ -1,0 +1,21 @@
+# ─────────────────────────────────────────────────────────────
+#  Devil May Cry 5 - via Steam
+#  Use:  gamey bottle create <name> --recipe dmc5-steam
+# ─────────────────────────────────────────────────────────────
+name: Devil May Cry 5 (Steam)
+description: Devil May Cry 5 installed and started through Steam.
+author: Gamey
+kind: recipe
+protocol: 1
+
+uses:
+  - feature: steam-client
+  - feature: retina
+  - feature: steam-dpi
+  - recipe: dmc5-base
+
+launch:
+  program: C:\Program Files (x86)\Steam\steam.exe
+  arguments:
+    - -applaunch
+    - "601150"

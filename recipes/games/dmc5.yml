@@ -1,0 +1,13 @@
+# ─────────────────────────────────────────────────────────────
+#  Devil May Cry 5
+# ─────────────────────────────────────────────────────────────
+name: Devil May Cry 5
+description: Capcom's stylish action game. Needs a Steam account that owns it.
+author: Gamey
+kind: game
+protocol: 1
+
+installs:
+  - name: Steam
+    recipe: dmc5-steam
+    description: Through the one Steam all Steam games share.
