@@ -1,0 +1,14 @@
+# ─────────────────────────────────────────────────────────────
+#  Hogwarts Legacy
+# ─────────────────────────────────────────────────────────────
+name: Hogwarts Legacy
+description: Avalanche's open-world wizarding RPG (Unreal Engine 4). Needs a Steam account that owns it.
+author: Gamey
+kind: game
+protocol: 1
+wip: "it runs on DirectX 12 with DLSS on MetalFX (about 35 FPS on Ultra on an M3 Max); keep the Steam overlay on, the game freezes without it."
+
+installs:
+  - name: Steam
+    recipe: hogwarts-legacy-steam
+    description: Through the one Steam all Steam games share.

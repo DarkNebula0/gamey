@@ -1,0 +1,22 @@
+# ─────────────────────────────────────────────────────────────
+#  Hogwarts Legacy - via Steam
+#  Use:  gamey install hogwarts-legacy
+# ─────────────────────────────────────────────────────────────
+name: Hogwarts Legacy (Steam)
+description: Hogwarts Legacy installed and started through Steam, on DirectX 12.
+author: Gamey
+kind: recipe
+protocol: 1
+wip: "Runs on DirectX 12 with DLSS on MetalFX; the Steam overlay has to stay on or the game freezes."
+
+uses:
+  - feature: steam-client
+  - feature: retina
+  - feature: steam-dpi
+  - recipe: hogwarts-legacy-base
+
+launch:
+  program: C:\Program Files (x86)\Steam\steam.exe
+  arguments:
+    - -applaunch
+    - "990080"

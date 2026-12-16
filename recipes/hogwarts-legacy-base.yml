@@ -1,0 +1,40 @@
+# ─────────────────────────────────────────────────────────────
+#  Hogwarts Legacy - shared setup
+#  Unreal Engine 4 with NVIDIA Streamline, DirectX 12 on D3DMetal, DLSS on MetalFX (as in Overwatch 2 and PRAGMATA).
+#  The first start prepares shaders for a few minutes. The Steam overlay must stay on: without it the game freezes while loading.
+#  The render scale follows the game's DLSS mode (no dynamic scale). ProtonDB: if the first start hangs, delete D3D*.ushaderprecache.
+# ─────────────────────────────────────────────────────────────
+name: Hogwarts Legacy – shared setup
+description: DirectX 12 on Metal, DLSS through MetalFX, Rosetta tweaks, raw mouse input and Game Mode for Hogwarts Legacy.
+author: Gamey
+kind: recipe
+protocol: 1
+
+engine: cx-wine-26.3
+
+game_program: HogwartsLegacy.exe
+game_engine: unreal
+graphics_api: dx12
+
+wine:
+  sync: msync
+  architecture: 64-bit
+  windows_version: Windows 10
+
+uses:
+  - feature: metal
+    options:
+      - hud
+  - feature: d3dmetal-pso-fix
+    options:
+      - timestamps   # real GPU timer (the HUD shows GPU time); the game itself has no dynamic render scale
+  - feature: metalfx-dlss
+    options:
+      - nvidia
+  - feature: rosetta-compat
+  - feature: raw-mouse
+  - feature: game-mode
+  - feature: smooth-registry-save
+  - feature: object-directory-fix
+  - feature: msync-fixes
+  - feature: command-q
