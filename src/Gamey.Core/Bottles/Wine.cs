@@ -29,13 +29,18 @@ public sealed class ProcessWineRunner : IWineRunner
     /// </summary>
     public static string DetachScript(IReadOnlyDictionary<string, string> env)
     {
-        var restore = string.Concat(env.Where(kv => kv.Key.StartsWith("DYLD_", StringComparison.Ordinal))
-            .OrderBy(kv => kv.Key, StringComparer.Ordinal)
-            .Select(kv => $"export {kv.Key}='{kv.Value.Replace("'", "'\\''")}'; "));
+        var dyld = env.Where(kv => kv.Key.StartsWith("DYLD_", StringComparison.Ordinal)).OrderBy(kv => kv.Key, StringComparer.Ordinal).ToList();
+        string Quote(string v) => "'" + v.Replace("'", "'\\''") + "'";
+        var restore = string.Concat(dyld.Select(kv => $"export {kv.Key}={Quote(kv.Value)}; "));
+        // perl is a system program, and macOS strips DYLD_* when one starts (as with /bin/sh), so the values also travel under
+        // another name and perl puts them back right before it starts the program. Without that Wine finds no FreeType and
+        // every window draws without text.
+        var keep = string.Concat(dyld.Select(kv => $"export GAMEY_KEEP_{kv.Key}={Quote(kv.Value)}; "));
         // perl starts the program in a session of its own (macOS has no setsid command). Without it the program stays in the
         // starter's process group and dies with it: VS Code ends a task's terminal with the group (Open Steam from the
         // extension showed no window), and a closed terminal sends SIGHUP to its jobs.
-        return restore + "log=$1; shift; /usr/bin/perl -MPOSIX -e 'POSIX::setsid(); exec @ARGV' \"$@\" >>\"$log\" 2>&1 </dev/null & echo $!";
+        const string perl = "for (keys %ENV) { $ENV{$1} = delete $ENV{$_} if /^GAMEY_KEEP_(DYLD_.+)$/ } POSIX::setsid(); exec @ARGV";
+        return restore + keep + $"log=$1; shift; /usr/bin/perl -MPOSIX -e '{perl}' \"$@\" >>\"$log\" 2>&1 </dev/null & echo $!";
     }
 
     /// <summary>

@@ -111,6 +111,15 @@ public class DetachScriptTests
         => Assert.Contains("POSIX::setsid(); exec @ARGV' \"$@\"", ProcessWineRunner.DetachScript(new Dictionary<string, string>()));
 
     [Fact]
+    public void The_DYLD_values_also_travel_under_another_name_because_perl_loses_them_and_puts_them_back()
+    {
+        var script = ProcessWineRunner.DetachScript(new Dictionary<string, string> { ["DYLD_FALLBACK_LIBRARY_PATH"] = "/e/lib" });
+        Assert.Contains("export GAMEY_KEEP_DYLD_FALLBACK_LIBRARY_PATH='/e/lib'; ", script);
+        Assert.Contains("/^GAMEY_KEEP_(DYLD_.+)$/", script);
+        Assert.Contains("$ENV{$1} = delete $ENV{$_}", script);
+    }
+
+    [Fact]
     public void Quotes_in_a_value_cannot_break_out_of_the_script()
     {
         var script = ProcessWineRunner.DetachScript(new Dictionary<string, string> { ["DYLD_LIBRARY_PATH"] = "/it's; rm -rf x" });
