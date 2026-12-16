@@ -32,7 +32,10 @@ public sealed class ProcessWineRunner : IWineRunner
         var restore = string.Concat(env.Where(kv => kv.Key.StartsWith("DYLD_", StringComparison.Ordinal))
             .OrderBy(kv => kv.Key, StringComparer.Ordinal)
             .Select(kv => $"export {kv.Key}='{kv.Value.Replace("'", "'\\''")}'; "));
-        return restore + "log=$1; shift; \"$@\" >>\"$log\" 2>&1 </dev/null & echo $!";
+        // perl starts the program in a session of its own (macOS has no setsid command). Without it the program stays in the
+        // starter's process group and dies with it: VS Code ends a task's terminal with the group (Open Steam from the
+        // extension showed no window), and a closed terminal sends SIGHUP to its jobs.
+        return restore + "log=$1; shift; /usr/bin/perl -MPOSIX -e 'POSIX::setsid(); exec @ARGV' \"$@\" >>\"$log\" 2>&1 </dev/null & echo $!";
     }
 
     /// <summary>

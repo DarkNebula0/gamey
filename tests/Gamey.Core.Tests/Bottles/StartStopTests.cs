@@ -107,6 +107,10 @@ public class DetachScriptTests
     }
 
     [Fact]
+    public void The_program_runs_in_its_own_session_so_it_outlives_the_terminal_or_task_that_started_it()
+        => Assert.Contains("POSIX::setsid(); exec @ARGV' \"$@\"", ProcessWineRunner.DetachScript(new Dictionary<string, string>()));
+
+    [Fact]
     public void Quotes_in_a_value_cannot_break_out_of_the_script()
     {
         var script = ProcessWineRunner.DetachScript(new Dictionary<string, string> { ["DYLD_LIBRARY_PATH"] = "/it's; rm -rf x" });
