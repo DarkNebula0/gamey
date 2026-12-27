@@ -447,10 +447,8 @@ public sealed partial class BottleService
     {
         if (!RecipeIdPattern().IsMatch(recipeId))
             throw new BottleException($"'{recipeId}' is not a valid recipe name.");
-        var file = Path.Combine(_recipesRoot, recipeId + ".yml");
-        if (!File.Exists(file)) throw new BottleException($"There is no recipe called '{recipeId}'.");
-
-        var resolved = new RecipeResolver(_recipesRoot).Resolve(File.ReadAllText(file), file, extraFeatures ?? [], debugTags ?? [], withoutOptions ?? []);
+        var resolved = new RecipeResolver(_recipesRoot).ResolveSetup(recipeId, extraFeatures, debugTags, withoutOptions)
+            ?? throw new BottleException($"There is no recipe called '{recipeId}'.");
         if (resolved.HasErrors)
         {
             var problems = resolved.Diagnostics.Where(d => d.Severity == Severity.Error)
