@@ -216,6 +216,21 @@ public sealed class PatchTools
     }
 
     /// <summary>
+    /// `gamey patch save`: the edits made in a patch's edit workspace become the patch again. Returns the file written and the new sha256, or null
+    /// when nothing was changed. The workspace then matches the new patch, and its marker says so, so the next edit reuses it.
+    /// </summary>
+    public async Task<(string File, string? Sha256)?> SaveEditAsync(string workspace, PatchDefinition patch, CancellationToken ct = default)
+    {
+        if (!await AmendAsync(workspace, patch.Id, ct)) return null;
+        var written = await ExportAsync(workspace, patch, ct);
+        var sha = PatchDefinition.Load(patch.FilePath).Source?.Sha256;
+        var marker = System.IO.Path.Combine(workspace, ".git", "gamey-patch-edit");
+        if (File.Exists(marker))
+            await File.WriteAllLinesAsync(marker, (await File.ReadAllLinesAsync(marker, ct)).Select(l => l.StartsWith(patch.Id + " ") ? $"{patch.Id} {sha}" : l), ct);
+        return (written, sha);
+    }
+
+    /// <summary>
     /// Writes the patch's commit in the workspace back to a patch file next to its YAML and updates the pinned hash.
     /// A patch that came from a URL becomes a local file patch.
     /// </summary>

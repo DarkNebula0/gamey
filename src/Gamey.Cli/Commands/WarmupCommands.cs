@@ -1,6 +1,8 @@
 using Gamey.Core.Bottles;
 using Gamey.Core.Warmup;
 
+namespace Gamey.Cli.Commands;
+
 /// <summary>gamey warmup …: build the shader warm-up plan from extracted assets and replay it in a bottle.</summary>
 internal static class WarmupCommands
 {
@@ -15,12 +17,14 @@ internal static class WarmupCommands
         });
     }
 
-    public static async Task<int> Run(string[] args, string recipesRoot, Func<string> home, CancellationToken ct)
+    public static async Task<int> Run(CliContext c)
     {
-        string? Opt(string name) { var i = Array.IndexOf(args, name); return i >= 0 && i + 1 < args.Length ? args[i + 1] : null; }
-        var verb = args[1];
-        var slug = args.Length > 2 && !args[2].StartsWith("--") ? args[2] : throw new BottleException("Name the bottle:  gamey warmup " + verb + " <bottle>");
-        var service = new BottleService(home(), recipesRoot, new Gamey.Core.Bottles.ProcessWineRunner());
+        var ct = c.Cancel;
+        int Number(string name, int otherwise) => c.OptOrNull(name) is not { } text ? otherwise
+            : int.TryParse(text, out var n) ? n : throw new BottleException($"{name} needs a number, not '{text}'.");
+        var verb = c.Args[1];
+        var slug = c.PosOrNull(2) ?? throw new BottleException("Name the bottle:  gamey warmup " + verb + " <bottle>");
+        var service = c.Service();
         var bottle = service.Get(slug);
         var dir = BottleService.WarmupDir(bottle);
         switch (verb)
@@ -28,7 +32,7 @@ internal static class WarmupCommands
             case "plan":
             {
                 AssetCatalog assets;
-                if (Opt("--assets") is { } assetsDir)
+                if (c.OptOrNull("--assets") is { } assetsDir)
                 {
                     assets = new AssetCatalog();
                     Console.WriteLine($"Reading shaders from {assetsDir} …");
@@ -37,7 +41,7 @@ internal static class WarmupCommands
                 else assets = AssetCatalog.Load(Path.Combine(dir, "assets"));
                 var record = Path.Combine(dir, "record");
                 var profile = ProfileStore.Load(record);
-                var options = new PlanOptions { Tiers = (Opt("--tiers") ?? "learned,common").Split(','), LayoutsPerSignature = int.Parse(Opt("--layouts") ?? "1") };
+                var options = new PlanOptions { Tiers = (c.OptOrNull("--tiers") ?? "learned,common").Split(','), LayoutsPerSignature = Number("--layouts", 1) };
                 var plan = WarmupPlanner.Build(assets, profile, record, Path.Combine(dir, "plan"), options);
                 Console.WriteLine($"{assets.Pairs.Count} shader pairs in the assets; learned from {profile.Files} recorded process(es), {profile.Keys.Count} pipelines.");
                 Console.WriteLine($"Plan: {plan.Pipelines} pipelines ({plan.Learned} seen in play, {plan.Common} from the assets), {plan.Shaders} shaders ({plan.MissingShaders} missing).");
@@ -47,9 +51,9 @@ internal static class WarmupCommands
             case "extract":
             {
                 var extractor = ShaderExtractor.Locate() ?? throw new BottleException($"The shader extractor was not found. It ships inside Gamey.app; for a build from source set {ShaderExtractor.FolderEnv} to its folder.");
-                var data = Opt("--data") ?? throw new BottleException("Give the game's data folder:  --data <…/StreamingAssets/VFS>");
-                var game = Opt("--game") ?? throw new BottleException("Give the game name the extractor knows:  --game ArknightsEndfield");
-                var named = (Opt("--blocks") ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries);
+                var data = c.OptOrNull("--data") ?? throw new BottleException("Give the game's data folder:  --data <…/StreamingAssets/VFS>");
+                var game = c.OptOrNull("--game") ?? throw new BottleException("Give the game name the extractor knows:  --game ArknightsEndfield");
+                var named = (c.OptOrNull("--blocks") ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries);
                 var store = new AssetStore(Path.Combine(dir, "assets"), Path.Combine(service.Home, "warmup", "scratch", bottle.Slug));
                 foreach (var block in AssetStore.BlocksToRead(data, named))
                 {
@@ -63,8 +67,8 @@ internal static class WarmupCommands
             }
             case "run":
             {
-                var program = Opt("--program") ?? throw new BottleException("Give the game's program name:  --program Endfield.exe");
-                var r = await service.ReplayPlanAsync(slug, program, int.Parse(Opt("--jobs") ?? "8"), ConsoleProgress(), ct);
+                var program = c.OptOrNull("--program") ?? throw new BottleException("Give the game's program name:  --program Endfield.exe");
+                var r = await service.ReplayPlanAsync(slug, program, Number("--jobs", 8), ConsoleProgress(), ct);
                 Console.WriteLine($"Compiled {r.Compiled} of {r.Pipelines} pipelines in {r.Seconds:0} s ({r.ShardsRun} of {r.Shards} parts run); shaders missing {r.Missing}, formats unsupported {r.FormatUnsupported}, failed {r.Failed}.");
                 return r.Failed == 0 ? 0 : 2;
             }
@@ -94,8 +98,8 @@ internal static class WarmupCommands
                 // Gamey's own warm-up data (read shaders, plan, state). What play taught (record/) stays unless --all.
                 foreach (var d in new[] { "assets", "plan" }) if (Directory.Exists(Path.Combine(dir, d))) Directory.Delete(Path.Combine(dir, d), true);
                 foreach (var f in new[] { "state.json", "replayed.tsv", "install.txt" }) if (File.Exists(Path.Combine(dir, f))) File.Delete(Path.Combine(dir, f));
-                if (args.Contains("--all") && Directory.Exists(Path.Combine(dir, "record"))) Directory.Delete(Path.Combine(dir, "record"), true);
-                Console.WriteLine(args.Contains("--all") ? "Removed the warm-up data, including what play taught." : "Removed the warm-up data; what play taught was kept (--all removes it too).");
+                if (c.Has("--all") && Directory.Exists(Path.Combine(dir, "record"))) Directory.Delete(Path.Combine(dir, "record"), true);
+                Console.WriteLine(c.Has("--all") ? "Removed the warm-up data, including what play taught." : "Removed the warm-up data; what play taught was kept (--all removes it too).");
                 return 0;
             }
             default: throw new BottleException("gamey warmup ensure|status|purge|extract|plan|run <bottle>");
