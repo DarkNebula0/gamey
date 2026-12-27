@@ -1,4 +1,5 @@
 using Gamey.Cli.Commands;
+using Gamey.Cli.Help;
 using Gamey.Core.Bottles;
 using Gamey.Core.Engines;
 using Gamey.Core.Util;
@@ -19,7 +20,11 @@ internal static class Cli
     private static async Task<int> DispatchAsync(CliContext c)
     {
         var args = c.Args;
-        if (args.Length == 0 || args[0] is "-h" or "--help" or "help") { Console.WriteLine(Usage.Text); return 0; }
+        if (args.Length == 0) { Console.WriteLine(HelpText.Start); return 0; }
+        // asking for help never runs the command
+        if (args[0] == "help") return ShowHelp(args.Skip(1).ToArray());
+        if (HelpText.Asked(args)) return ShowHelp(args.TakeWhile(a => a is not ("--help" or "-h")).ToArray());
+        if (!IsCommand(args)) return Incomplete(c);
 
         switch (args[0], args.ElementAtOrDefault(1))
         {
@@ -65,7 +70,30 @@ internal static class Cli
                 int.TryParse(c.OptOrNull("--in"), out var secs) ? secs : 0, int.TryParse(c.OptOrNull("--ms"), out var ms) ? ms : 150, c.OptOrNull("--name"));
             case ("warmup", { }): return await WarmupCommands.Run(c);
             case ("bottle", { }): return await BottleCommands.Run(c);
-            default: Console.WriteLine(Usage.Text); return 2;
+            default: return Incomplete(c);
         }
+    }
+
+    /// <summary>Checked before anything runs, so that a typo is called a typo and not a missing argument.</summary>
+    private static bool IsCommand(string[] args)
+    {
+        var option = args.Length < 2 || args[1].StartsWith("--");
+        return args[0] == "home" && option   // `gamey home` is short for `gamey home show`
+            || HelpText.Find(args) is { } e && (e.Name != "steam" || option);
+    }
+
+    private static int ShowHelp(string[] words)
+    {
+        if (HelpText.For(words) is { } text) { Console.WriteLine(text); return 0; }
+        Console.Error.WriteLine(HelpText.Unknown(words));
+        return 2;
+    }
+
+    /// <summary>Half a command ("gamey bottle") shows what it can be; one that doesn't exist says so. Exit code 2.</summary>
+    public static int Incomplete(CliContext c)
+    {
+        if (HelpText.For(c.Args) is { } text) Console.WriteLine(text);
+        else Console.Error.WriteLine(HelpText.Unknown(c.Args));
+        return 2;
     }
 }

@@ -3,38 +3,6 @@ namespace Gamey.Cli.Tests;
 public class RoutingTests : CliTestBase
 {
     [Theory]
-    [InlineData]
-    [InlineData("--help")]
-    [InlineData("-h")]
-    [InlineData("help")]
-    public async Task Help_is_printed(params string[] args) => Assert.Contains("gamey bottle create", (await Ok(args)).Out);
-
-    [Theory]
-    [InlineData("bogus")]
-    [InlineData("recipe")]
-    [InlineData("recipe bogus")]
-    [InlineData("engine")]
-    [InlineData("engine bogus cx-wine-26.3")]
-    [InlineData("patch")]
-    [InlineData("patch bogus")]
-    [InlineData("runtime")]
-    [InlineData("runtime bogus")]
-    [InlineData("test")]
-    [InlineData("bottle")]
-    [InlineData("bottle bogus")]
-    [InlineData("bottle debug")]
-    [InlineData("bottle feature bogus")]
-    [InlineData("schema")]
-    [InlineData("debug")]
-    [InlineData("warmup")]
-    public async Task An_unknown_or_incomplete_command_shows_the_help_with_exit_code_2(string line)
-    {
-        var r = await Gamey(line.Split(' '));
-        Assert.Equal(2, r.Exit);
-        Assert.Contains("gamey bottle create", r.Out);
-    }
-
-    [Theory]
     [InlineData("recipe inspect", "Missing recipe name")]
     [InlineData("recipe lock", "Missing setup name")]
     [InlineData("recipe outdated", "Missing setup name")]
@@ -50,17 +18,17 @@ public class RoutingTests : CliTestBase
     [InlineData("patch export", "Which patch?")]
     [InlineData("runtime get", "Missing runtime name")]
     [InlineData("runtime import d3dmetal", "Missing disk image or folder")]
-    [InlineData("test run", "Usage: gamey test run")]
+    [InlineData("test run", "Missing test name")]
     [InlineData("install", "Missing game name")]
-    [InlineData("run", "Usage: gamey run")]
-    [InlineData("run g", "Usage: gamey run")]
+    [InlineData("run", "Missing bottle name and program")]
+    [InlineData("run g", "Missing program")]
     [InlineData("start", "Missing bottle name")]
     [InlineData("programs", "Missing bottle name")]
     [InlineData("pin g", "Missing program number or name")]
     [InlineData("unpin g", "Missing pinned program name")]
     [InlineData("stop", "Missing bottle name")]
     [InlineData("gpu-capture", "Missing bottle name")]
-    [InlineData("warmup status", "Name the bottle")]
+    [InlineData("warmup status", "Missing bottle name")]
     [InlineData("bottle create", "Missing bottle name")]
     [InlineData("bottle create g", "Missing --recipe")]
     [InlineData("bottle show", "Missing bottle name")]

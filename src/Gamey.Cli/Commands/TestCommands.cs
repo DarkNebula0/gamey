@@ -23,7 +23,8 @@ internal static class TestCommands
             if (files.Count == 0) Console.WriteLine("No tests found in " + testsDir);
             return 0;
         }
-        if (c.Args[1] != "run" || c.Args.Length < 3) throw new BottleException("Usage: gamey test run <test> --bottle <name> [--runs N]");
+        if (c.Args[1] != "run") return Cli.Incomplete(c);
+        c.Pos(2, "test name");
 
         var testPath = Path.Combine(testsDir, c.Args[2] + ".yml");
         if (!File.Exists(testPath)) throw new BottleException($"No test called '{c.Args[2]}'. See:  gamey test list");

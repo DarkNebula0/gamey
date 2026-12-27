@@ -23,7 +23,7 @@ internal static class WarmupCommands
         int Number(string name, int otherwise) => c.OptOrNull(name) is not { } text ? otherwise
             : int.TryParse(text, out var n) ? n : throw new BottleException($"{name} needs a number, not '{text}'.");
         var verb = c.Args[1];
-        var slug = c.PosOrNull(2) ?? throw new BottleException("Name the bottle:  gamey warmup " + verb + " <bottle>");
+        var slug = c.Pos(2, "bottle name");
         var service = c.Service();
         var bottle = service.Get(slug);
         var dir = BottleService.WarmupDir(bottle);
@@ -102,7 +102,7 @@ internal static class WarmupCommands
                 Console.WriteLine(c.Has("--all") ? "Removed the warm-up data, including what play taught." : "Removed the warm-up data; what play taught was kept (--all removes it too).");
                 return 0;
             }
-            default: throw new BottleException("gamey warmup ensure|status|purge|extract|plan|run <bottle>");
+            default: return Cli.Incomplete(c);
         }
     }
 }

@@ -103,7 +103,7 @@ internal static class PatchCommands
                     : $"Wrote {written}\nUpdated {Path.GetFileName(file)} (file source and new sha256). Run  gamey patch check --recipe <recipe>  to verify the whole series.");
                 return 0;
             }
-            default: Console.WriteLine(Usage.Text); return 2;
+            default: return Cli.Incomplete(c);
         }
     }
 }

@@ -86,7 +86,6 @@ public class RecipeAndSettingsTests : CliTestBase
         Assert.Contains("no shader warm-up", (await Ok("warmup", "ensure", "g")).Out);
         await Ok("warmup", "purge", "g");
         await Fails("--jobs needs a number", "warmup", "run", "g", "--program", "x.exe", "--jobs", "many");
-        await Fails("gamey warmup ensure", "warmup", "bogus", "g");
     }
 
     [Fact]

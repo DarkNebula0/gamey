@@ -55,7 +55,7 @@ internal static class EngineCommands
                     if (Directory.Exists(d)) { Directory.Delete(d, true); Console.WriteLine($"Removed {d}"); }
                 return 0;
             }
-            default: Console.WriteLine(Usage.Text); return 2;
+            default: return Cli.Incomplete(c);
         }
     }
 
@@ -110,7 +110,8 @@ internal static class EngineCommands
             if (cache is not null && Proc.Run(cache.Program, ["--dir", cache.Dir, "--show-stats"]) is { Ok: true } stats)
                 foreach (var line in stats.Stdout.Split('\n').Where(l => l.TrimStart().StartsWith("Hits:") || l.TrimStart().StartsWith("Cache size")).Take(2))
                     Console.WriteLine($"  compiler cache {line.Trim()}");
-            Console.WriteLine($"  Use it:  gamey bottle recreate <bottle>   (bottles of this recipe now find it)");
+            Console.WriteLine($"  Next, set Wine up in the bottle:  gamey bottle init {c.OptOrNull("--bottle") ?? "<bottle>"}");
+            Console.WriteLine($"  (a bottle made from an older recipe first:  gamey bottle refresh {c.OptOrNull("--bottle") ?? "<bottle>"})");
             return 0;
         }
         catch (EngineBuildException ex)

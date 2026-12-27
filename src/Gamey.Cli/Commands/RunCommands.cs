@@ -1,3 +1,4 @@
+using Gamey.Cli.Help;
 using Gamey.Core.Bottles;
 using Gamey.Core.Games;
 using Gamey.Core.Recipes;
@@ -21,7 +22,7 @@ internal static class RunCommands
             else CliContext.AddEnvironment(extra, rest[1]);
             rest.RemoveRange(0, 2);
         }
-        if (rest.Count < 2) throw new BottleException("Usage: gamey run [--env NAME=value] [--debug tag,…] [--try feature:option,…] <bottle> <program.exe> [arguments…]");
+        if (rest.Count < 2) throw new BottleException($"Missing {(rest.Count == 0 ? "bottle name and " : "")}program.\n\n{HelpText.Reminder(c.Args)}");
         var service = c.Service();
         var result = await service.RunAsync(rest[0], rest[1], rest.Skip(2).ToList(), new RunOptions { ExtraEnvironment = extra, DebugTags = tags, TryOptions = tries }, c.Cancel);
         Console.Write(result.Output);

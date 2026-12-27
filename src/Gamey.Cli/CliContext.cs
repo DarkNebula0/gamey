@@ -1,3 +1,4 @@
+using Gamey.Cli.Help;
 using Gamey.Core.Bottles;
 using Gamey.Core.Recipes;
 using Gamey.Core.Storage;
@@ -29,14 +30,25 @@ internal sealed class CliContext(string[] args, CancellationToken cancel = defau
 
     /// <summary>The value after <paramref name="name"/>, or null when the option isn't there.</summary>
     public string? OptOrNull(string name) { var i = Array.IndexOf(Args, name); return i >= 0 && i + 1 < Args.Length ? Args[i + 1] : null; }
-    public string Opt(string name) => OptOrNull(name) ?? throw new BottleException($"Missing {name} <value>.\n\n{Usage.Text}");
+    public string Opt(string name) => OptOrNull(name) ?? throw new BottleException($"Missing {name}.\n\n{HelpText.Reminder(Args)}");
 
     /// <summary>Every value of an option that may be given more than once.</summary>
     public List<string> All(string name) => Args.Select((a, i) => a == name && i + 1 < Args.Length ? Args[i + 1] : null).OfType<string>().ToList();
 
     /// <summary>The argument at a fixed place, or null when it is missing or an option.</summary>
     public string? PosOrNull(int i) => Args.Length > i && !Args[i].StartsWith("--") ? Args[i] : null;
-    public string Pos(int i, string what) => PosOrNull(i) ?? throw new BottleException($"Missing {what}.\n\n{Usage.Text}");
+    public string Pos(int i, string what) => PosOrNull(i) ?? throw new BottleException($"Missing {what}.{(what == "bottle name" ? YourBottles() : "")}\n\n{HelpText.Reminder(Args)}");
+
+    /// <summary>The bottles there are, for a message about a missing name; nothing when they can't be listed.</summary>
+    private string YourBottles()
+    {
+        try
+        {
+            var names = Service().List().Select(b => b.Slug).ToList();
+            return names.Count == 0 ? " There are no bottles yet; make one with  gamey install <game>." : $" Your bottles: {string.Join(", ", names)}";
+        }
+        catch (Exception ex) when (ex is BottleException or IOException or UnauthorizedAccessException) { return ""; }
+    }
 
     /// <summary>The first argument from a place on that isn't an option.</summary>
     public string? FirstFrom(int i) => Args.Skip(i).FirstOrDefault(a => !a.StartsWith("--"));

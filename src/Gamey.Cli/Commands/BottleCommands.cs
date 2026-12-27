@@ -19,6 +19,7 @@ internal static class BottleCommands
                 Console.WriteLine($"Creating '{name}' from recipe '{recipe}' in {service.Home}…");
                 var created = await service.CreateAsync(name, recipe);
                 Print(created);
+                NextStep.Print(service, c.Recipes, created);
                 RecipeCommands.PrintFitAndTested(c, created);
                 return c.Has("--verify") ? await TestCommands.Verify(c, service, created.Slug) : 0;
             }
@@ -31,7 +32,7 @@ internal static class BottleCommands
                     Console.WriteLine(StatusJson.Write(StatusJson.Bottles(all, running, service.Home)));
                     return 0;
                 }
-                if (all.Count == 0) Console.WriteLine("No bottles yet. Make one with:  gamey bottle create <name> --recipe <recipe>");
+                if (all.Count == 0) Console.WriteLine("No bottles yet. Set a game up:  gamey install <game>   (see: gamey games)");
                 var on = await RunningBottles.FindAsync(all);
                 foreach (var b in all) Console.WriteLine($"{b.Slug,-24} {(on.Contains(b.Slug) ? "running" : b.Status),-12} recipe: {b.Config.Recipe}");
                 return 0;
@@ -40,12 +41,13 @@ internal static class BottleCommands
             {
                 var b = service.Get(c.Pos(2, "bottle name"));
                 Print(b);
+                NextStep.Print(service, c.Recipes, b);
                 Console.WriteLine();
                 Console.WriteLine(File.ReadAllText(b.Layout.ConfigFile));
                 if (File.Exists(b.Layout.InitLog)) Console.WriteLine("--- logs/init.log ---\n" + File.ReadAllText(b.Layout.InitLog));
                 return 0;
             }
-            case "init": Print(await service.InitializeAsync(c.Pos(2, "bottle name"))); return 0;
+            case "init": return PrintWithNext(c, service, await service.InitializeAsync(c.Pos(2, "bottle name")));
             case "verify": return await TestCommands.Verify(c, service, c.Pos(2, "bottle name"));
             case "setup":
             {
@@ -55,7 +57,7 @@ internal static class BottleCommands
                 Console.WriteLine($"Installer finished. Start the program with:  gamey start {c.Pos(2, "bottle name")}");
                 return steps.Any(x => x.ExitCode is > 0) ? 1 : 0;
             }
-            case "recreate": Print(await service.RecreateAsync(c.Pos(2, "bottle name"))); return 0;
+            case "recreate": return PrintWithNext(c, service, await service.RecreateAsync(c.Pos(2, "bottle name")));
             case "refresh":
             {
                 var refreshed = await service.RefreshAsync(c.Pos(2, "bottle name"), c.Cancel);
@@ -98,7 +100,7 @@ internal static class BottleCommands
                 Console.WriteLine($"Deleted '{name}'.");
                 return 0;
             }
-            default: Console.WriteLine(Usage.Text); return 2;
+            default: return Cli.Incomplete(c);
         }
     }
 
@@ -118,20 +120,12 @@ internal static class BottleCommands
         Console.WriteLine($"  folder: {b.Layout.Root}");
         var s = b.Config.Settings;
         if (s.Engine is not null) Console.WriteLine($"  engine: {s.Engine} build {EngineFingerprint.Short(s.EngineFingerprint ?? "????????")}");
-        switch (b.Status)
-        {
-            case BottleStatus.NeedsEngine:
-                Console.WriteLine("  The engine this recipe needs hasn't been built yet. Check the tools with:");
-                Console.WriteLine($"    gamey engine doctor {s.Engine}");
-                Console.WriteLine("  (To try the bottle with a Wine you already have, set GAMEY_WINE=/path/to/wine and run  gamey bottle init " + b.Slug + ")");
-                break;
-            case BottleStatus.NeedsWine:
-                Console.WriteLine("  Wine wasn't found. Install it, or set GAMEY_WINE (or 'wine: program:' in the recipe), then run:");
-                Console.WriteLine($"    gamey bottle init {b.Slug}");
-                break;
-            case BottleStatus.Failed:
-                Console.WriteLine($"  Wine setup failed – see {b.Layout.InitLog}");
-                break;
-        }
+    }
+
+    private static int PrintWithNext(CliContext c, BottleService service, Bottle b)
+    {
+        Print(b);
+        NextStep.Print(service, c.Recipes, b);
+        return 0;
     }
 }

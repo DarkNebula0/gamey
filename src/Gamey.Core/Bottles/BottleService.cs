@@ -206,7 +206,7 @@ public sealed partial class BottleService
     public Bottle Get(string slug)
     {
         var layout = LayoutFor(slug);
-        if (!File.Exists(layout.ConfigFile)) throw new BottleException($"There is no bottle called '{slug}'.");
+        if (!File.Exists(layout.ConfigFile)) throw NoSuchBottle(slug);
         BottleConfig config;
         try { config = BottleYaml.Read<BottleConfig>(layout.ConfigFile); }
         catch (Exception ex) { throw new BottleException($"The settings of bottle '{slug}' can't be read: {ex.Message}"); }
@@ -214,12 +214,18 @@ public sealed partial class BottleService
         return new Bottle(layout, config, lockFile);
     }
 
+    private BottleException NoSuchBottle(string slug)
+    {
+        var names = List().Select(b => b.Slug).ToList();
+        return new BottleException($"There is no bottle called '{slug}'. {(names.Count == 0 ? "There are no bottles yet." : $"Your bottles: {string.Join(", ", names)}")}");
+    }
+
     // ---------------------------------------------------------------- delete / recreate
 
     public void Delete(string slug)
     {
         var layout = LayoutFor(slug);
-        if (!Directory.Exists(layout.Root)) throw new BottleException($"There is no bottle called '{slug}'.");
+        if (!Directory.Exists(layout.Root)) throw NoSuchBottle(slug);
         if (new DirectoryInfo(layout.Root).LinkTarget is not null)
             throw new BottleException($"'{slug}' is a link, not a bottle. Gamey won't delete it.");
         if (SharedSteam.Uses(Get(slug).Config.Settings)) SharedSteam.CaptureLogin(Home, layout);   // the login outlives the bottle

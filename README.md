@@ -57,7 +57,8 @@ gamey debug list <bottle>                              # logging and comparison 
 gamey recipe inspect <recipe>                          # what a recipe adds up to, and where each value comes from
 ```
 
-`gamey` without arguments lists every command.
+`gamey` alone shows how to begin, `gamey help <command>` explains one command with examples, `gamey help all` lists them all.
+The texts are in `src/Gamey.Cli/Help/HelpCatalog.cs`; a new command or option goes there too (a test checks it).
 
 ## Docs
 

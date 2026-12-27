@@ -28,6 +28,7 @@ internal static class GamesCommands
             Console.WriteLine($"{g.Id,-16} {g.Title,-24} {Library.StateOf(g, bottles, Library.InstallStates(g, bottles, c.Recipes, where))}");
             Console.WriteLine($"{"",-16} installs: {string.Join(", ", g.Installs.Select(i => i.Name))}");
         }
+        Console.WriteLine("\nSet one up:  gamey install <game>     Play one you have:  gamey start <bottle>  (names: gamey bottle list)");
         return 0;
     }
 
@@ -40,7 +41,8 @@ internal static class GamesCommands
         Terminal.Wip(def.WipWarning(c.Recipes, via));
         Console.WriteLine($"Installing {def.Title} ({(def.Pick(via)?.Name ?? via)}) in {service.Home}…");
         var b = await Library.InstallAsync(service, def, via);
-        Console.WriteLine($"'{b.Config.Name}' is {b.Status}.");
+        BottleCommands.Print(b);
+        NextStep.Print(service, c.Recipes, b);
         return b.Status == BottleStatus.Failed ? 1 : 0;
     }
 }
