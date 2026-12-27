@@ -83,3 +83,107 @@ public sealed class ControllerHelperTests : IDisposable
         Assert.Contains("switched off", note);
     }
 }
+
+/// <summary>The controller feature through a bottle's life: macOS ends any program whose inserted library is missing.</summary>
+public class ControllerBottleTests : BottleTestBase
+{
+    private string Mac => Path.Combine(Home, "mac");
+
+    private BottleService Pads(bool installed = true)
+    {
+        if (installed)
+        {
+            var helper = ControllerHelper.HelperIn(Path.Combine(Mac, "Applications", "Nokcandu.app"));
+            Directory.CreateDirectory(Path.GetDirectoryName(helper)!);
+            File.WriteAllText(helper, "helper");
+        }
+        WriteRecipe("pad", "name: Pad\nlaunch:\n  program: C:\\game.exe\nuses:\n  - feature: test-pad\n");
+        // the shipped feature without its patch, so no engine is needed
+        Directory.CreateDirectory(Path.Combine(Recipes, "features"));
+        File.WriteAllText(Path.Combine(Recipes, "features", "controller.yml"), """
+            name: Controller
+            kind: feature
+            environment:
+              DYLD_INSERT_LIBRARIES: "{bottle}/nokcandu/nokcandu-rawmouse.dylib"
+            """);
+        File.WriteAllText(Path.Combine(Recipes, "features", "test-pad.yml"), "name: Test pad\nkind: feature\nuses:\n  - feature: controller\nenvironment:\n  DYLD_INSERT_LIBRARIES: /other.dylib\n");
+        var s = Service(runner: new Checking(Wine));
+        s.AppFolders = (Mac, Path.Combine(Home, "no-apps"));
+        return s;
+    }
+
+    /// <summary>Fails a command the way macOS would: when the bottle's helper it inserts isn't there.</summary>
+    private sealed class Checking(FakeWineRunner inner) : IWineRunner
+    {
+        public Task<WineResult> RunAsync(WineCommand c, CancellationToken ct = default)
+        {
+            foreach (var lib in c.Env.GetValueOrDefault("DYLD_INSERT_LIBRARIES", "").Split(':').Where(l => l.Contains("nokcandu")))
+                Assert.True(File.Exists(lib), $"{c} would be ended: {lib} is missing");
+            return inner.RunAsync(c, ct);
+        }
+    }
+
+    [Fact]
+    public async Task The_helper_is_there_before_wine_runs_whether_setting_up_running_or_starting()
+    {
+        var s = Pads();
+        var b = await s.CreateAsync("pad", "pad");
+        Assert.Equal(BottleStatus.Ready, b.Status);
+        var state = ControllerHelper.StateDir(b.Layout);
+
+        Directory.Delete(state, true);
+        await s.RunAsync("pad", "probe.exe", []);
+        Assert.Contains($"{state}/{ControllerHelper.HelperFile}", Wine.Commands[^1].Env["DYLD_INSERT_LIBRARIES"]);
+
+        Directory.Delete(state, true);
+        var r = await s.StartAsync("pad");
+        Assert.Null(r.ControllerNote);
+        Assert.True(File.Exists(Path.Combine(state, "pad-map")));
+    }
+
+    [Fact]
+    public async Task Without_nokcandu_the_setup_fails_with_the_install_hint_and_works_once_it_is_installed()
+    {
+        var s = Pads(installed: false);
+        var b = await s.CreateAsync("pad", "pad");
+        Assert.Equal(BottleStatus.Failed, b.Status);
+        Assert.Empty(Wine.Commands);
+        Assert.Contains("brew install", File.ReadAllText(b.Layout.InitLog));
+
+        Assert.Equal(BottleStatus.Ready, (await Pads().InitializeAsync("pad")).Status);
+    }
+
+    [Fact]
+    public async Task A_run_in_another_prefix_leaves_the_helper_out_but_keeps_other_libraries()
+    {
+        var s = Pads();
+        await s.CreateAsync("pad", "pad");
+        await s.RunAsync("pad", "probe.exe", [], new RunOptions { PrefixOverride = Path.Combine(Home, "scratch") });
+        Assert.Equal("/other.dylib", Wine.Commands[^1].Env["DYLD_INSERT_LIBRARIES"]);
+    }
+
+    [Fact]
+    public async Task The_controllers_note_is_its_own_and_not_the_warm_ups()
+    {
+        var s = Pads();
+        await s.CreateAsync("pad", "pad");
+        var off = Path.Combine(Mac, "Library", "Application Support", "Nokcandu");
+        Directory.CreateDirectory(off);
+        File.WriteAllText(Path.Combine(off, "controller-profiles-off"), "");
+        var r = await s.StartAsync("pad");
+        Assert.Null(r.Note);
+        Assert.StartsWith("controller:", r.ControllerNote);
+        Assert.DoesNotContain("warm-up", File.ReadAllText(r.LogFile));
+    }
+
+    [Fact]
+    public async Task Stopping_needs_no_inserted_library()
+    {
+        var s = Pads();
+        var b = await s.CreateAsync("pad", "pad");
+        File.WriteAllText(Path.Combine(Path.GetDirectoryName(FakeWineProgram)!, "wineserver"), "");
+        Directory.Delete(ControllerHelper.StateDir(b.Layout), true);
+        Assert.Equal(0, await s.StopAsync("pad"));
+        Assert.False(Wine.Commands[^1].Env.ContainsKey("DYLD_INSERT_LIBRARIES"));
+    }
+}

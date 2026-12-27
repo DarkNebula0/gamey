@@ -129,23 +129,39 @@ public class DetachScriptTests
     [Fact]
     public void Without_DYLD_variables_the_script_is_just_the_launch()
         => Assert.Contains("log=$1; shift;", ProcessWineRunner.DetachScript(new Dictionary<string, string> { ["A"] = "b" }));
-}
-
-public class StopLeftoversTests
-{
-    [Fact]
-    public void Windows_programs_are_the_candidates()
-    {
-        var ps = "  101 /usr/bin/zsh\n29126 C:\\Program Files\\HoYoPlay\\1.20.1.392\\HYP.exe --disable-gpu\n 300 /Volumes/x/bin/wineserver\n 400 Z:\\Volumes\\dl\\Setup.exe\n";
-        Assert.Equal(new[] { 29126, 400 }, BottleService.LeftoverCandidates(ps));
-    }
 
     [Fact]
-    public void Only_processes_with_files_in_this_prefix_are_picked()
+    public async Task For_real_the_program_leads_its_own_session_has_its_DYLD_values_and_hears_a_hangup()
     {
-        var lsof = "p29126\nn/Volumes/G/bottles/petitplanet/prefix/drive_c/Program Files/HoYoPlay\nn/usr/lib/dyld\n" +
-                   "p400\nn/Volumes/G/bottles/petitplanet/prefix-other/drive_c/x\n" +
-                   "p500\nn/Volumes/G/bottles/petitplanet/prefix\n";
-        Assert.Equal(new[] { 29126 }, BottleService.PidsUsing(lsof, "/Volumes/G/bottles/petitplanet/prefix"));
+        var dir = Directory.CreateTempSubdirectory("gamey-detach").FullName;
+        try
+        {
+            // a small program of our own: macOS strips DYLD_* only from its own programs
+            var source = Path.Combine(dir, "p.c");
+            File.WriteAllText(source, """
+                #include <signal.h>
+                #include <stdio.h>
+                #include <stdlib.h>
+                #include <unistd.h>
+                int main(int c, char **v) {
+                  struct sigaction a; sigaction(SIGHUP, 0, &a);
+                  const char *d = getenv("DYLD_FALLBACK_LIBRARY_PATH");
+                  printf("leader=%d dyld=%s kept=%d hup=%d arg=%s\n", getsid(0) == getpid(), d ? d : "-", getenv("GAMEY_KEEP_DYLD_FALLBACK_LIBRARY_PATH") != 0, a.sa_handler == SIG_DFL, v[1]);
+                  return 0;
+                }
+                """);
+            var program = Path.Combine(dir, "p");
+            var built = await Gamey.Core.Util.Proc.RunAsync("/usr/bin/xcrun", ["clang", source, "-o", program]);
+            Assert.True(built.Ok, built.Stderr);
+            var log = Path.Combine(dir, "out.log");
+
+            var r = await new ProcessWineRunner().RunAsync(new WineCommand(program, ["it's a b"], new Dictionary<string, string> { ["DYLD_FALLBACK_LIBRARY_PATH"] = "/x y:/usr/lib" }, dir, log));
+
+            Assert.Equal(0, r.ExitCode);
+            Assert.Matches("^pid [0-9]+$", r.Output);
+            for (var i = 0; i < 100 && !(File.Exists(log) && File.ReadAllText(log).Contains('\n')); i++) await Task.Delay(50);
+            Assert.Equal("leader=1 dyld=/x y:/usr/lib kept=0 hup=1 arg=it's a b\n", File.ReadAllText(log));
+        }
+        finally { Directory.Delete(dir, true); }
     }
 }

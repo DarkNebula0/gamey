@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.RegularExpressions;
 using Gamey.Core.Util;
 
 namespace Gamey.Core.Bottles;
@@ -6,8 +7,15 @@ namespace Gamey.Core.Bottles;
 /// <summary>One process of the ps listing.</summary>
 public sealed record WineProc(int Pid, int Ppid, string Age, double Cpu, long RssKb, string Stat, string Command)
 {
+    // ps doesn't say where the program ends and its arguments begin, and Gamey's folder may have spaces in its name
+    // (/Volumes/My Drive/…): a Wine program is the path up to its known name, unless another path starts before that.
+    private static readonly Regex WinePath = new(@"^/(?:(?! /).)*?/(?:wineserver|wineloader|wine(?:64)?(?:-preloader)?)(?= |$)", RegexOptions.Compiled);
+
+    /// <summary>The Mac program's full path; for a Windows program the start of its Windows path.</summary>
+    public string ProgramPath => WinePath.Match(Command) is { Success: true } m ? m.Value : Command.Split(' ', 2)[0];
     /// <summary>The program's file name (or the Windows path for a Windows program).</summary>
-    public string Program => Command.StartsWith('/') ? Path.GetFileName(Command.Split(' ', 2)[0]) : Command.Split(' ', 2)[0];
+    public string Program => Command.StartsWith('/') ? Path.GetFileName(ProgramPath) : ProgramPath;
+    public bool IsWindows => Command.Length > 3 && char.IsLetter(Command[0]) && Command[1] == ':' && Command[2] == '\\';
     public bool IsServer => Program == "wineserver";
     public bool IsZombie => Stat.StartsWith('Z');
 }
@@ -17,8 +25,9 @@ public sealed record WineProcInfo(WineProc Proc, string? Bottle, bool Stray, str
 
 /// <summary>
 /// Finds the Wine processes on the Mac and tells the ones that are left over: a process whose bottle has no running
-/// wineserver (it lost its server and nothing will ever close it), a wineserver of a bottle that doesn't exist, or
-/// any Wine process while no wineserver runs at all. Parsing and classifying are pure, so tests use canned ps/lsof output.
+/// wineserver (it lost its server and nothing will ever close it), a wineserver of a bottle that doesn't exist, or a
+/// program of Gamey's while none of its wineservers runs. Strays get killed, so only what is known to be Gamey's can be
+/// one: the Wine of other apps (CrossOver, Whisky…) and processes nothing is known about never are. Parsing and classifying are pure, so tests use canned ps/lsof output.
 /// </summary>
 public static class WineProcesses
 {
@@ -39,9 +48,7 @@ public static class WineProcesses
         }
     }
 
-    public static bool IsWine(WineProc p) =>
-        WineBinaries.Contains(p.Program) ||
-        (p.Command.Length > 3 && char.IsLetter(p.Command[0]) && p.Command[1] == ':' && p.Command[2] == '\\');
+    public static bool IsWine(WineProc p) => p.IsWindows || WineBinaries.Contains(p.Program);
 
     /// <summary>From <c>lsof -Fpfn</c> output: each process's working folder and the files it has open.</summary>
     public static (Dictionary<int, string> Cwd, Dictionary<int, List<string>> Files) ParseLsof(string lsof)
@@ -62,72 +69,109 @@ public static class WineProcesses
         return (cwd, files);
     }
 
-    /// <summary>Classifies Wine processes. <paramref name="bottles"/> carries each bottle's prefix and its device/inode (the server folder name).</summary>
+    /// <summary>The processes that have a file open under <paramref name="folder"/> (their working folder counts).</summary>
+    public static IReadOnlySet<int> Using(string lsofOutput, string folder)
+    {
+        var (cwd, files) = ParseLsof(lsofOutput);
+        return files.Where(f => f.Value.Any(x => Under(x, folder))).Select(f => f.Key)
+            .Concat(cwd.Where(c => Under(c.Value + "/", folder)).Select(c => c.Key)).ToHashSet();
+    }
+
+    private static bool Under(string path, string folder) => path.StartsWith(folder.TrimEnd('/') + "/", StringComparison.Ordinal);
+
+    /// <summary>Classifies Wine processes.</summary>
+    /// <param name="bottles">Each bottle's prefix and its device/inode (the server folder name).</param>
+    /// <param name="home">Gamey's storage folder: engines and bottles live there, so what runs from or in it is Gamey's.</param>
     public static List<WineProcInfo> Classify(IEnumerable<WineProc> procs, IReadOnlyList<(string Slug, string Prefix, (ulong Dev, ulong Ino)? Id)> bottles,
-        string lsofOutput, IReadOnlySet<int>? selfPids = null)
+        string lsofOutput, string home, IReadOnlySet<int>? selfPids = null)
     {
         var wine = procs.Where(IsWine).Where(p => selfPids is null || !selfPids.Contains(p.Pid)).ToList();
         var (cwd, files) = ParseLsof(lsofOutput);
-        var serverDirs = wine.Where(p => p.IsServer && !p.IsZombie && cwd.ContainsKey(p.Pid))
-            .Select(p => Path.GetFileName(cwd[p.Pid].TrimEnd('/'))).Where(n => n.StartsWith("server-")).ToHashSet();
-        var running = RunningBottles.Running(bottles.Select(b => (b.Slug, b.Id)), serverDirs);
-        var anyServer = wine.Any(p => p.IsServer && !p.IsZombie);
+        var inPrefix = bottles.Select(b => (b.Slug, Pids: Using(lsofOutput, b.Prefix))).ToList();
+        var inHome = Using(lsofOutput, home);
 
+        bool Seen(WineProc p) => cwd.ContainsKey(p.Pid) || files.ContainsKey(p.Pid);   // did lsof tell anything about it?
+        string? ServerDir(WineProc p) => cwd.TryGetValue(p.Pid, out var d) && Path.GetFileName(d.TrimEnd('/')) is { } leaf && leaf.StartsWith("server-") ? leaf : null;
+        bool Ours(WineProc p) => Under(p.ProgramPath, home) || inHome.Contains(p.Pid);
         string? BottleOf(WineProc p)
         {
-            if (cwd.TryGetValue(p.Pid, out var dir) && Path.GetFileName(dir.TrimEnd('/')) is { } leaf && leaf.StartsWith("server-"))
-                foreach (var b in bottles) if (b.Id is { } id && RunningBottles.ServerDirName(id.Dev, id.Ino) == leaf) return b.Slug;
-            if (files.TryGetValue(p.Pid, out var open))
-                foreach (var b in bottles)
-                {
-                    var root = b.Prefix.TrimEnd('/') + "/";
-                    if (open.Any(f => f.StartsWith(root, StringComparison.Ordinal))) return b.Slug;
-                }
-            return null;
+            if (ServerDir(p) is { } dir)
+                foreach (var b in bottles) if (b.Id is { } id && RunningBottles.ServerDirName(id.Dev, id.Ino) == dir) return b.Slug;
+            return inPrefix.Where(b => b.Pids.Contains(p.Pid)).Select(b => b.Slug).FirstOrDefault();
         }
+
+        var servers = wine.Where(p => p.IsServer && !p.IsZombie).ToList();
+        var running = servers.Where(p => ServerDir(p) is not null).Select(BottleOf).OfType<string>().ToHashSet();
+        // A server whose folder can't be read, or a bottle whose folder id can't: any bottle could be the one it serves.
+        var unsure = servers.Any(p => ServerDir(p) is null && (Ours(p) || !Seen(p))) || servers.Count > 0 && bottles.Any(b => b.Id is null);
+        var anyServer = servers.Any(p => Ours(p) || BottleOf(p) is not null);
 
         return wine.Select(p =>
         {
-            if (p.IsZombie) return new WineProcInfo(p, BottleOf(p), false, "zombie (already dead; only its parent can clear it)");
             var bottle = BottleOf(p);
-            if (bottle is not null)
-                return running.Contains(bottle)
-                    ? new WineProcInfo(p, bottle, false, "running")
-                    : new WineProcInfo(p, bottle, true, "its wineserver is gone");
-            if (p.IsServer) return new WineProcInfo(p, null, true, "wineserver of no known bottle");
-            return anyServer
-                ? new WineProcInfo(p, null, false, "bottle unknown")
-                : new WineProcInfo(p, null, true, "no wineserver running at all");
+            WineProcInfo Is(bool stray, string reason) => new(p, bottle, stray, reason);
+            if (p.IsZombie) return Is(false, "zombie (already dead; only its parent can clear it)");
+            if (bottle is not null && running.Contains(bottle)) return Is(false, "running");
+            if (bottle is null && !Ours(p)) return Is(false, Seen(p) ? "not Gamey's" : "unknown (its open files can't be read)");
+            if (unsure) return Is(false, "can't tell which wineserver it belongs to");
+            if (bottle is not null) return Is(true, "its wineserver is gone");
+            if (p.IsServer) return Is(true, "wineserver of no known bottle");
+            return anyServer ? Is(false, "bottle unknown") : Is(true, "no wineserver running at all");
         }).ToList();
     }
 
     /// <summary>Lists every Wine process on the Mac with its bottle and stray flag.</summary>
-    public static async Task<List<WineProcInfo>> ScanAsync(IEnumerable<Bottle> bottles, CancellationToken ct = default)
+    public static async Task<List<WineProcInfo>> ScanAsync(IEnumerable<Bottle> bottles, string home, CancellationToken ct = default)
     {
-        var ps = await Proc.RunAsync("/bin/ps", ["-axo", PsColumns], ct: ct).ConfigureAwait(false);
-        var wine = Parse(ps.Stdout).Where(IsWine).ToList();
+        var (wine, lsof) = await ListAsync(ct).ConfigureAwait(false);
         if (wine.Count == 0) return [];
         var list = bottles.Where(b => Directory.Exists(b.Layout.Prefix)).ToList();
         var ids = list.Count == 0 ? [] : await RunningBottles.IdsAsync(list.Select(b => b.Layout.Prefix), ct).ConfigureAwait(false);
-        var lsof = await Proc.RunAsync("/usr/sbin/lsof", ["-p", string.Join(',', wine.Select(p => p.Pid)), "-Fpfn"], ct: ct).ConfigureAwait(false);
-        return Classify(wine, list.Select(b => (b.Slug, b.Layout.Prefix, ids.GetValueOrDefault(b.Layout.Prefix))).ToList(), lsof.Stdout,
+        return Classify(wine, list.Select(b => (b.Slug, b.Layout.Prefix, ids.GetValueOrDefault(b.Layout.Prefix))).ToList(), lsof, home,
             new HashSet<int> { Environment.ProcessId });
     }
 
-    /// <summary>Closes the given processes: SIGTERM, a short wait, then SIGKILL for whatever is left. Returns the pids that are gone.</summary>
+    private static async Task<(List<WineProc> Wine, string Lsof)> ListAsync(CancellationToken ct)
+    {
+        var ps = await Proc.RunAsync("/bin/ps", ["-axo", PsColumns], ct: ct).ConfigureAwait(false);
+        var wine = Parse(ps.Stdout).Where(IsWine).ToList();
+        if (wine.Count == 0) return (wine, "");
+        var lsof = await Proc.RunAsync("/usr/sbin/lsof", ["-p", string.Join(',', wine.Select(p => p.Pid)), "-Fpfn"], ct: ct).ConfigureAwait(false);
+        return (wine, lsof.Stdout);
+    }
+
+    /// <summary>
+    /// wineserver -k only reaches processes still connected to it. One that lost its server (an earlier start whose
+    /// wineserver went away) keeps running and its window stays open – Petit Planet ended up with two HoYoPlays. These are
+    /// the Wine programs, wineservers aside, with files open in one of <paramref name="folders"/> (a prefix, the shared Steam).
+    /// </summary>
+    public static IReadOnlyList<int> Leftovers(IEnumerable<WineProc> procs, string lsofOutput, IEnumerable<string> folders)
+    {
+        var pids = folders.SelectMany(f => Using(lsofOutput, f)).ToHashSet();
+        return procs.Where(p => IsWine(p) && !p.IsServer && !p.IsZombie && pids.Contains(p.Pid)).Select(p => p.Pid).ToList();
+    }
+
+    /// <summary>Closes what is left of a stopped bottle (see <see cref="Leftovers"/>). Returns the pids that are gone.</summary>
+    public static async Task<IReadOnlyList<int>> KillLeftoversAsync(IReadOnlyList<string> folders, CancellationToken ct = default)
+    {
+        var (wine, lsof) = await ListAsync(ct).ConfigureAwait(false);
+        return await KillAsync(Leftovers(wine, lsof, folders), ct).ConfigureAwait(false);
+    }
+
+    /// <summary>Closes the given processes: SIGTERM, up to two seconds to end, then SIGKILL for whatever is left. Returns the pids that are gone.</summary>
     public static async Task<IReadOnlyList<int>> KillAsync(IEnumerable<int> pids, CancellationToken ct = default)
     {
         var all = pids.Distinct().ToList();
         if (all.Count == 0) return [];
-        await Proc.RunAsync("/bin/kill", ["-TERM", .. all.Select(p => p.ToString())], ct: ct).ConfigureAwait(false);
-        await Task.Delay(2000, ct).ConfigureAwait(false);
-        var left = all.Where(Alive).ToList();
-        if (left.Count > 0)
+        async Task<List<int>> SignalAsync(string signal, List<int> to, int waitMs)
         {
-            await Proc.RunAsync("/bin/kill", ["-KILL", .. left.Select(p => p.ToString())], ct: ct).ConfigureAwait(false);
-            await Task.Delay(300, ct).ConfigureAwait(false);
+            await Proc.RunAsync("/bin/kill", [signal, .. to.Select(p => p.ToString(CultureInfo.InvariantCulture))], ct: ct).ConfigureAwait(false);
+            for (var waited = 0; waited < waitMs && to.Any(Alive); waited += 100) await Task.Delay(100, ct).ConfigureAwait(false);
+            return to.Where(Alive).ToList();
         }
-        return all.Where(p => !Alive(p)).ToList();
+        var left = await SignalAsync("-TERM", all, 2000).ConfigureAwait(false);
+        if (left.Count > 0) left = await SignalAsync("-KILL", left, 1000).ConfigureAwait(false);
+        return all.Except(left).ToList();
     }
 
     private static bool Alive(int pid)

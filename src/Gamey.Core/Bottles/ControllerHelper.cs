@@ -67,6 +67,15 @@ public static class ControllerHelper
         return File.Exists(globalOff) ? $"controller: Nokcandu's controller profiles are switched off for this user ({globalOff}); remove that file to use them." : null;
     }
 
+    /// <summary>Takes the bottle's helper out of an environment (other inserted libraries stay).</summary>
+    public static void LeaveOut(Dictionary<string, string> env, BottleLayout layout)
+    {
+        if (!env.TryGetValue(BottleSettings.InsertLibraries, out var list)) return;
+        var rest = list.Split(':').Where(l => !l.StartsWith(StateDir(layout) + "/", StringComparison.Ordinal)).ToList();
+        if (rest.Count > 0) env[BottleSettings.InsertLibraries] = string.Join(':', rest);
+        else env.Remove(BottleSettings.InsertLibraries);
+    }
+
     /// <summary>Opens Nokcandu.app in the background (keys and mouse from a controller, rumble) when the feature's open-app option is on.</summary>
     public static async Task OpenAppAsync(BottleSettings settings, string? userHome = null, string systemApplications = "/Applications", CancellationToken ct = default)
     {

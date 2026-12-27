@@ -123,6 +123,12 @@ public sealed partial class BottleService
 
         Directory.CreateDirectory(layout.Prefix);
         Directory.CreateDirectory(layout.Logs);
+        try { PrepareController(layout, settings); }
+        catch (BottleException ex)
+        {
+            File.WriteAllText(layout.InitLog, ex.Message + "\n");
+            return SetStatus(bottle, BottleStatus.Failed, wine);
+        }
         var ok = true;
         foreach (var cmd in commands)
         {

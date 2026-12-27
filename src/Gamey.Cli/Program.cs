@@ -474,6 +474,7 @@ static async Task<int> Start_(string bottle, string? program, string? arguments,
     if (debugTags.Count > 0) Console.WriteLine($"  debug tags for this run: {string.Join(", ", debugTags)}");
     if (tryOptions.Count > 0) Console.WriteLine($"  options tried for this run: {string.Join(", ", tryOptions)}");
     if (r.Note is not null) Console.WriteLine($"  shader warm-up: {r.Note}");
+    if (r.ControllerNote is not null) Console.WriteLine($"  {r.ControllerNote}");
     Console.WriteLine($"▶ Started {r.Program} {string.Join(' ', r.Arguments)}".TrimEnd());
     Console.WriteLine($"  process {r.Pid}, log: {r.LogFile}");
     Console.WriteLine($"  close it again with:  gamey stop {bottle}");
@@ -511,15 +512,9 @@ static int Unpin_(string bottle, string name, string recipesRoot, Func<string> h
 static async Task<int> Stop_(string bottle, string recipesRoot, Func<string> home)
 {
     var service = new BottleService(home(), recipesRoot, new ProcessWineRunner());
-    await service.StopAsync(bottle, ConsoleCancel.Token);
+    var leftovers = await service.StopAsync(bottle, ConsoleCancel.Token);
     Console.WriteLine($"■ Closed everything running in '{bottle}'.");
-    // Wine processes of this bottle that lost their wineserver are not reached by wineserver -k.
-    var strays = (await WineProcesses.ScanAsync(service.List(), ConsoleCancel.Token)).Where(i => i.Stray && i.Bottle == bottle).ToList();
-    if (strays.Count > 0)
-    {
-        var gone = await WineProcesses.KillAsync(strays.Select(i => i.Proc.Pid), ConsoleCancel.Token);
-        Console.WriteLine($"  Also closed {gone.Count} stray Wine process(es) of '{bottle}'.");
-    }
+    if (leftovers > 0) Console.WriteLine($"  Also closed {leftovers} stray Wine process(es) of '{bottle}'.");
     return 0;
 }
 
@@ -540,7 +535,7 @@ static async Task<int> StopAll_(string recipesRoot, Func<string> home)
 static async Task<int> Ps_(bool kill, bool dryRun, bool json, string recipesRoot, Func<string> home)
 {
     var service = new BottleService(home(), recipesRoot, new ProcessWineRunner());
-    var all = await WineProcesses.ScanAsync(service.List(), ConsoleCancel.Token);
+    var all = await WineProcesses.ScanAsync(service.List(), service.Home, ConsoleCancel.Token);
     if (json)
     {
         var arr = new System.Text.Json.Nodes.JsonArray();
@@ -557,10 +552,12 @@ static async Task<int> Ps_(bool kill, bool dryRun, bool json, string recipesRoot
     }
     var strays = all.Where(i => i.Stray).ToList();
     if (!kill) { if (strays.Count > 0 && !json) Console.WriteLine($"\n{strays.Count} stray process(es). Close them with:  gamey ps --kill"); return 0; }
-    if (dryRun) { Console.WriteLine($"\nWould close {strays.Count} stray process(es)."); return 0; }
+    // With --json only the list goes to stdout; what was done goes next to it.
+    var say = json ? Console.Error : Console.Out;
+    if (dryRun) { say.WriteLine($"\nWould close {strays.Count} stray process(es)."); return 0; }
     if (strays.Count == 0) { if (!json) Console.WriteLine("No stray Wine processes."); return 0; }
     var gone = await WineProcesses.KillAsync(strays.Select(i => i.Proc.Pid), ConsoleCancel.Token);
-    Console.WriteLine($"■ Closed {gone.Count} of {strays.Count} stray Wine process(es).");
+    say.WriteLine($"■ Closed {gone.Count} of {strays.Count} stray Wine process(es).");
     return gone.Count == strays.Count ? 0 : 1;
 }
 

@@ -1,6 +1,5 @@
 using System.Text;
 using Gamey.Core.Engines;
-using Gamey.Core.Util;
 
 namespace Gamey.Core.Bottles;
 
@@ -34,7 +33,9 @@ public sealed record LaunchPlan(Bottle Bottle, string Wine, string? BuiltWine, D
 public sealed record RunResult(int ExitCode, string Output, string LogFile);
 
 /// <summary>A program started in the background: its process id (0 if unknown), the log it writes to, and what was started.</summary>
-public sealed record StartResult(int Pid, string LogFile, string Program, IReadOnlyList<string> Arguments, string? Note = null);
+/// <param name="Note">What the shader warm-up had to say.</param>
+/// <param name="ControllerNote">What the controller feature had to say.</param>
+public sealed record StartResult(int Pid, string LogFile, string Program, IReadOnlyList<string> Arguments, string? Note = null, string? ControllerNote = null);
 
 public sealed partial class BottleService
 {
@@ -63,7 +64,11 @@ public sealed partial class BottleService
         catch (ArgumentException ex) { throw new BottleException(ex.Message); }
         foreach (var key in options.RemoveEnvironment) env.Remove(key);
         foreach (var (k, v) in options.ExtraEnvironment) env[k] = Placeholders.Expand(v, bottle.Layout, wine, Home, settings.Runtimes, settings.Native);
-        if (options.PrefixOverride is not null) env["WINEPREFIX"] = options.PrefixOverride;
+        if (options.PrefixOverride is not null)
+        {
+            env["WINEPREFIX"] = options.PrefixOverride;
+            ControllerHelper.LeaveOut(env, bottle.Layout);   // only a run in the bottle itself puts the helper in place
+        }
         // Game Mode: the loader starts these programs from an app bundle in the engine, and silently without Game
         // Mode when the bundle is missing. Made once per engine (also the copy with runtimes merged in).
         if (built is not null && env.TryGetValue("WINE_GAME_MODE", out var gameMode) && GameModeApp.Programs(gameMode) is { Count: > 0 } games)
@@ -103,15 +108,10 @@ public sealed partial class BottleService
         options ??= new RunOptions();
         var plan = await PlanAsync(slug, options, ct).ConfigureAwait(false);
         var bottle = plan.Bottle;
-        var settings = plan.Settings;
         // A run in another prefix (a test's plain-Wine control) leaves the bottle alone: no runtime overlay and no
         // relinking of its wine_dlls, which may point at files only the runtime engine has (metalfx-dlss → nvngx).
         if (options.PrefixOverride is null)
-        {
-            await Engines.RuntimeOverlay.ApplyAsync(Home, _recipesRoot, bottle.Layout, settings.Runtimes, ct).ConfigureAwait(false);   // no-op when already in place
-            RecipeFiles.Apply(bottle.Layout, settings, plan.Wine, Home);
-        WineDllLinks.Apply(bottle.Layout, plan.Wine, settings, Home);
-        }
+            await PutFilesInPlaceAsync(plan, ct).ConfigureAwait(false);
 
         var args = new List<string> { program };
         args.AddRange(arguments);
@@ -127,6 +127,26 @@ public sealed partial class BottleService
         File.WriteAllText(logFile, text);
         return new RunResult(result.ExitCode, result.Output, logFile);
     }
+
+    /// <summary>
+    /// What a bottle's settings need on disk before anything runs in it: runtime files, recipe files, linked Wine DLLs and
+    /// the controller helper. Fast when nothing changed. Returns what the controller feature has to say, or null.
+    /// </summary>
+    private async Task<string?> PutFilesInPlaceAsync(LaunchPlan plan, CancellationToken ct)
+    {
+        var (layout, settings) = (plan.Bottle.Layout, plan.Settings);
+        await RuntimeOverlay.ApplyAsync(Home, _recipesRoot, layout, settings.Runtimes, ct).ConfigureAwait(false);
+        RecipeFiles.Apply(layout, settings, plan.Wine, Home);
+        WineDllLinks.Apply(layout, plan.Wine, settings, Home);
+        return PrepareController(layout, settings);
+    }
+
+    /// <summary>macOS ends any program whose inserted library is missing, so the helper has to be there before Wine runs at all.</summary>
+    private string? PrepareController(BottleLayout layout, BottleSettings settings) =>
+        ControllerHelper.Uses(settings) ? ControllerHelper.Prepare(layout, settings, AppFolders.UserHome, AppFolders.System) : null;
+
+    /// <summary>Where Nokcandu.app is looked for (the user's home, null for the real one, and the Mac's Applications). Replaceable for tests.</summary>
+    public (string? UserHome, string System) AppFolders { get; set; } = (null, "/Applications");
 
     /// <summary>
     /// Starts a program in the background with the bottle's environment and returns at once. Without a program it
@@ -149,16 +169,8 @@ public sealed partial class BottleService
             var outcome = await EnsureShaderWarmupAsync(slug, options.WarmupProgress, ct).ConfigureAwait(false);
             if (outcome.Status is not (WarmupStatus.NotConfigured or WarmupStatus.Off or WarmupStatus.Ready)) note = outcome.Message;
         }
-        await Engines.RuntimeOverlay.ApplyAsync(Home, _recipesRoot, bottle.Layout, settings.Runtimes, ct).ConfigureAwait(false);
-        RecipeFiles.Apply(bottle.Layout, settings, plan.Wine, Home);
-        WineDllLinks.Apply(bottle.Layout, plan.Wine, settings, Home);
-        if (ControllerHelper.Uses(settings))
-        {
-            // Nokcandu's helper and profile go into the bottle before the game loads them; the app itself only if asked.
-            var controllerNote = ControllerHelper.Prepare(bottle.Layout, settings);
-            if (controllerNote is not null) note = note is null ? controllerNote : note + "; " + controllerNote;
-            await ControllerHelper.OpenAppAsync(settings, ct: ct).ConfigureAwait(false);
-        }
+        var controllerNote = await PutFilesInPlaceAsync(plan, ct).ConfigureAwait(false);
+        if (ControllerHelper.Uses(settings)) await ControllerHelper.OpenAppAsync(settings, AppFolders.UserHome, AppFolders.System, ct).ConfigureAwait(false);
         var steam = SharedSteam.Uses(settings);
         if (steam)
         {
@@ -175,62 +187,32 @@ public sealed partial class BottleService
 
         Directory.CreateDirectory(bottle.Layout.Logs);
         var logFile = Path.Combine(bottle.Layout.Logs, (options.LogName ?? $"start-{DateTime.Now:yyyyMMdd-HHmmss}") + ".log");
-        File.WriteAllText(logFile, $"$ {program} {string.Join(' ', arguments)}\n" + (note is null ? "" : $"(shader warm-up: {note})\n"));
+        File.WriteAllText(logFile, $"$ {program} {string.Join(' ', arguments)}\n" + (note is null ? "" : $"(shader warm-up: {note})\n") + (controllerNote is null ? "" : $"({controllerNote})\n"));
         var args = new List<string> { program };
         args.AddRange(arguments);
         var result = await _runner.RunAsync(new WineCommand(plan.Wine, args, plan.Env, options.WorkDir ?? StartDirectory(plan, program) ?? bottle.Layout.Root, logFile), ct).ConfigureAwait(false);
         if (result.ExitCode != 0) { if (steam) SharedSteam.Release(Home, bottle.Slug); throw new BottleException(result.Output); }
         var pid = result.Output.StartsWith("pid ") && int.TryParse(result.Output[4..], out var n) ? n : 0;
         if (steam) SharedSteam.Bind(Home, bottle.Slug, pid);
-        return new StartResult(pid, logFile, program, arguments, note);
-    }
-
-    /// <summary>Closes everything running in the bottle (wineserver -k for its prefix). Safe when nothing is running.</summary>
-    public async Task StopAsync(string slug, CancellationToken ct = default)
-    {
-        var plan = await PlanAsync(slug, null, ct).ConfigureAwait(false);
-        var server = Path.Combine(Path.GetDirectoryName(plan.Wine)!, "wineserver");
-        if (!File.Exists(server)) throw new BottleException($"Couldn't find wineserver next to {plan.Wine}.");
-        await _runner.RunAsync(new WineCommand(server, ["-k"], plan.Env, plan.Bottle.Layout.Root), ct).ConfigureAwait(false);
-        await KillLeftoversAsync(plan.Bottle.Layout.Prefix, ct, SharedSteam.Uses(plan.Settings) ? SharedSteam.Dir(Home) : null).ConfigureAwait(false);
-        if (SharedSteam.Uses(plan.Settings)) SharedSteam.CaptureLogin(Home, plan.Bottle.Layout);   // wineserver has written the registry out by now
-        SharedSteam.Release(Home, plan.Bottle.Slug);
+        return new StartResult(pid, logFile, program, arguments, note, controllerNote);
     }
 
     /// <summary>
-    /// wineserver -k only reaches processes still connected to it. One that lost its server (an earlier start whose
-    /// wineserver went away) keeps running and its window stays open – Petit Planet ended up with two HoYoPlays. Windows
-    /// programs show up in ps with a Windows path (C:\…); those with files open in this bottle's prefix are closed.
+    /// Closes everything running in the bottle (wineserver -k for its prefix), then what lost its wineserver. Safe when
+    /// nothing is running. Returns how many of those leftovers were closed.
     /// </summary>
-    public static async Task KillLeftoversAsync(string prefix, CancellationToken ct, string? alsoUnder = null)
+    public async Task<int> StopAsync(string slug, CancellationToken ct = default)
     {
+        // Closing needs no inserted library, and one that is missing would keep wineserver from starting.
+        var plan = await PlanAsync(slug, new RunOptions { RemoveEnvironment = [BottleSettings.InsertLibraries] }, ct).ConfigureAwait(false);
+        var server = Path.Combine(Path.GetDirectoryName(plan.Wine)!, "wineserver");
+        if (!File.Exists(server)) throw new BottleException($"Couldn't find wineserver next to {plan.Wine}.");
+        await _runner.RunAsync(new WineCommand(server, ["-k"], plan.Env, plan.Bottle.Layout.Root), ct).ConfigureAwait(false);
+        var steam = SharedSteam.Uses(plan.Settings);
         await Task.Delay(1500, ct).ConfigureAwait(false);   // let wineserver -k finish first
-        var ps = await Proc.RunAsync("/bin/ps", ["-axo", "pid=,command="], ct: ct).ConfigureAwait(false);
-        var candidates = LeftoverCandidates(ps.Stdout).ToList();
-        if (candidates.Count == 0) return;
-        var lsof = await Proc.RunAsync("/usr/sbin/lsof", ["-p", string.Join(",", candidates), "-Fpn"], ct: ct).ConfigureAwait(false);
-        foreach (var pid in PidsUsing(lsof.Stdout, prefix).Concat(alsoUnder is null ? [] : PidsUsing(lsof.Stdout, alsoUnder)).Distinct())
-            try { System.Diagnostics.Process.GetProcessById(pid).Kill(); } catch (Exception) { /* already gone */ }
-    }
-
-    /// <summary>Processes whose command line starts with a Windows drive path, the way Wine shows its programs.</summary>
-    public static IEnumerable<int> LeftoverCandidates(string psOutput) =>
-        psOutput.Split('\n', StringSplitOptions.RemoveEmptyEntries)
-            .Select(l => l.Trim().Split(' ', 2))
-            .Where(f => f.Length == 2 && f[1].Length > 3 && char.IsLetter(f[1][0]) && f[1][1] == ':' && f[1][2] == '\\')
-            .Select(f => int.TryParse(f[0], out var n) ? n : 0).Where(n => n > 0);
-
-    /// <summary>From lsof -Fpn output: the processes with a file open inside <paramref name="prefix"/>.</summary>
-    public static IEnumerable<int> PidsUsing(string lsofOutput, string prefix)
-    {
-        var root = prefix.TrimEnd('/') + "/";
-        var pid = 0;
-        var hit = new HashSet<int>();
-        foreach (var line in lsofOutput.Split('\n'))
-        {
-            if (line.StartsWith('p')) int.TryParse(line[1..], out pid);
-            else if (line.StartsWith('n') && pid > 0 && line[1..].StartsWith(root, StringComparison.Ordinal)) hit.Add(pid);
-        }
-        return hit;
+        var leftovers = await WineProcesses.KillLeftoversAsync([plan.Bottle.Layout.Prefix, .. steam ? new[] { SharedSteam.Dir(Home) } : []], ct).ConfigureAwait(false);
+        if (steam) SharedSteam.CaptureLogin(Home, plan.Bottle.Layout);   // wineserver has written the registry out by now
+        SharedSteam.Release(Home, plan.Bottle.Slug);
+        return leftovers.Count;
     }
 }
