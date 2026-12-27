@@ -39,8 +39,10 @@ public sealed class ProcessWineRunner : IWineRunner
         // perl starts the program in a session of its own (macOS has no setsid command). Without it the program stays in the
         // starter's process group and dies with it: VS Code ends a task's terminal with the group (Open Steam from the
         // extension showed no window), and a closed terminal sends SIGHUP to its jobs.
-        const string perl = "for (keys %ENV) { $ENV{$1} = delete $ENV{$_} if /^GAMEY_KEEP_(DYLD_.+)$/ } POSIX::setsid(); exec @ARGV";
-        return restore + keep + $"log=$1; shift; /usr/bin/perl -MPOSIX -e '{perl}' \"$@\" >>\"$log\" 2>&1 </dev/null & echo $!";
+        const string perl = "for (keys %ENV) { $ENV{$1} = delete $ENV{$_} if /^GAMEY_KEEP_(DYLD_.+)$/ } POSIX::setsid(); $SIG{HUP} = 'DEFAULT'; exec @ARGV";
+        // The terminal sends SIGHUP when its first process ends, and perl needs a moment to start and leave the group: ignore it
+        // until the new session exists (perl turns it back on right after setsid).
+        return "trap '' HUP; " + restore + keep + $"log=$1; shift; /usr/bin/perl -MPOSIX -e '{perl}' \"$@\" >>\"$log\" 2>&1 </dev/null & echo $!";
     }
 
     /// <summary>

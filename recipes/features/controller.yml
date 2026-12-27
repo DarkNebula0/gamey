@@ -1,0 +1,49 @@
+# ─────────────────────────────────────────────────────────────
+#  Controller input (Nokcandu)
+#  Loads Nokcandu's controller helper into the game and into Wine's controller driver (winedevice.exe), and builds an
+#  engine whose SDL bus can show the controller as a DualShock 4 or a Switch Pro Controller (patch from Nokcandu).
+#  Needs Nokcandu.app installed (github.com/seastwood/Nokcandu); Gamey copies its helper into the bottle at every start.
+#    <bottle>/nokcandu/nokcandu-rawmouse.dylib   the helper (state folder: the helper reads its files next to itself)
+#    <bottle>/nokcandu/pad-map                   profile; "present <xbox|ds4|switchpro>" and what Nokcandu.app compiled
+#  Remapping and emulation work without Nokcandu.app running; keys/mouse from a controller and rumble need it open.
+# ─────────────────────────────────────────────────────────────
+name: Controller (Nokcandu)
+description: Controller input through Nokcandu's helper – profiles, remapping, and the controller shown to the game as an Xbox, DualShock 4 or Switch Pro Controller. Needs Nokcandu.app installed.
+author: Gamey
+kind: feature
+protocol: 1
+version: 1
+scope: generic
+
+needs_engine:
+  - controller-emulation
+
+patches:
+  - patch: wine-controller-emulation
+
+environment:
+  GAMEY_CONTROLLER: "nokcandu"
+  DYLD_INSERT_LIBRARIES: "{bottle}/nokcandu/nokcandu-rawmouse.dylib"
+
+# winedevice.exe (Wine's controller driver) is started by services.exe and takes its environment from the prefix.
+registry:
+  HKCU\Environment:
+    DYLD_INSERT_LIBRARIES: "{bottle}/nokcandu/nokcandu-rawmouse.dylib"
+
+options:
+  xbox:
+    description: Shows the controller to the game as an Xbox controller (the default; Wine's own gamepad layout).
+    environment:
+      GAMEY_CONTROLLER_PRESENT: "xbox"
+  ds4:
+    description: Shows the controller to the game as a DualShock 4 (PlayStation button prompts, touchpad, light bar).
+    environment:
+      GAMEY_CONTROLLER_PRESENT: "ds4"
+  switchpro:
+    description: Shows the controller to the game as a Switch Pro Controller.
+    environment:
+      GAMEY_CONTROLLER_PRESENT: "switchpro"
+  open-app:
+    description: Opens Nokcandu.app in the background with the game (keys and mouse from a controller, rumble). Closing is up to you.
+    environment:
+      GAMEY_CONTROLLER_OPEN_APP: "1"

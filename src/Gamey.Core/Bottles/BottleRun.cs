@@ -152,6 +152,13 @@ public sealed partial class BottleService
         await Engines.RuntimeOverlay.ApplyAsync(Home, _recipesRoot, bottle.Layout, settings.Runtimes, ct).ConfigureAwait(false);
         RecipeFiles.Apply(bottle.Layout, settings, plan.Wine, Home);
         WineDllLinks.Apply(bottle.Layout, plan.Wine, settings, Home);
+        if (ControllerHelper.Uses(settings))
+        {
+            // Nokcandu's helper and profile go into the bottle before the game loads them; the app itself only if asked.
+            var controllerNote = ControllerHelper.Prepare(bottle.Layout, settings);
+            if (controllerNote is not null) note = note is null ? controllerNote : note + "; " + controllerNote;
+            await ControllerHelper.OpenAppAsync(settings, ct: ct).ConfigureAwait(false);
+        }
         var steam = SharedSteam.Uses(settings);
         if (steam)
         {

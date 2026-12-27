@@ -39,7 +39,7 @@ public static class RunningBottles
     }
 
     /// <summary>Device and inode of folders, with one call to stat.</summary>
-    private static async Task<Dictionary<string, (ulong, ulong)?>> IdsAsync(IEnumerable<string> folders, CancellationToken ct)
+    internal static async Task<Dictionary<string, (ulong, ulong)?>> IdsAsync(IEnumerable<string> folders, CancellationToken ct)
     {
         var paths = folders.ToList();
         var r = await Proc.RunAsync("/usr/bin/stat", ["-f", "%d %i", .. paths], ct: ct).ConfigureAwait(false);

@@ -25,7 +25,9 @@ const string Usage = """
                                                   --debug: debug tags for this run only;  --try: a feature option for this run only (-feature:option switches one off)
       gamey programs <bottle>                                     what can be started in a bottle (recipe entry, pinned, installed)
       gamey pin <bottle> <number|name> [--name "…"]               keep a program as a start entry;  gamey unpin <bottle> <name>
-      gamey stop <bottle>                                         close everything running in a bottle
+      gamey stop <bottle>                                         close everything running in a bottle (and its stray Wine processes)
+      gamey stop --all                                            close every running bottle, then sweep stray Wine processes
+      gamey ps [--kill] [--dry-run] [--json]                      list Wine processes by bottle; --kill closes the stray ones
       gamey warmup ensure|status|purge <bottle>                    prepare the game's shaders now, show where it stands, or start over (start does it automatically)
       gamey warmup extract <bottle> --data <VFS folder> --game <name> [--blocks a,b]   read the game's shaders into the bottle (once per game version)
       gamey warmup plan <bottle> [--assets <folder>] [--tiers learned,common] [--layouts N]   build the shader warm-up plan
@@ -131,6 +133,8 @@ static async Task<int> Run(string[] args)
         case "unpin": return Unpin_(Pos(1, "bottle name"), Pos(2, "pinned program name"), recipes, Home);
         case "gpu-log": return await GpuLog_(OptOrNull("--last") ?? "30m", args.Contains("--raw"), OptOrNull("--bottle"), recipes, Home);
         case "warmup" when args.Length > 1: return await WarmupCommands.Run(args, recipes, Home, ConsoleCancel.Token);
+        case "ps": return await Ps_(args.Contains("--kill"), args.Contains("--dry-run"), args.Contains("--json"), recipes, Home);
+        case "stop" when args.Contains("--all"): return await StopAll_(recipes, Home);
         case "stop": return await Stop_(Pos(1, "bottle name"), recipes, Home);
         case "gpu-capture": return await GpuCapture_(Pos(1, "bottle name"), int.TryParse(OptOrNull("--in"), out var secs) ? secs : 0, int.TryParse(OptOrNull("--ms"), out var ms) ? ms : 150, OptOrNull("--name"), recipes, Home);
         case "bottle" when args.Length > 1: return await Bottle_(args, recipes, Home, Opt, Pos);
@@ -509,7 +513,55 @@ static async Task<int> Stop_(string bottle, string recipesRoot, Func<string> hom
     var service = new BottleService(home(), recipesRoot, new ProcessWineRunner());
     await service.StopAsync(bottle, ConsoleCancel.Token);
     Console.WriteLine($"■ Closed everything running in '{bottle}'.");
+    // Wine processes of this bottle that lost their wineserver are not reached by wineserver -k.
+    var strays = (await WineProcesses.ScanAsync(service.List(), ConsoleCancel.Token)).Where(i => i.Stray && i.Bottle == bottle).ToList();
+    if (strays.Count > 0)
+    {
+        var gone = await WineProcesses.KillAsync(strays.Select(i => i.Proc.Pid), ConsoleCancel.Token);
+        Console.WriteLine($"  Also closed {gone.Count} stray Wine process(es) of '{bottle}'.");
+    }
     return 0;
+}
+
+static async Task<int> StopAll_(string recipesRoot, Func<string> home)
+{
+    var service = new BottleService(home(), recipesRoot, new ProcessWineRunner());
+    var running = await RunningBottles.FindAsync(service.List(), ConsoleCancel.Token);
+    foreach (var slug in running.Order())
+    {
+        await service.StopAsync(slug, ConsoleCancel.Token);
+        Console.WriteLine($"■ Closed everything running in '{slug}'.");
+    }
+    if (running.Count == 0) Console.WriteLine("No bottle is running.");
+    return await Ps_(true, false, false, recipesRoot, home);
+}
+
+/// <summary>`gamey ps`: Wine processes by bottle, strays flagged; --kill closes the strays (--dry-run only lists them).</summary>
+static async Task<int> Ps_(bool kill, bool dryRun, bool json, string recipesRoot, Func<string> home)
+{
+    var service = new BottleService(home(), recipesRoot, new ProcessWineRunner());
+    var all = await WineProcesses.ScanAsync(service.List(), ConsoleCancel.Token);
+    if (json)
+    {
+        var arr = new System.Text.Json.Nodes.JsonArray();
+        foreach (var i in all)
+            arr.Add(new System.Text.Json.Nodes.JsonObject { ["pid"] = i.Proc.Pid, ["bottle"] = i.Bottle, ["stray"] = i.Stray, ["reason"] = i.Reason, ["cpu"] = i.Proc.Cpu, ["rssKb"] = i.Proc.RssKb, ["command"] = i.Proc.Command });
+        Console.WriteLine(StatusJson.Write(arr));
+        if (!kill) return 0;
+    }
+    else if (all.Count == 0) Console.WriteLine("No Wine processes running.");
+    else if (!kill || dryRun)
+    {
+        Console.WriteLine("    PID         AGE    CPU     MEM  BOTTLE         STATE  COMMAND");
+        foreach (var i in all.OrderBy(i => i.Bottle ?? "~").ThenBy(i => i.Proc.Pid)) Console.WriteLine(WineProcesses.Describe(i) + (i.Stray ? $"   ({i.Reason})" : ""));
+    }
+    var strays = all.Where(i => i.Stray).ToList();
+    if (!kill) { if (strays.Count > 0 && !json) Console.WriteLine($"\n{strays.Count} stray process(es). Close them with:  gamey ps --kill"); return 0; }
+    if (dryRun) { Console.WriteLine($"\nWould close {strays.Count} stray process(es)."); return 0; }
+    if (strays.Count == 0) { if (!json) Console.WriteLine("No stray Wine processes."); return 0; }
+    var gone = await WineProcesses.KillAsync(strays.Select(i => i.Proc.Pid), ConsoleCancel.Token);
+    Console.WriteLine($"■ Closed {gone.Count} of {strays.Count} stray Wine process(es).");
+    return gone.Count == strays.Count ? 0 : 1;
 }
 
 // ------------------------------------------------------------------ home

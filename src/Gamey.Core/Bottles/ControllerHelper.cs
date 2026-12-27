@@ -1,0 +1,88 @@
+using Gamey.Core.Util;
+
+namespace Gamey.Core.Bottles;
+
+/// <summary>
+/// The <c>controller</c> feature: Nokcandu's controller helper inside a bottle. Nokcandu has no virtual device; it loads a helper
+/// (<c>nokcandu-rawmouse.dylib</c>) into the game and into Wine's controller driver, and that helper reads its profile from the
+/// folder it was loaded from. So the bottle gets its own <c>nokcandu</c> folder with a copy of the helper from the installed
+/// Nokcandu.app and a <c>pad-map</c> profile. Nothing of Nokcandu is built or shipped by Gamey.
+/// </summary>
+public static class ControllerHelper
+{
+    public const string Feature = "controller";
+    public const string HelperFile = "nokcandu-rawmouse.dylib";
+    public const string InstallHint = "Install Nokcandu (https://github.com/seastwood/Nokcandu/releases, or: brew install --cask seastwood/tap/nokcandu), or name the app with GAMEY_NOKCANDU_APP.";
+
+    public static bool Uses(BottleSettings settings) => settings.Features.Any(f => f.Name == Feature);
+
+    /// <summary>The bottle's own folder the helper is loaded from; the helper reads and writes its files next to itself.</summary>
+    public static string StateDir(BottleLayout layout) => Path.Combine(layout.Root, "nokcandu");
+
+    /// <summary>The first Nokcandu.app that has the helper: <paramref name="explicitApp"/>, then ~/Applications, then /Applications.</summary>
+    public static string? FindApp(string? explicitApp, string? userHome = null, string systemApplications = "/Applications")
+    {
+        var candidates = new List<string>();
+        if (!string.IsNullOrWhiteSpace(explicitApp)) candidates.Add(explicitApp);
+        candidates.Add(Path.Combine(userHome ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Applications", "Nokcandu.app"));
+        candidates.Add(Path.Combine(systemApplications, "Nokcandu.app"));
+        return candidates.FirstOrDefault(c => File.Exists(HelperIn(c)));
+    }
+
+    public static string HelperIn(string app) => Path.Combine(app, "Contents", "Resources", HelperFile);
+
+    /// <summary>What the profile says when the user has none of their own: only which controller the game is shown (Nokcandu's minimal pad-map).</summary>
+    public static string MinimalProfile(string present) => $"nokpad 1\npresent {present}\n";
+
+    /// <summary>The pad type from the feature's options (<c>GAMEY_CONTROLLER_PRESENT</c>); the Xbox layout when none is chosen.</summary>
+    public static string Present(BottleSettings settings) =>
+        settings.Environment.TryGetValue("GAMEY_CONTROLLER_PRESENT", out var p) && p is "xbox" or "ds4" or "switchpro" ? p : "xbox";
+
+    /// <summary>
+    /// Puts the helper and the profile into the bottle's folder (only what changed). A profile Nokcandu.app compiled can be
+    /// kept as <c>pad-map.user</c> in that folder; it is used instead of the minimal one. Returns a note for the start, or null.
+    /// Throws when Nokcandu isn't installed.
+    /// </summary>
+    public static string? Prepare(BottleLayout layout, BottleSettings settings, string? userHome = null, string systemApplications = "/Applications")
+    {
+        settings.Environment.TryGetValue("GAMEY_NOKCANDU_APP", out var optionApp);
+        var explicitApp = Environment.GetEnvironmentVariable("GAMEY_NOKCANDU_APP") ?? optionApp;
+        var app = FindApp(explicitApp, userHome, systemApplications)
+            ?? throw new BottleException($"The controller feature needs Nokcandu.app, which wasn't found. {InstallHint}");
+
+        var dir = StateDir(layout);
+        Directory.CreateDirectory(dir);
+        CopyIfChanged(HelperIn(app), Path.Combine(dir, HelperFile));
+
+        var profile = Path.Combine(dir, "pad-map.user");
+        var text = File.Exists(profile) ? File.ReadAllText(profile) : MinimalProfile(Present(settings));
+        var target = Path.Combine(dir, "pad-map");
+        if (!File.Exists(target) || File.ReadAllText(target) != text) File.WriteAllText(target, text);
+
+        // The bottle's own off switch is ours to clear; the global one belongs to Nokcandu.app's user.
+        var off = Path.Combine(dir, "pad-driver-off");
+        if (File.Exists(off)) File.Delete(off);
+        var globalOff = Path.Combine(userHome ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+            "Library", "Application Support", "Nokcandu", "controller-profiles-off");
+        return File.Exists(globalOff) ? $"controller: Nokcandu's controller profiles are switched off for this user ({globalOff}); remove that file to use them." : null;
+    }
+
+    /// <summary>Opens Nokcandu.app in the background (keys and mouse from a controller, rumble) when the feature's open-app option is on.</summary>
+    public static async Task OpenAppAsync(BottleSettings settings, string? userHome = null, string systemApplications = "/Applications", CancellationToken ct = default)
+    {
+        if (!settings.Environment.ContainsKey("GAMEY_CONTROLLER_OPEN_APP")) return;
+        settings.Environment.TryGetValue("GAMEY_NOKCANDU_APP", out var optionApp);
+        var app = FindApp(Environment.GetEnvironmentVariable("GAMEY_NOKCANDU_APP") ?? optionApp, userHome, systemApplications);
+        if (app is null) return;
+        await Proc.RunAsync("/usr/bin/open", ["-g", app], ct: ct).ConfigureAwait(false);
+    }
+
+    private static void CopyIfChanged(string source, string dest)
+    {
+        if (File.Exists(dest) && new FileInfo(dest).Length == new FileInfo(source).Length
+            && File.ReadAllBytes(dest).AsSpan().SequenceEqual(File.ReadAllBytes(source))) return;
+        var tmp = dest + ".gamey-new";
+        File.Copy(source, tmp, overwrite: true);
+        File.Move(tmp, dest, overwrite: true);
+    }
+}

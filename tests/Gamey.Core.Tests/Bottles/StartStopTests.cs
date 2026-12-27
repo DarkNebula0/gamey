@@ -100,7 +100,7 @@ public class DetachScriptTests
             ["DYLD_FALLBACK_LIBRARY_PATH"] = "/e/lib/external:/e/lib:/usr/lib",
             ["WINEPREFIX"] = "/p",
         });
-        Assert.StartsWith("export DYLD_FALLBACK_LIBRARY_PATH='/e/lib/external:/e/lib:/usr/lib'; ", script);
+        Assert.StartsWith("trap '' HUP; export DYLD_FALLBACK_LIBRARY_PATH='/e/lib/external:/e/lib:/usr/lib'; ", script);
         Assert.DoesNotContain("WINEPREFIX", script);                              // only DYLD_* is lost, so only DYLD_* is restored
         Assert.EndsWith("& echo $!", script);
         Assert.Contains(">>\"$log\"", script);
@@ -108,7 +108,7 @@ public class DetachScriptTests
 
     [Fact]
     public void The_program_runs_in_its_own_session_so_it_outlives_the_terminal_or_task_that_started_it()
-        => Assert.Contains("POSIX::setsid(); exec @ARGV' \"$@\"", ProcessWineRunner.DetachScript(new Dictionary<string, string>()));
+        => Assert.Contains("POSIX::setsid(); $SIG{HUP} = 'DEFAULT'; exec @ARGV' \"$@\"", ProcessWineRunner.DetachScript(new Dictionary<string, string>()));
 
     [Fact]
     public void The_DYLD_values_also_travel_under_another_name_because_perl_loses_them_and_puts_them_back()
@@ -128,7 +128,7 @@ public class DetachScriptTests
 
     [Fact]
     public void Without_DYLD_variables_the_script_is_just_the_launch()
-        => Assert.StartsWith("log=$1; shift;", ProcessWineRunner.DetachScript(new Dictionary<string, string> { ["A"] = "b" }));
+        => Assert.Contains("log=$1; shift;", ProcessWineRunner.DetachScript(new Dictionary<string, string> { ["A"] = "b" }));
 }
 
 public class StopLeftoversTests
