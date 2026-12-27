@@ -284,7 +284,8 @@ public sealed partial class BottleService
         }
         var needsInit = Yaml(old.Registry) != Yaml(settings.Registry) || Yaml(old.Runtimes) != Yaml(settings.Runtimes)
             || old.Wine.WindowsVersion != settings.Wine.WindowsVersion || old.Wine.Architecture != settings.Wine.Architecture
-            || old.EngineFingerprint != settings.EngineFingerprint;
+            || old.EngineFingerprint != settings.EngineFingerprint
+            || RegistryNamesNatives(settings) && Yaml(old.Native) != Yaml(settings.Native);   // the registry holds the built file's path, and that changed
 
         bottle.Config.Settings = settings;
         // A new engine that isn't built yet: the bottle can't start until it is, so say so (the app then offers "Build engine").
@@ -381,6 +382,8 @@ public sealed partial class BottleService
         var builder = new NativeBuilder(Home);
         foreach (var lib in resolved.Natives) await builder.EnsureAsync(lib, ct).ConfigureAwait(false);
     }
+
+    private static bool RegistryNamesNatives(BottleSettings s) => s.Registry.Values.SelectMany(v => v.Values).Any(v => v.Data.Contains("{native"));
 
     private static string Yaml<T>(T value) => new YamlDotNet.Serialization.SerializerBuilder().Build().Serialize(value!);
 

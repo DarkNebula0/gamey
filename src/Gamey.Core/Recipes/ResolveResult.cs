@@ -13,7 +13,14 @@ public sealed record SourcedValue(string Text, string File, int Line, string? Ki
 /// <summary>One effective config key with every value that contributed to it and where it came from.</summary>
 public sealed record EffectiveEntry(string Path, IReadOnlyList<SourcedValue> Values, bool Appended)
 {
+    /// <summary>Lists macOS reads as one text: every feature that inserts a library adds to it instead of replacing the others'.</summary>
+    public static readonly IReadOnlySet<string> JoinedPaths = new HashSet<string> { "environment.DYLD_INSERT_LIBRARIES" };
+
     public SourcedValue Last => Values[^1];
+    /// <summary>The value that counts: the last one, or all of them (first come, first loaded, no repeats) for <see cref="JoinedPaths"/>.</summary>
+    public string Text => JoinedPaths.Contains(Path)
+        ? string.Join(':', Values.SelectMany(v => v.Text.Split(':', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)).Distinct())
+        : Last.Text;
 }
 
 public sealed class IncludeNode
@@ -178,8 +185,8 @@ public sealed class ResolveResult
     public string? EngineFingerprint { get; set; }
     public string? EngineId => Engine is null || EngineFingerprint is null ? null : $"{Engine}-{Gamey.Core.Engines.EngineFingerprint.Short(EngineFingerprint)}";
 
-    /// <summary>Last value of a setting, or null.</summary>
-    public string? Get(string path) => Effective.FirstOrDefault(e => e.Path == path)?.Last.Text;
+    /// <summary>The value of a setting (see <see cref="EffectiveEntry.Text"/>), or null.</summary>
+    public string? Get(string path) => Effective.FirstOrDefault(e => e.Path == path)?.Text;
 
     public IncludeNode Tree { get; set; } = new() { Label = "(none)" };
     public List<EffectiveEntry> Effective { get; } = new();

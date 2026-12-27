@@ -71,6 +71,23 @@ public class BottleFeatureTests : BottleTestBase
     }
 
     [Fact]
+    public async Task A_registry_copy_of_the_inserted_libraries_names_all_of_them_by_their_real_path()
+    {
+        File.WriteAllText(Path.Combine(Recipes, "features", "pad.yml"),
+            "name: Pad\nkind: feature\nenvironment:\n  DYLD_INSERT_LIBRARIES: \"{bottle}/pad.dylib\"\nregistry:\n  HKCU\\Environment:\n    DYLD_INSERT_LIBRARIES: \"{bottle}/pad.dylib\"\n");
+        WriteRecipe("two", "name: Two\nuses:\n  - feature: test-shim\n  - feature: pad\n");
+        var svc = Service();
+        var b = await svc.CreateAsync("two", "two");
+
+        var reg = Assert.Single(Wine.Commands, c => c.Args[0] == "reg" && c.Args.Contains("DYLD_INSERT_LIBRARIES"));
+        var shim = new NativeBuilder(Home).PathFor(Assert.Single(b.Config.Settings.Native));
+        Assert.Equal($"{shim}:{b.Layout.Root}/pad.dylib", reg.Args[reg.Args.ToList().IndexOf("/d") + 1]);   // no {words} left, the shim not lost
+
+        File.WriteAllText(Path.Combine(Recipes, "features", "test-shim.yml"), TestShim.Replace("42", "43"));   // builds to another file
+        Assert.True((await svc.RefreshAsync("two")).NeedsInit);
+    }
+
+    [Fact]
     public async Task The_bottles_own_feature_survives_a_recreate_and_can_be_removed()
     {
         var svc = Service();

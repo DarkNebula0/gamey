@@ -218,7 +218,7 @@ public static class WineInitializer
             foreach (var (name, value) in values.OrderBy(v => v.Key, StringComparer.Ordinal))
                 commands.Add(new WineCommand(wineProgram,
                     [.. (Recipes.KeyHints.IsDefaultRegistryValue(name) ? new[] { "reg", "add", key, "/ve" } : ["reg", "add", key, "/v", name]),
-                     "/t", value.WineType, "/d", value.Data, "/f"], env, layout.Root));
+                     "/t", value.WineType, "/d", Placeholders.Expand(value.Data, layout, wineProgram, home, settings.Runtimes, settings.Native), "/f"], env, layout.Root));
         if (home is not null && SharedSteam.Uses(settings))
             commands.Add(new WineCommand(wineProgram, SharedSteam.MachineGuidArguments(home), env, layout.Root));   // so Steam's saved login opens in every Steam bottle
         if (home is not null && SharedSteam.Uses(settings) && SharedSteam.RestoreLoginArguments(home) is { } restore)

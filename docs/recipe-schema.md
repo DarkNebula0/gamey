@@ -129,6 +129,8 @@ native:
 environment:
   DYLD_INSERT_LIBRARIES: "{native:d3dm-pso-shim}"
 ```
+`DYLD_INSERT_LIBRARIES` is the one environment setting that adds up: every feature's libraries are loaded, in the order the features are used. All other settings: the last one wins. Registry values can use `{bottle}`, `{native:<name>}` and the other words in braces too.
+
 Gamey builds it with Xcode's compiler (`xcrun clang -dynamiclib`) when a bottle is made, refreshed or recreated, into `<storage>/tools/native/<name>-<fingerprint>.dylib`. The fingerprint covers the source and settings, so an edit builds a new file and equal sources share one. `{native:<name>}` in settings is that file. If it's missing when the bottle starts, Gamey says to run `gamey bottle refresh`. Two different libraries with the same name are an error. `recipes/features/d3dmetal-pso-fix.yml` is the example.
 
 ### Debug tags: logging and switches only when you want them

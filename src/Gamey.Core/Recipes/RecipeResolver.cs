@@ -1362,7 +1362,7 @@ public sealed class RecipeResolver
         }
     }
 
-    private static bool IsAppending(string path) => path.StartsWith("scripts.") || path == "setup" || path == "launch.arguments";
+    private static bool IsAppending(string path) => path.StartsWith("scripts.") || path == "setup" || path == "launch.arguments" || EffectiveEntry.JoinedPaths.Contains(path);
 
     private static void AddList(Ctx ctx, string path, List<SourcedValue> items)
     {

@@ -52,6 +52,22 @@ public class NativeAndBottleFeatureResolverTests : IDisposable
     }
 
     [Fact]
+    public void Features_that_insert_a_library_add_up_instead_of_replacing_each_other()
+    {
+        Write("features/shim.yml", Shim);
+        Write("features/pad.yml", "name: pad\nkind: feature\nenvironment:\n  DYLD_INSERT_LIBRARIES: \"{bottle}/pad.dylib\"\n  OTHER: pad\n");
+        Write("game.yml", "name: game\nuses:\n  - feature: shim\n  - feature: pad\nenvironment:\n  DYLD_INSERT_LIBRARIES: \"/x.dylib:{bottle}/pad.dylib\"\n  OTHER: game\n");
+
+        var r = Run("game.yml");
+
+        Assert.Empty(r.Diagnostics);
+        Assert.Equal("{native:my-shim}:{bottle}/pad.dylib:/x.dylib", r.Get("environment.DYLD_INSERT_LIBRARIES"));   // each once
+        Assert.Equal(3, r.Effective.Single(e => e.Path == "environment.DYLD_INSERT_LIBRARIES").Values.Count);        // inspect names every source
+        Assert.Equal("game", r.Get("environment.OTHER"));                                                            // everything else: the last one wins
+        Assert.Equal("{native:my-shim}:{bottle}/pad.dylib:/x.dylib", Gamey.Core.Bottles.BottleSettings.From(r).Environment["DYLD_INSERT_LIBRARIES"]);
+    }
+
+    [Fact]
     public void A_windows_program_is_collected_under_the_file_name_it_asks_for()
     {
         Write("features/stub.yml", "name: stub\nkind: feature\nnative:\n  - name: steam\n    output: exe\n    file: steam.exe\n    source: |\n      int main(void) { return 0; }\n");

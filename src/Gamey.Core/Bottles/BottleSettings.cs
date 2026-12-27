@@ -106,7 +106,7 @@ public sealed class BottleSettings
         };
         foreach (var e in r.Effective.OrderBy(e => e.Path, StringComparer.Ordinal))
         {
-            if (e.Path.StartsWith("environment.")) s.Environment[e.Path["environment.".Length..]] = e.Last.Text;
+            if (e.Path.StartsWith("environment.")) s.Environment[e.Path["environment.".Length..]] = e.Text;
             else if (e.Path.StartsWith("dll_overrides.")) s.DllOverrides[e.Path["dll_overrides.".Length..]] = e.Last.Text;
             else if (e.Path.StartsWith("files.")) s.Files[e.Path["files.".Length..]] = e.Last.Text;
             else if (e.Path == "setup") s.Setup = e.Values.Select(v => v.Text).ToList();
@@ -123,8 +123,14 @@ public sealed class BottleSettings
                     ? RegistryValue.FromDword(num) : RegistryValue.FromText(e.Last.Text);
             }
         }
+        // Wine gives a value under HKCU\Environment to everything the first program starts (a launcher's game, winedevice.exe)
+        // instead of the Mac's own value, so there it has to name every inserted library too, not only the feature's own.
+        if (s.Environment.TryGetValue(InsertLibraries, out var inserted) && s.Registry.TryGetValue(@"HKCU\Environment", out var user) && user.ContainsKey(InsertLibraries))
+            user[InsertLibraries] = RegistryValue.FromText(inserted);
         return s;
     }
+
+    public const string InsertLibraries = "DYLD_INSERT_LIBRARIES";
 }
 
 /// <summary>Turns the friendly words used in recipes into Wine's compact override syntax.</summary>
