@@ -17,6 +17,10 @@ internal sealed class CliContext(string[] args, CancellationToken cancel = defau
     /// <summary>Makes the bottle service from the storage folder and the recipes folder. Tests put a fake Wine in here.</summary>
     public Func<string, string, BottleService> MakeService { get; init; } = (home, recipes) => new BottleService(home, recipes, new ProcessWineRunner());
 
+    /// <summary>Lists the Mac's Wine processes, and ends some. Replaceable so that a test never touches a real one.</summary>
+    public Func<BottleService, Task<List<WineProcInfo>>> Scan { get; init; } = s => WineProcesses.ScanAsync(s.List(), s.Home, cancel);
+    public Func<IEnumerable<int>, Task<IReadOnlyList<int>>> Kill { get; init; } = pids => WineProcesses.KillAsync(pids, cancel);
+
     /// <summary>The storage folder, checked: a drive that isn't connected is a clear error.</summary>
     public string Home() => StorageLocation.EnsureUsable(StorageLocation.Resolve(Settings));
     public BottleService Service() => MakeService(Home(), Recipes);

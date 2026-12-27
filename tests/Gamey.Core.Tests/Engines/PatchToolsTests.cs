@@ -236,6 +236,34 @@ public class PatchToolsTests : IDisposable
     }
 
     [Fact]
+    public async Task Edit_and_save_turn_changes_into_the_patch_and_keep_the_workspace()
+    {
+        AddPatch("p1", ChangeA); var p2 = AddPatch("p2", ChangeB, ["p1"]);
+        var tools = new PatchTools(Home);
+        var ws = await tools.EditWorkspaceAsync(_engine, Series("p2"));
+        Assert.False(ws.Reused);
+        Assert.Equal(["b.c"], ws.Files);                                       // only what this patch changes
+        Assert.Equal("int a = 2;\n", File.ReadAllText(Path.Combine(ws.Dir, "a.c")));   // the patch it comes after is in
+
+        var before = File.ReadAllText(Path.Combine(Patches, "p2.patch"));
+        Assert.Null(await tools.SaveEditAsync(ws.Dir, p2));                    // nothing edited: byte for byte the same patch
+        Assert.Equal(before, File.ReadAllText(Path.Combine(Patches, "p2.patch")));
+
+        File.WriteAllText(Path.Combine(ws.Dir, "b.c"), "int b = 7;\n");
+        var saved = (await tools.SaveEditAsync(ws.Dir, p2))!.Value;
+        Assert.Equal(Path.Combine(Patches, "p2.patch"), saved.File);
+        Assert.Contains("+int b = 7;", File.ReadAllText(saved.File));
+        Assert.Equal(saved.Sha256, PatchDefinition.Load(p2.FilePath).Source!.Sha256);
+
+        Assert.True((await tools.EditWorkspaceAsync(_engine, Series("p2"))).Reused);     // it matches the saved patch
+        AddPatch("p1", ChangeA.Replace("= 2", "= 5"));
+        ws = await tools.EditWorkspaceAsync(_engine, Series("p2"));
+        Assert.False(ws.Reused);                                               // the patch before it changed: made again
+        Assert.Equal("int a = 5;\n", File.ReadAllText(Path.Combine(ws.Dir, "a.c")));
+        await Assert.ThrowsAsync<BottleException>(() => tools.SaveEditAsync(ws.Dir, PatchDefinition.Load(Path.Combine(Patches, "p1.yml"))));   // another patch's workspace
+    }
+
+    [Fact]
     public async Task Export_without_a_matching_commit_explains_itself()
     {
         var p1 = AddPatch("p1", ChangeA);

@@ -34,7 +34,7 @@ internal static class ProcessCommands
     public static async Task<int> List(CliContext c, bool kill, bool dryRun, bool json)
     {
         var service = c.Service();
-        var all = await WineProcesses.ScanAsync(service.List(), service.Home, c.Cancel);
+        var all = await c.Scan(service);
         if (json)
         {
             var arr = new JsonArray();
@@ -55,7 +55,7 @@ internal static class ProcessCommands
         var say = json ? Console.Error : Console.Out;
         if (dryRun) { say.WriteLine($"\nWould close {strays.Count} stray process(es)."); return 0; }
         if (strays.Count == 0) { if (!json) Console.WriteLine("No stray Wine processes."); return 0; }
-        var gone = await WineProcesses.KillAsync(strays.Select(i => i.Proc.Pid), c.Cancel);
+        var gone = await c.Kill(strays.Select(i => i.Proc.Pid));
         say.WriteLine($"■ Closed {gone.Count} of {strays.Count} stray Wine process(es).");
         return gone.Count == strays.Count ? 0 : 1;
     }

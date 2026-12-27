@@ -5,6 +5,7 @@
     <Project Path="src/Gamey.Core/Gamey.Core.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/Gamey.Cli.Tests/Gamey.Cli.Tests.csproj" />
     <Project Path="tests/Gamey.Core.Tests/Gamey.Core.Tests.csproj" />
   </Folder>
 </Solution>
