@@ -12,11 +12,15 @@ import { registerSidebar } from "./sidebar";
 import { registerBlocks } from "./blocks";
 
 let client: LanguageClient | undefined;
+/** The language client writes here; "Gamey" stays plain text for command output. */
+let serverLog: vscode.LogOutputChannel;
 
 const selector = [{ scheme: "file", language: "yaml", pattern: "**/recipes/**/*.yml" }];
 
 export async function activate(context: vscode.ExtensionContext) {
   setOutput(vscode.window.createOutputChannel("Gamey"));
+  serverLog = vscode.window.createOutputChannel("Gamey Language Server", { log: true });
+  context.subscriptions.push(serverLog);
   registerSidebar(context);
   registerBlocks(context, () => client);
   context.subscriptions.push(
@@ -58,7 +62,7 @@ async function start(context: vscode.ExtensionContext) {
   const config = vscode.workspace.getConfiguration("gamey");
   const options: LanguageClientOptions = {
     documentSelector: selector,
-    outputChannel: output,
+    outputChannel: serverLog,
     initializationOptions: { checkCode: config.get<boolean>("checkCode", true) },
     synchronize: { fileEvents: vscode.workspace.createFileSystemWatcher("**/recipes/**/*.yml") },
     middleware: {
