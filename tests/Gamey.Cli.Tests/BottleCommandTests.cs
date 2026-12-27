@@ -16,7 +16,7 @@ public class BottleCommandTests : CliTestBase
         Assert.Contains("nothing changed", (await Ok("bottle", "refresh", "my-game")).Out);
         Assert.Contains("Ready", (await Ok("bottle", "init", "my-game")).Out, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("nothing to verify", (await Ok("bottle", "verify", "my-game")).Out);
-        await Ok("bottle", "recreate", "my-game");
+        await Ok("bottle", "recreate", "my-game", "--yes");
         await Ok("bottle", "delete", "my-game", "--yes");
         Assert.Contains("No bottles yet", (await Ok("bottle", "list")).Out);
     }
@@ -36,6 +36,32 @@ public class BottleCommandTests : CliTestBase
             Assert.Empty(Service().List());
         }
         finally { Console.SetIn(stdin); }
+    }
+
+    [Fact]
+    public async Task Recreate_asks_before_it_wipes()
+    {
+        await Bottle();
+        var game = Path.Combine(Service().Get("g").Layout.DriveC, "Game", "Game.exe");
+        Directory.CreateDirectory(Path.GetDirectoryName(game)!);
+        File.WriteAllText(game, "");
+        var stdin = Console.In;
+        try
+        {
+            foreach (var answer in new[] { "n\n", "\n", "" })   // no, just Enter, nobody there to answer
+            {
+                Console.SetIn(new StringReader(answer));
+                var r = await Gamey("bottle", "recreate", "g");
+                Assert.Equal(1, r.Exit);
+                Assert.Contains("nothing was changed", r.Out);
+                Assert.True(File.Exists(game));
+            }
+            Console.SetIn(new StringReader("yes\n"));
+            await Ok("bottle", "recreate", "g");
+            Assert.False(File.Exists(game));
+        }
+        finally { Console.SetIn(stdin); }
+        Assert.DoesNotContain("[y/N]", (await Fails("no bottle called 'nope'", "bottle", "recreate", "nope")).Out);
     }
 
     [Fact]

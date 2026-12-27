@@ -78,7 +78,8 @@ internal static class HelpCatalog
             },
             new("bottle recreate", "<bottle>", "start a bottle over: WIPES what is installed in it")
             {
-                Details = "Deletes the Windows part with everything installed in it, without asking, and sets it up again. Mods and snapshots are kept. To only take recipe changes, use  gamey bottle refresh.",
+                Details = "Asks first. Deletes the Windows part with everything installed in it and sets it up again. Mods and snapshots are kept. To only take recipe changes, use  gamey bottle refresh.",
+                Options = [("--yes", "don't ask")],
                 Examples = ["gamey bottle recreate overwatch-2-steam"],
             },
             new("bottle delete", "<bottle>", "delete a bottle and everything in it")

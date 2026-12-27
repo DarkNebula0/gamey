@@ -536,7 +536,7 @@ export function registerSidebar(context: vscode.ExtensionContext) {
   bottleTask("gamey.bottle.init", "Set up Wine for", (s) => ["bottle", "init", s]);
   bottleTask("gamey.bottle.setup", "Run setup steps of", (s) => ["bottle", "setup", s]);
   bottleTask("gamey.bottle.verify", "Verify", (s) => ["bottle", "verify", s]);
-  bottleTask("gamey.bottle.recreate", "Recreate", (s) => ["bottle", "recreate", s],
+  bottleTask("gamey.bottle.recreate", "Recreate", (s) => ["bottle", "recreate", s, "--yes"],
     "Recreate {b}? This wipes its Wine prefix, including installed games. Its own features and debug tags are kept.");
   bottleTask("gamey.engine.build", "Build engine for", (s) => ["engine", "build", "--bottle", s], undefined, "Building the engine");
   bottleTask("gamey.bottle.warmup", "Shader warm-up", (s) => ["warmup", "ensure", s], undefined, "The shader warm-up");

@@ -57,7 +57,13 @@ internal static class BottleCommands
                 Console.WriteLine($"Installer finished. Start the program with:  gamey start {c.Pos(2, "bottle name")}");
                 return steps.Any(x => x.ExitCode is > 0) ? 1 : 0;
             }
-            case "recreate": return PrintWithNext(c, service, await service.RecreateAsync(c.Pos(2, "bottle name")));
+            case "recreate":
+            {
+                var name = c.Pos(2, "bottle name");
+                service.Get(name);   // a wrong name is said before the question
+                if (!Confirmed(c, $"Start '{name}' over? This deletes everything installed in it (mods and the shared Steam are kept).")) return 1;
+                return PrintWithNext(c, service, await service.RecreateAsync(name));
+            }
             case "refresh":
             {
                 var refreshed = await service.RefreshAsync(c.Pos(2, "bottle name"), c.Cancel);
@@ -91,17 +97,24 @@ internal static class BottleCommands
             case "delete":
             {
                 var name = c.Pos(2, "bottle name");
-                if (!c.Has("--yes"))
-                {
-                    Console.Write($"Delete bottle '{name}' and everything in it (including mods)? [y/N] ");
-                    if (!string.Equals(Console.ReadLine()?.Trim(), "y", StringComparison.OrdinalIgnoreCase)) { Console.WriteLine("Cancelled."); return 1; }
-                }
+                service.Get(name);
+                if (!Confirmed(c, $"Delete bottle '{name}' and everything in it (including mods)?")) return 1;
                 service.Delete(name);
                 Console.WriteLine($"Deleted '{name}'.");
                 return 0;
             }
             default: return Cli.Incomplete(c);
         }
+    }
+
+    /// <summary>Asks before something is lost. Only a clear yes counts; --yes answers it beforehand.</summary>
+    private static bool Confirmed(CliContext c, string question)
+    {
+        if (c.Has("--yes")) return true;
+        Console.Write(question + " [y/N] ");
+        if (Console.ReadLine()?.Trim().ToLowerInvariant() is "y" or "yes") return true;
+        Console.WriteLine("Cancelled, nothing was changed.");
+        return false;
     }
 
     public static void PrintRefresh(BottleService.RefreshResult r)
