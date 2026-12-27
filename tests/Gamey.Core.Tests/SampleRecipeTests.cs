@@ -56,6 +56,37 @@ public class SampleRecipeTests
         var steam = new RecipeResolver(root).Resolve(File.ReadAllText(Path.Combine(root, "overwatch-steam.yml")), Path.Combine(root, "overwatch-steam.yml"));
         Assert.NotEqual(steam.EngineFingerprint, r.EngineFingerprint);
     }
+
+    [Fact]
+    public void The_sdl_engine_is_the_plain_one_plus_sdl()
+    {
+        // one file is a copy of the other: a fix to one has to reach the other
+        string[] Lines(string engine) => File.ReadAllLines(Path.Combine(RecipesRoot(), "engines", engine + ".yml"))
+            .SkipWhile(l => !l.StartsWith("author:")).ToArray();
+        var plain = Lines("cx-wine-26.3");
+        var sdl = Lines("cx-wine-26.3-sdl").ToList();
+        var start = sdl.FindIndex(l => l.StartsWith("  - name: sdl2"));
+        var end = sdl.FindIndex(start + 1, l => l.StartsWith("  - name: "));
+        sdl.RemoveRange(start, end - start);
+        Assert.Equal(plain, sdl.Where(l => !l.Contains("--with-sdl") && !l.Contains("SDL2_CFLAGS") && !l.Contains("SDL2_LIBS") && !l.Contains("SONAME_LIBSDL2"))
+            .Select(l => l.Replace("|SDL2)|HAVE_SDL_H\"", ")\"")));
+    }
+
+    [Fact]
+    public void Dmc5_keeps_the_d3dmetal_shim_when_a_bottle_switches_the_controller_on()
+    {
+        var file = Path.Combine(RecipesRoot(), "dmc5-steam.yml");
+        var resolver = new RecipeResolver(RecipesRoot());
+        Assert.Equal("{native:d3dm-pso-shim}", resolver.Resolve(File.ReadAllText(file), file).Get("environment.DYLD_INSERT_LIBRARIES"));
+
+        var r = resolver.Resolve(File.ReadAllText(file), file, [new FeatureUse { Name = "controller", Options = ["ds4"] }]);
+        Assert.False(r.HasErrors);
+        const string both = "{native:d3dm-pso-shim}:{bottle}/nokcandu/nokcandu-rawmouse.dylib";
+        var s = Gamey.Core.Bottles.BottleSettings.From(r);
+        Assert.Equal(both, s.Environment["DYLD_INSERT_LIBRARIES"]);
+        Assert.Equal(both, s.Registry[@"HKCU\Environment"]["DYLD_INSERT_LIBRARIES"].Data);
+        Assert.Contains("wine-controller-emulation", r.Patches.Select(p => p.Name));
+    }
 }
 
 public class TemplateTests

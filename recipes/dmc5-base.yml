@@ -3,12 +3,12 @@
 #  Capcom's RE Engine game, DirectX 12 on D3DMetal.
 # ─────────────────────────────────────────────────────────────
 name: Devil May Cry 5 – shared setup
-description: Metal graphics, GPU timestamps, raw mouse input, Nokcandu controller support and Game Mode for Devil May Cry 5.
+description: Metal graphics, GPU timestamps, raw mouse input and Game Mode for Devil May Cry 5.
 author: Gamey
 kind: recipe
 protocol: 1
 
-engine: cx-wine-26.3-sdl
+engine: cx-wine-26.3-sdl   # SDL2, so a bottle can switch on the controller feature
 
 game_program: DevilMayCry5.exe
 graphics_api: dx12
@@ -31,4 +31,3 @@ uses:
   - feature: object-directory-fix
   - feature: msync-fixes
   - feature: command-q
-  - feature: controller
