@@ -30,7 +30,7 @@ public sealed class ControllerHelperTests : IDisposable
     public void Missing_app_stops_the_start_with_install_instructions()
     {
         var ex = Assert.Throws<BottleException>(() => ControllerHelper.Prepare(Layout, Settings(), UserHome, Apps));
-        Assert.Contains("brew install", ex.Message);
+        Assert.Contains("Nokcanlaunch", ex.Message);
     }
 
     [Fact]
@@ -148,7 +148,7 @@ public class ControllerBottleTests : BottleTestBase
         var b = await s.CreateAsync("pad", "pad");
         Assert.Equal(BottleStatus.Failed, b.Status);
         Assert.Empty(Wine.Commands);
-        Assert.Contains("brew install", File.ReadAllText(b.Layout.InitLog));
+        Assert.Contains("Nokcanlaunch", File.ReadAllText(b.Layout.InitLog));
 
         Assert.Equal(BottleStatus.Ready, (await Pads().InitializeAsync("pad")).Status);
     }
@@ -185,5 +185,82 @@ public class ControllerBottleTests : BottleTestBase
         Directory.Delete(ControllerHelper.StateDir(b.Layout), true);
         Assert.Equal(0, await s.StopAsync("pad"));
         Assert.False(Wine.Commands[^1].Env.ContainsKey("DYLD_INSERT_LIBRARIES"));
+    }
+}
+
+/// <summary>The controller switch of the app, with the shipped recipes.</summary>
+public class ControllerSwitchTests : BottleTestBase
+{
+    [Theory]
+    [InlineData("pragmata-steam")]
+    [InlineData("dmc5-steam")]
+    [InlineData("overwatch-battlenet")]
+    [InlineData("endfield-gryphlink")]
+    public async Task On_and_off_leaves_the_bottle_as_it_was(string recipe)
+    {
+        var s = Service();
+        var before = (await s.CreateAsync("mine", recipe)).Config.Settings;
+        Assert.Equal(new ControllerState(false, false, true, true), s.ControllerOf("mine"));
+
+        var b = await s.SetControllerAsync("mine", true);
+        Assert.Equal((BottleStatus.Ready, "cx-wine-26.3-sdl"), (b.Status, b.Config.Settings.Engine));
+        Assert.Equal(new ControllerState(true, false, true, true), s.ControllerOf("mine"));
+        Assert.Equal(before.Environment, b.Config.Settings.Environment);       // only the engine: nothing is loaded into the game
+        Assert.Equal(before.Patches.Select(p => p.Name), b.Config.Settings.Patches.Select(p => p.Name));
+
+        b = await s.SetControllerAsync("mine", false);
+        Assert.Equal(("cx-wine-26.3", before.EngineFingerprint), (b.Config.Settings.Engine, b.Config.Settings.EngineFingerprint));
+        Assert.Empty(b.Config.ExtraFeatures);
+    }
+
+    [Fact]
+    public async Task A_missing_engine_is_known_before_anything_changes()
+    {
+        await Service().CreateAsync("mine", "pragmata-steam");
+        Assert.Equal(new ControllerState(false, false, true, false), Service(wineAvailable: false).ControllerOf("mine"));
+    }
+
+    [Fact]
+    public async Task Off_also_takes_nokcandus_helper_out_of_the_registry()
+    {
+        var helper = ControllerHelper.HelperIn(Path.Combine(Home, "mac", "Applications", "Nokcanlaunch.app"));   // its home since 0.17
+        Directory.CreateDirectory(Path.GetDirectoryName(helper)!);
+        File.WriteAllText(helper, "helper");
+        var s = Service();
+        s.AppFolders = (Path.Combine(Home, "mac"), Path.Combine(Home, "no-apps"));
+        await s.CreateAsync("mine", "dmc5-steam");
+        await s.AddFeatureAsync("mine", "controller", ["ds4"]);
+        Assert.Equal(BottleStatus.Ready, (await s.InitializeAsync("mine")).Status);
+        Assert.Equal(new ControllerState(true, false, true, true), s.ControllerOf("mine"));
+
+        Directory.Delete(Path.Combine(Home, "mac"), true);                     // the app is gone: the bottle's copy goes on working
+        Assert.Equal(BottleStatus.Ready, (await s.InitializeAsync("mine")).Status);
+
+        var commands = Wine.Commands.Count;
+        var b = await s.SetControllerAsync("mine", false);
+        Assert.Empty(b.Config.ExtraFeatures);
+        Assert.DoesNotContain("nokcandu", b.Config.Settings.Environment["DYLD_INSERT_LIBRARIES"]);
+        // else games a launcher starts would go on loading the helper
+        Assert.Contains(Wine.Commands.Skip(commands), c => c.Args is ["reg", "delete", @"HKCU\Environment", "/v", "DYLD_INSERT_LIBRARIES", "/f"]);
+    }
+
+    [Fact]
+    public async Task Engines_that_always_or_never_can_have_no_switch()
+    {
+        WriteRecipe("never", "name: Never\nengine: wine-12.0-rc1-arm64\n");
+        WriteRecipe("always", "name: Always\nengine: cx-wine-26.3-sdl\n");
+        var s = Service();
+        await s.CreateAsync("one", "never");
+        await s.CreateAsync("two", "always");
+        Assert.False(s.ControllerOf("one").Possible);
+        Assert.Equal(new ControllerState(true, true, true, true), s.ControllerOf("two"));
+    }
+
+    [Fact]
+    public void The_connected_controller_is_found_by_its_name()
+    {
+        const string keyboard = "{\"Product\":\"Apple Internal Keyboard\",\"PrimaryUsage\":6,\"PrimaryUsagePage\":1}\n{\"PrimaryUsage\":5,\"PrimaryUsagePage\":65280,\"Product\":\"PMU tdie1\"}\n";
+        Assert.Null(Controllers.NameIn(keyboard));
+        Assert.Equal("Stadia", Controllers.NameIn(keyboard + "not json\n{\"PrimaryUsagePage\":1,\"PrimaryUsage\":5,\"Product\":\"Stadia\"}\n"));
     }
 }

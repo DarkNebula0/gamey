@@ -18,6 +18,9 @@ scope: generic
 needs_engine:
   - controller-emulation
 
+swaps_engine:   # the same engine with SDL2, only for bottles that switch this on
+  cx-wine-26.3: cx-wine-26.3-sdl
+
 patches:
   - patch: wine-controller-emulation
 

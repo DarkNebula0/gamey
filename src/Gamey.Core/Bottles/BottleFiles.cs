@@ -25,6 +25,8 @@ public sealed class BottleConfig
     public string Recipe { get; set; } = "";
     /// <summary>The game (recipes/games/&lt;id&gt;.yml) this bottle was installed for, if it came from the Library.</summary>
     public string? Game { get; set; }
+    /// <summary>The tested recipe version (a git commit) this bottle stays on; empty: it follows the newest recipes. See <see cref="RecipeHistory"/>.</summary>
+    public string? RecipeCommit { get; set; }
     public string Status { get; set; } = BottleStatus.Created;
     public string Created { get; set; } = "";
     public string? Recreated { get; set; }

@@ -73,6 +73,7 @@ A feature may use every recipe body key (`uses`, `wine`, `environment`, `dll_ove
 | `extends` | `<feature> [range]` | A base feature applied first (features only). |
 | `scope` | `generic`, or mapping (§5) (**required** by style tests) | What the fix is for. |
 | `needs_engine` | list of text | Abilities the Wine must have. |
+| `swaps_engine` | `{ <engine>: <engine> }` | Takes a variant of the recipe's engine (e.g. one with SDL2) in bottles that use the feature. |
 | `conflicts` | list of feature names | Can't be combined. |
 | `patches` | list of `- patch: <name>` | Wine source patches; make Gamey build a special engine. |
 | `tests` | list of test names | Check tests that prove it (`gamey bottle verify`). |

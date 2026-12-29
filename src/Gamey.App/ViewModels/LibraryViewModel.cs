@@ -153,7 +153,6 @@ public partial class LibraryViewModel : ViewModelBase
         {
             RecipeOrigin.Managed => "Recipes: Gamey's own copy" + (File.Exists(System.IO.Path.Combine(where.Path, "..", ".git", "FETCH_HEAD"))
                 ? $", checked {Ago(File.GetLastWriteTimeUtc(System.IO.Path.Combine(where.Path, "..", ".git", "FETCH_HEAD")))}" : ""),
-            RecipeOrigin.Bundled => "Recipes: the ones that came with Gamey",
             RecipeOrigin.Checkout => $"Recipes: your checkout ({where.Path})",
             RecipeOrigin.Environment => $"Recipes: your folder ({where.Path})",
             _ => $"Recipes: {where.Path}",
@@ -406,7 +405,7 @@ public partial class LibraryViewModel : ViewModelBase
             if (mine.FirstOrDefault(b => b.Status == BottleStatus.NeedsRuntime) is { } waiting)
             {
                 void Say(string m) => Avalonia.Threading.Dispatcher.UIThread.Post(() => Message = m);
-                var done = await Task.Run(() => Library.GetRuntimesAsync(service, _recipesRoot, waiting, Say));
+                var done = await Task.Run(() => Library.GetRuntimesAsync(service, waiting, Say));
                 Message = DescribeResult(done);
                 return;
             }

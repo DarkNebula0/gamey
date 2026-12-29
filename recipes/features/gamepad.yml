@@ -1,0 +1,16 @@
+# ─────────────────────────────────────────────────────────────
+#  Game controllers
+#  Takes the engine with SDL2 instead of the plain one: Wine then shows every controller SDL knows to the game as an Xbox
+#  controller (XInput, with vibration). Nothing is loaded into the game and no other app is needed.
+#  Use:  the "Controller" switch on the game's page, or  gamey bottle feature add <bottle> gamepad
+# ─────────────────────────────────────────────────────────────
+name: Game controllers
+description: Lets the game be played with a controller, which it sees as an Xbox controller.
+author: Gamey
+kind: feature
+protocol: 1
+version: 1
+scope: generic
+
+swaps_engine:
+  cx-wine-26.3: cx-wine-26.3-sdl

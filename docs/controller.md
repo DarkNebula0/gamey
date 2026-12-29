@@ -1,6 +1,20 @@
-# Controller input (feature `controller`)
+# Controllers
 
-Opt-in controller support through [Nokcandu](https://github.com/seastwood/Nokcandu) (GPL-3.0; Gamey doesn't ship or build it).
+## The switch (feature `gamepad`)
+
+The switch **Controller** on a game's page, or `gamey bottle feature add <bottle> gamepad`. It takes the SDL2 variant of the engine
+(`swaps_engine`: `cx-wine-26.3` → `cx-wine-26.3-sdl`) and nothing else: Wine shows every controller SDL knows to the game as an Xbox
+controller (XInput) and passes vibration on. No other app is needed and nothing is loaded into the game. If that engine isn't there yet,
+the app asks, builds it first and only then switches over. Native ARM64 engines have no such variant yet, so there the switch is missing.
+
+Checked on 2026-12-29 with a simulated SDL controller and an XInput test program: buttons and stick arrive; with the plain engine there is no controller.
+Not yet played with a real one.
+
+# Nokcandu's helper (feature `controller`)
+
+For profiles, remapping, and the controller shown as a DualShock 4 or Switch Pro, through [Nokcandu](https://github.com/seastwood/Nokcandu) (GPL-3.0; Gamey doesn't ship or build it).
+Since Nokcandu 0.17 the helper is no longer in Nokcandu.app but in [Nokcanlaunch](https://github.com/seastwood/Nokcanlaunch); Gamey looks in both.
+A bottle that has a copy keeps working without either. The helper is loaded into the game: don't use it with an anti-cheat.
 
 ```yaml
 uses:
@@ -9,7 +23,7 @@ uses:
 ```
 or for one bottle: `gamey bottle feature add <bottle> controller --option ds4`
 
-No shipped recipe switches it on: it needs Nokcandu.app. Devil May Cry 5 already uses the engine with SDL2, so there one bottle can have it:
+No shipped recipe switches it on. Like `gamepad` it takes the SDL2 engine by itself:
 ```
 gamey bottle feature add <bottle> controller
 gamey engine build --bottle <bottle>     # the feature brings a Wine patch, so this bottle gets an engine build of its own

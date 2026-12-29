@@ -21,8 +21,8 @@ public class StorageTests : IDisposable
     {
         var store = new SettingsStore(_dir);
         Assert.Null(store.Load().Home);
-        store.Save(new GameySettings { Home = "/Volumes/CoveBuild/Gamey" });
-        Assert.Equal("/Volumes/CoveBuild/Gamey", new SettingsStore(_dir).Load().Home);
+        store.Save(new GameySettings { Home = "/Volumes/Games/Gamey" });
+        Assert.Equal("/Volumes/Games/Gamey", new SettingsStore(_dir).Load().Home);
     }
 
     [Fact]
@@ -130,5 +130,18 @@ public class StorageTests : IDisposable
         Assert.False(string.IsNullOrEmpty(v.FileSystem));
         Assert.True(v.Writable);
         Assert.Empty(StorageLocation.Problems(Path.Combine(_dir, "Gamey")).Where(p => p.Contains("read-only")));
+    }
+
+    [Fact]
+    public void Only_drives_a_person_can_use_are_offered()
+    {
+        Assert.Equal(["/Volumes/Games", "/Volumes/My (old) Drive"], StorageLocation.ParseMounts("""
+            /dev/disk3s1s1 on / (apfs, sealed, local, read-only, journaled)
+            /dev/disk3s3 on /Volumes/Recovery (apfs, local, journaled, nobrowse)
+            //me@Tower._smb._tcp.local/Data on /Volumes/Data (smbfs, nodev, nosuid, mounted by me)
+            /dev/disk9s1 on /Volumes/Some Installer (hfs, local, nodev, nosuid, read-only, noowners)
+            /dev/disk7s1 on /Volumes/Games (apfs, local, nodev, nosuid, journaled, noowners)
+            /dev/disk8s1 on /Volumes/My (old) Drive (apfs, local, nodev, nosuid, journaled)
+            """));
     }
 }

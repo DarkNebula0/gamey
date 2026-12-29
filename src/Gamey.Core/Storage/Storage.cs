@@ -15,6 +15,8 @@ public sealed class GameySettings
     public string? RecipeSource { get; set; }
     /// <summary>The branch of that repository (empty: main).</summary>
     public string? RecipeBranch { get; set; }
+    /// <summary>The app gets recipe updates by itself when it starts.</summary>
+    public bool? AutoUpdate { get; set; }
     /// <summary>The Apple signing identity ARM64 engines are signed with (e.g. "Apple Development: …"). Yours, never in a recipe.</summary>
     public string? CodesignIdentity { get; set; }
     /// <summary>Path of a provisioning profile that grants com.apple.developer.cross-architecture-support (ARM64 engines).</summary>
@@ -115,6 +117,26 @@ public static class StorageLocation
             return string.IsNullOrEmpty(existing) ? null : new DriveInfo(existing).AvailableFreeSpace;
         }
         catch (Exception ex) when (ex is IOException or ArgumentException or UnauthorizedAccessException) { return null; }
+    }
+
+    /// <summary>
+    /// The drives a person would call a drive: mounted in /Volumes, connected to this Mac and shown in the Finder. macOS's own
+    /// hidden volumes (Recovery) and network folders are left out.
+    /// </summary>
+    public static IReadOnlyList<string> ExternalDrives() => ParseMounts(Proc.Run("/sbin/mount", []).Stdout);
+
+    /// <summary>Lines like "/dev/disk7s1 on /Volumes/Games (apfs, local, nodev, journaled)".</summary>
+    public static IReadOnlyList<string> ParseMounts(string mount)
+    {
+        var drives = new List<string>();
+        foreach (var line in mount.Split('\n'))
+        {
+            var (at, open) = (line.IndexOf(" on /Volumes/", StringComparison.Ordinal), line.LastIndexOf(" (", StringComparison.Ordinal));
+            if (at < 0 || open < at) continue;
+            var flags = line[(open + 2)..].TrimEnd(')', '\r', ' ').Split(',', StringSplitOptions.TrimEntries);
+            if (flags.Contains("local") && !flags.Contains("nobrowse") && !flags.Contains("read-only")) drives.Add(line[(at + " on ".Length)..open]);
+        }
+        return drives;
     }
 
     /// <summary>Everything that would make this folder a bad home. Empty means fine.</summary>

@@ -41,7 +41,7 @@ public sealed partial class RecipeResolver
             }
         }
 
-        var choice = ctx.EngineChoice;
+        var choice = ctx.EngineChoice is { } own && ctx.EngineSwaps.TryGetValue(own.Name, out var variant) ? variant : ctx.EngineChoice;
         var needsEngine = res.Patches.Count > 0 || ctx.NeededCaps.Count > 0;
         if (choice is null)
         {

@@ -8,7 +8,7 @@ author: Gamey
 kind: recipe
 protocol: 1
 
-engine: cx-wine-26.3-sdl   # SDL2, so a bottle can switch on the controller feature
+engine: cx-wine-26.3
 
 game_program: DevilMayCry5.exe
 graphics_api: dx12

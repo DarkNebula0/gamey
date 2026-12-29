@@ -34,7 +34,7 @@ public static class KeyHints
     private static Dictionary<string, string[]> Places => new()
     {
         ["@recipe"] = ["name", "description", "author", "kind", "wip", "engine", "game_program", "game_engine", "graphics_api", "uses", "shader_warmup", "wine", "environment", "dll_overrides", "registry", "files", "processes", "setup", "launch", "scripts"],
-        ["@feature"] = ["name", "description", "author", "kind", "version", "scope", "extends", "uses", "needs_engine", "conflicts", "patches", "tests", "native", "wine_dlls", "debug", "options", "wine", "environment", "dll_overrides", "registry", "files", "processes", "setup", "launch", "scripts"],
+        ["@feature"] = ["name", "description", "author", "kind", "version", "scope", "extends", "uses", "needs_engine", "swaps_engine", "conflicts", "patches", "tests", "native", "wine_dlls", "debug", "options", "wine", "environment", "dll_overrides", "registry", "files", "processes", "setup", "launch", "scripts"],
         ["native"] = ["name", "language", "output", "arch", "file", "install", "source"],
         ["shader-warmup"] = ["extractor", "game", "data", "blocks", "version", "jobs", "tiers"],
         ["wine-dll"] = ["name", "from", "unix"],
@@ -128,6 +128,7 @@ public static class KeyHints
         ["native"] = "Small programs this feature brings as C source (name, arch, source: |): a Mac library (default) or, with output: exe, a Windows program (file: steam.exe; install: C:\\windows\\system32 copies it into the bottle before every start). Gamey builds them when the bottle is made or refreshed; use the result in settings as {native:<name>} (a Mac path) or {native-win:<name>} (the Windows path of an exe).",
         ["wine_dlls"] = "Wine DLLs this feature makes available under another name, in its bottles only (name, from, unix). Gamey links them into {mods}/wine-dlls before each start; point WINEDLLPATH at \"{engine}/lib/wine:{mods}/wine-dlls\".",
         ["needs_engine"] = "Abilities the Wine must have for this feature to work.",
+        ["swaps_engine"] = "Which engine this feature takes instead of which, e.g. cx-wine-26.3: cx-wine-26.3-sdl. For a feature that needs a variant of the recipe's engine; other engines stay as they are.",
         ["conflicts"] = "Features that can't be used together with this one.",
         ["registry.*"] = "A Windows registry value set when the bottle is created.",
         ["processes"] = "Per-program overrides, by file name: a program a launcher starts can be started through a wrapper program instead (wrap: a Windows path, wrap_args: its arguments), without touching game or launcher files. Needs the engine patch wine-kernelbase-wrap-game-program. {game_program} may be used as the name. A recipe overrides a feature by writing the same program name.",

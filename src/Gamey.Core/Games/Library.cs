@@ -60,9 +60,9 @@ public static class Library
     }
 
     /// <summary>Gets the runtimes a bottle is waiting for (opens the download link, waits for the file, imports it), then finishes setting the bottle up.</summary>
-    public static async Task<Bottle> GetRuntimesAsync(BottleService service, string recipesRoot, Bottle bottle, Action<string>? status = null, CancellationToken ct = default)
+    public static async Task<Bottle> GetRuntimesAsync(BottleService service, Bottle bottle, Action<string>? status = null, CancellationToken ct = default)
     {
-        var fetcher = new Engines.RuntimeFetcher(service.Home, recipesRoot);
+        var fetcher = new Engines.RuntimeFetcher(service.Home, service.RootFor(bottle.Config));
         foreach (var r in fetcher.Missing(bottle.Config.Settings.Runtimes))
             await fetcher.GetAsync(r.Name, r.Version, status, ct).ConfigureAwait(false);
         status?.Invoke("Setting up the bottle…");
@@ -92,6 +92,15 @@ public static class Library
         if (EnginePrerequisites(service, bottle).FirstOrDefault(p => p.Blocks) is { } missing)
             throw new BottleException($"Before the engine can be built: {missing.Title}. {missing.Detail}");
 
+        await BuildEngineAsync(service.Home, resolved, progress, ct).ConfigureAwait(false);
+        var steps = Engines.EngineBuilder.StepCount(resolved);
+        progress?.Report(new EngineBuildUpdate(steps, steps, "Setting up the bottle", null));
+        return await service.InitializeAsync(bottle.Slug, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>Builds a resolved recipe's engine, without any bottle (the first start builds one before there is a game).</summary>
+    public static async Task BuildEngineAsync(string home, Recipes.ResolveResult resolved, IProgress<EngineBuildUpdate>? progress = null, CancellationToken ct = default)
+    {
         var total = Engines.EngineBuilder.StepCount(resolved);
         var done = 0;
         var step = "";
@@ -104,17 +113,35 @@ public static class Library
             }
             progress?.Report(new EngineBuildUpdate(done, total, step, p.Event == "line" ? p.Line : null));
         });
-        try { await new Engines.EngineBuilder(service.Home).BuildAsync(resolved, new Engines.BuildOptions(), relay, ct).ConfigureAwait(false); }
+        try { await new Engines.EngineBuilder(home).BuildAsync(resolved, new Engines.BuildOptions(), relay, ct).ConfigureAwait(false); }
         catch (Engines.EngineBuildException ex)
         {
             throw new BottleException($"Building the engine failed: {ex.Message}" + (ex.LogFile is null ? "" : $"\nDetails: {ex.LogFile}"));
         }
-        progress?.Report(new EngineBuildUpdate(total, total, "Setting up the bottle", null));
-        return await service.InitializeAsync(bottle.Slug, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Takes a new or unfinished bottle all the way to ready: gets Apple's files, builds the engine, sets Wine up, whichever
+    /// of these it still waits for. Safe to repeat; a cancelled run continues where it stopped.
+    /// </summary>
+    public static async Task<Bottle> FinishAsync(BottleService service, Bottle bottle, IProgress<EngineBuildUpdate>? progress = null, Action<string>? status = null, CancellationToken ct = default)
+    {
+        for (var round = 0; round < 4 && bottle.Status != BottleStatus.Ready; round++)
+        {
+            ct.ThrowIfCancellationRequested();
+            bottle = bottle.Status switch
+            {
+                BottleStatus.NeedsRuntime => await GetRuntimesAsync(service, bottle, status, ct).ConfigureAwait(false),
+                BottleStatus.NeedsEngine => await BuildEngineAsync(service, bottle, progress, ct).ConfigureAwait(false),
+                _ => await service.InitializeAsync(bottle.Slug, ct).ConfigureAwait(false),
+            };
+            if (bottle.Status == BottleStatus.Failed) throw new BottleException($"Setting up '{bottle.Config.Name}' didn't work. Details: {bottle.Layout.InitLog}");
+        }
+        return bottle.Status == BottleStatus.Ready ? bottle : throw new BottleException($"'{bottle.Config.Name}' couldn't be finished (it is still {bottle.Status}).");
     }
 
     /// <summary>Makes a bottle for the game with the chosen install (default: the first). Throws BottleException with a plain message.</summary>
-    public static async Task<Bottle> InstallAsync(BottleService service, GameDefinition game, string? via, CancellationToken ct = default)
+    public static async Task<Bottle> InstallAsync(BottleService service, GameDefinition game, string? via, CancellationToken ct = default, string? recipeCommit = null)
     {
         var install = game.Pick(via) ?? throw new BottleException(
             via is null ? $"'{game.Title}' has no way to install it yet."
@@ -125,7 +152,7 @@ public static class Library
         var name = baseName;
         var taken = service.List().Select(b => b.Slug).ToHashSet();
         for (var i = 2; taken.Contains(BottleService.Slugify(name)); i++) name = $"{baseName} {i}";
-        return await service.CreateAsync(name, install.Recipe, ct, game.Id).ConfigureAwait(false);
+        return await service.CreateAsync(name, install.Recipe, ct, game.Id, recipeCommit).ConfigureAwait(false);
     }
 }
 

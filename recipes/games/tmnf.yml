@@ -9,6 +9,6 @@ protocol: 1
 wip: "native Apple silicon Wine with FEX-Emu and mtld3d (Direct3D 9 on Metal): runs a race at 100-300 fps; fullscreen and physics checks still open."
 
 installs:
-  - name: Apple silicon
+  - name: Nadeo
     recipe: tmnf-standalone
     description: Nadeo's official free installer on native Apple silicon Wine (FEX-Emu, mtld3d). Building it needs an Apple developer account.

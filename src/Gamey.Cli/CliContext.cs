@@ -13,7 +13,7 @@ internal sealed class CliContext(string[] args, CancellationToken cancel = defau
     public string[] Args { get; } = args;
     public CancellationToken Cancel { get; } = cancel;
     public SettingsStore Settings { get; init; } = new();
-    public string Recipes { get => _recipes ??= RecipeLocation.Find().Path; init => _recipes = value; }
+    public string Recipes { get => _recipes ??= RecipeLocation.Find() is { Missing: false } r ? r.Path : throw new BottleException("The recipes aren't on this Mac yet. Get them with:  gamey recipe update"); init => _recipes = value; }
 
     /// <summary>Makes the bottle service from the storage folder and the recipes folder. Tests put a fake Wine in here.</summary>
     public Func<string, string, BottleService> MakeService { get; init; } = (home, recipes) => new BottleService(home, recipes, new ProcessWineRunner());

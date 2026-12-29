@@ -321,6 +321,14 @@ public sealed partial class RecipeResolver
                     ctx.PatchRequests.Add(new PatchReq { Name = name, RequestedBy = $"feature '{feature}'", File = path, Line = Line(item), Node = child, BottleFeature = ctx.BottleFeature });
                 }
         }
+        if (Child(root, "swaps_engine") is { } swaps)
+        {
+            if (swaps is not YamlMappingNode map) Report(ctx, node, Severity.Error, "'swaps_engine' says which engine to take instead of which.", path, Line(swaps), "Write it as:\n    swaps_engine:\n      cx-wine-26.3: cx-wine-26.3-sdl");
+            else
+                foreach (var (from, to) in map.Children)
+                    if (from is YamlScalarNode { Value: { Length: > 0 } a } && to is YamlScalarNode { Value: { Length: > 0 } b }) ctx.EngineSwaps[a] = (b, path, Line(from));
+                    else Report(ctx, node, Severity.Error, "Each entry under 'swaps_engine' is an engine and the one to take instead.", path, Line(from));
+        }
         foreach (var (key, list) in new[] { ("needs_engine", true), ("conflicts", false) })
             if (Child(root, key) is { } n)
             {

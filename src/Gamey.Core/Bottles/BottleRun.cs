@@ -55,7 +55,7 @@ public sealed partial class BottleService
         var wine = options.WineOverride ?? _locator.Locate(settings.Wine.Program, settings.Wine.Version, built, usesEngine)
             ?? throw new BottleException("Wine for this bottle was not found. Build the engine or set GAMEY_WINE.");
         if (options.WineOverride is null && built is not null && wine == built)
-            wine = await EngineOverlay.EnsureAsync(Home, _recipesRoot, wine, settings.Runtimes, ct).ConfigureAwait(false);
+            wine = await EngineOverlay.EnsureAsync(Home, RootFor(bottle.Config), wine, settings.Runtimes, ct).ConfigureAwait(false);
         if (new NativeBuilder(Home).Missing(settings.Native) is { Count: > 0 } missing)
             throw new BottleException($"'{bottle.Config.Name}' needs {string.Join(", ", missing.Select(m => $"'{m.Name}' (feature {m.Feature})"))}, which isn't built. Run:  gamey bottle refresh {bottle.Slug}");
 
@@ -135,7 +135,7 @@ public sealed partial class BottleService
     private async Task<string?> PutFilesInPlaceAsync(LaunchPlan plan, CancellationToken ct)
     {
         var (layout, settings) = (plan.Bottle.Layout, plan.Settings);
-        await RuntimeOverlay.ApplyAsync(Home, _recipesRoot, layout, settings.Runtimes, ct).ConfigureAwait(false);
+        await RuntimeOverlay.ApplyAsync(Home, RootFor(plan.Bottle.Config), layout, settings.Runtimes, ct).ConfigureAwait(false);
         RecipeFiles.Apply(layout, settings, plan.Wine, Home);
         WineDllLinks.Apply(layout, plan.Wine, settings, Home);
         return PrepareController(layout, settings);

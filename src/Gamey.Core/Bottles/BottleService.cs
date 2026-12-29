@@ -50,14 +50,14 @@ public sealed partial class BottleService
 
     // ---------------------------------------------------------------- create
 
-    public async Task<Bottle> CreateAsync(string name, string recipeId, CancellationToken ct = default, string? game = null)
+    public async Task<Bottle> CreateAsync(string name, string recipeId, CancellationToken ct = default, string? game = null, string? recipeCommit = null)
     {
         var slug = Slugify(name);
         if (slug.Length == 0) throw new BottleException("Give the bottle a name using letters or numbers.");
         var layout = LayoutFor(slug);
         if (Directory.Exists(layout.Root)) throw new BottleException($"A bottle called '{slug}' already exists.");
 
-        var (resolved, settings) = ResolveRecipe(recipeId);   // throws before anything is written
+        var (resolved, settings) = ResolveRecipe(RootFor(recipeCommit), recipeId);   // throws before anything is written
         await BuildNativesAsync(resolved, ct);
 
         Directory.CreateDirectory(layout.Prefix);
@@ -67,11 +67,11 @@ public sealed partial class BottleService
 
         var config = new BottleConfig
         {
-            Name = name.Trim(), Slug = slug, Recipe = recipeId, Game = game,
+            Name = name.Trim(), Slug = slug, Recipe = recipeId, Game = game, RecipeCommit = recipeCommit,
             Status = BottleStatus.Created, Created = Stamp(), Settings = settings,
         };
         BottleYaml.Write(layout.ConfigFile, config, Header);
-        BottleYaml.Write(layout.LockFile, BottleLock.Build(recipeId, resolved, _recipesRoot, null), Header);
+        BottleYaml.Write(layout.LockFile, BottleLock.Build(recipeId, resolved, RootFor(recipeCommit), null), Header);
 
         return await InitializeAsync(slug, ct);
     }
@@ -97,7 +97,7 @@ public sealed partial class BottleService
             return SetStatus(bottle, usesEngine ? BottleStatus.NeedsEngine : BottleStatus.NeedsWine, null);
         }
 
-        var missing = new Engines.RuntimeFetcher(Home, _recipesRoot).Missing(settings.Runtimes);
+        var missing = new Engines.RuntimeFetcher(Home, RootFor(config)).Missing(settings.Runtimes);
         if (missing.Count > 0)
         {
             File.WriteAllText(layout.InitLog, "This bottle needs files you have to bring yourself, which haven't been imported yet:\n" +
@@ -105,7 +105,7 @@ public sealed partial class BottleService
             return SetStatus(bottle, BottleStatus.NeedsRuntime, wine);
         }
 
-        try { if (built is not null && wine == built) wine = await Engines.EngineOverlay.EnsureAsync(Home, _recipesRoot, wine, settings.Runtimes, ct); }
+        try { if (built is not null && wine == built) wine = await Engines.EngineOverlay.EnsureAsync(Home, RootFor(config), wine, settings.Runtimes, ct); }
         catch (BottleException ex)
         {
             File.WriteAllText(layout.InitLog, ex.Message + "\n");
@@ -138,6 +138,13 @@ public sealed partial class BottleService
             log.AppendLine($"(exit code {result.ExitCode})");
             if (result.ExitCode != 0) { ok = false; break; }
         }
+        if (ok && !settings.Environment.GetValueOrDefault(BottleSettings.InsertLibraries, "").Contains(ControllerHelper.StateDirName) && Directory.Exists(ControllerHelper.StateDir(layout)))
+        {
+            // The controller was on once. Its registry entry would go on loading the helper into every game a launcher starts.
+            var drop = new WineCommand(wine, ["reg", "delete", @"HKCU\Environment", "/v", BottleSettings.InsertLibraries, "/f"], WineInitializer.Environment(layout, settings, wine, forInit: true, Home), layout.Root);
+            log.AppendLine($"$ {drop}");
+            log.AppendLine($"(exit code {(await _runner.RunAsync(drop, ct)).ExitCode}; it is fine when there was nothing to remove)");
+        }
         if (ok && !(Directory.Exists(layout.DriveC) && File.Exists(layout.SystemReg)))
         {
             ok = false;
@@ -164,7 +171,7 @@ public sealed partial class BottleService
             try
             {
                 foreach (var f in RecipeFiles.Apply(layout, settings, wine, Home)) log.AppendLine($"recipe file written: {f}");
-                var placed = await Engines.RuntimeOverlay.ApplyAsync(Home, _recipesRoot, layout, settings.Runtimes, ct);
+                var placed = await Engines.RuntimeOverlay.ApplyAsync(Home, RootFor(config), layout, settings.Runtimes, ct);
                 foreach (var p in placed) log.AppendLine($"runtime file put into the bottle: {p}");
             }
             catch (BottleException ex) { ok = false; log.AppendLine(ex.Message); }
@@ -237,7 +244,7 @@ public sealed partial class BottleService
     public async Task<Bottle> RecreateAsync(string slug, CancellationToken ct = default)
     {
         var bottle = Get(slug);
-        var (resolved, settings) = ResolveRecipe(bottle.Config.Recipe, bottle.Config.ExtraFeatures, bottle.Config.DebugTags);   // fails first: nothing is deleted if the recipe is broken
+        var (resolved, settings) = ResolveRecipe(RootFor(bottle.Config), bottle.Config.Recipe, bottle.Config.ExtraFeatures, bottle.Config.DebugTags);   // fails first: nothing is deleted if the recipe is broken
         await BuildNativesAsync(resolved, ct);
         var layout = bottle.Layout;
 
@@ -259,7 +266,7 @@ public sealed partial class BottleService
         bottle.Config.Status = BottleStatus.Created;
         bottle.Config.Recreated = Stamp();
         BottleYaml.Write(layout.ConfigFile, bottle.Config, Header);
-        BottleYaml.Write(layout.LockFile, BottleLock.Build(bottle.Config.Recipe, resolved, _recipesRoot, null, bottle.Config.ExtraFeatures), Header);
+        BottleYaml.Write(layout.LockFile, BottleLock.Build(bottle.Config.Recipe, resolved, RootFor(bottle.Config), null, bottle.Config.ExtraFeatures), Header);
 
         return await InitializeAsync(slug, ct);
     }
@@ -278,7 +285,7 @@ public sealed partial class BottleService
     public async Task<RefreshResult> RefreshAsync(string slug, CancellationToken ct = default)
     {
         var bottle = Get(slug);
-        var (resolved, settings) = ResolveRecipe(bottle.Config.Recipe, bottle.Config.ExtraFeatures, bottle.Config.DebugTags);   // a broken recipe changes nothing
+        var (resolved, settings) = ResolveRecipe(RootFor(bottle.Config), bottle.Config.Recipe, bottle.Config.ExtraFeatures, bottle.Config.DebugTags);   // a broken recipe changes nothing
         await BuildNativesAsync(resolved, ct);
         var old = bottle.Config.Settings;
         var changes = DescribeChanges(old, settings).ToList();
@@ -287,7 +294,7 @@ public sealed partial class BottleService
             // A lock from before feature versions records none: whichever version the bottle had, name the ones it gets now
             // where there is a choice, so a move to a new major isn't silent.
             var unrecorded = was.Features.Count == 0;
-            var resolver = new RecipeResolver(_recipesRoot);
+            var resolver = new RecipeResolver(RootFor(bottle.Config));
             foreach (var now in RecipeLock.Take(resolved).Features)
                 if (was.Features.FirstOrDefault(f => f.Name == now.Key) is { } before && before.Version != now.Value.Version.ToString())
                     changes.Add($"feature {now.Key} {before.Version} → {now.Value.Version}");
@@ -307,7 +314,7 @@ public sealed partial class BottleService
             bottle.Config.Status = BottleStatus.NeedsEngine;
         BottleYaml.Write(bottle.Layout.ConfigFile, bottle.Config, Header);
         var engineSame = old.EngineFingerprint == settings.EngineFingerprint && old.Wine.Version == settings.Wine.Version;
-        var lockFile = BottleLock.Build(bottle.Config.Recipe, resolved, _recipesRoot, engineSame ? bottle.Lock?.WineProgram : null, bottle.Config.ExtraFeatures);
+        var lockFile = BottleLock.Build(bottle.Config.Recipe, resolved, RootFor(bottle.Config), engineSame ? bottle.Lock?.WineProgram : null, bottle.Config.ExtraFeatures);
         BottleYaml.Write(bottle.Layout.LockFile, lockFile, Header);
         return new RefreshResult(new Bottle(bottle.Layout, bottle.Config, lockFile), changes, needsInit);
     }
@@ -320,7 +327,7 @@ public sealed partial class BottleService
         var entry = extras.FirstOrDefault(f => f.Name == feature);
         if (entry is null) extras.Add(entry = new FeatureUse { Name = feature });
         foreach (var o in options) if (!entry.Options.Contains(o)) entry.Options.Add(o);
-        ResolveRecipe(bottle.Config.Recipe, extras, bottle.Config.DebugTags);   // throws (and saves nothing) if the feature or an option doesn't exist
+        ResolveRecipe(RootFor(bottle.Config), bottle.Config.Recipe, extras, bottle.Config.DebugTags);   // throws (and saves nothing) if the feature or an option doesn't exist
         bottle.Config.ExtraFeatures = extras;
         BottleYaml.Write(bottle.Layout.ConfigFile, bottle.Config, Header);
         return await RefreshAsync(slug, ct);
@@ -344,7 +351,7 @@ public sealed partial class BottleService
     public async Task<RefreshResult> SetDebugTagsAsync(string slug, IReadOnlyList<string> on, IReadOnlyList<string> off, CancellationToken ct = default)
     {
         var bottle = Get(slug);
-        var resolver = new RecipeResolver(_recipesRoot);
+        var resolver = new RecipeResolver(RootFor(bottle.Config));
         string Canonical(string t) => resolver.FindDebugTag(t, out var problem)?.FullName ?? throw new BottleException(problem!);
         var tags = bottle.Config.DebugTags.Select(t => resolver.FindDebugTag(t, out _)?.FullName ?? t).ToList();
         foreach (var t in on.Select(Canonical)) if (!tags.Contains(t)) tags.Add(t);
@@ -353,7 +360,7 @@ public sealed partial class BottleService
             var full = resolver.FindDebugTag(t, out _)?.FullName ?? t;
             if (tags.RemoveAll(x => x == full) == 0) throw new BottleException($"The debug tag '{t}' isn't on for bottle '{slug}'.");
         }
-        ResolveRecipe(bottle.Config.Recipe, bottle.Config.ExtraFeatures, tags);   // throws, saves nothing
+        ResolveRecipe(RootFor(bottle.Config), bottle.Config.Recipe, bottle.Config.ExtraFeatures, tags);   // throws, saves nothing
         bottle.Config.DebugTags = tags;
         BottleYaml.Write(bottle.Layout.ConfigFile, bottle.Config, Header);
         return await RefreshAsync(slug, ct);
@@ -380,7 +387,7 @@ public sealed partial class BottleService
             else if (extras.FirstOrDefault(e => e.Name == feature) is { } e) { if (!e.Options.Contains(option)) e.Options.Add(option); }
             else extras.Add(new FeatureUse { Name = feature, Options = [option] });
         }
-        var (resolved, settings) = ResolveRecipe(bottle.Config.Recipe, extras, tags, without);
+        var (resolved, settings) = ResolveRecipe(RootFor(bottle.Config), bottle.Config.Recipe, extras, tags, without);
         if (settings.EngineFingerprint != bottle.Config.Settings.EngineFingerprint)
             throw new BottleException(tryOptions.Count > 0
                 ? "This run's choices need a differently built engine (they bring Wine patches). Switch the feature on for the bottle (gamey bottle feature add) and build the engine."
@@ -433,7 +440,54 @@ public sealed partial class BottleService
         return list;
     }
 
+    // ---------------------------------------------------------------- tested versions
+
+    /// <summary>
+    /// Keeps the bottle on a tested recipe version (<paramref name="commit"/>, see <see cref="RecipeHistory"/>) or lets it follow the
+    /// newest recipes again (null), and takes that recipe in. The installed game stays. Nothing is saved if the recipe doesn't resolve.
+    /// </summary>
+    public async Task<Bottle> UseVersionAsync(string slug, string? commit, CancellationToken ct = default)
+    {
+        var bottle = Get(slug);
+        ResolveRecipe(RootFor(commit), bottle.Config.Recipe, bottle.Config.ExtraFeatures, bottle.Config.DebugTags);   // throws, saves nothing
+        var before = bottle.Config.RecipeCommit;
+        bottle.Config.RecipeCommit = commit;
+        BottleYaml.Write(bottle.Layout.ConfigFile, bottle.Config, Header);
+        RefreshResult r;
+        try { r = await RefreshAsync(slug, ct); }
+        catch
+        {
+            bottle.Config.RecipeCommit = before;   // its settings are still the old version's
+            BottleYaml.Write(bottle.Layout.ConfigFile, bottle.Config, Header);
+            throw;
+        }
+        return await SetUpIfNeededAsync(r, ct);
+    }
+
+    /// <summary>Refreshes the bottle and runs Wine's setup again when the changes need it. The installed game stays.</summary>
+    public async Task<Bottle> ApplyRecipeAsync(string slug, CancellationToken ct = default) => await SetUpIfNeededAsync(await RefreshAsync(slug, ct), ct);
+
+    private async Task<Bottle> SetUpIfNeededAsync(RefreshResult r, CancellationToken ct) =>
+        r.NeedsInit || r.Bottle.Status != BottleStatus.Ready ? await InitializeAsync(r.Bottle.Slug, ct) : r.Bottle;
+
+    /// <summary>What applying the recipe as it is now would change in the bottle, in words. Empty: nothing.</summary>
+    public IReadOnlyList<string> PendingChanges(string slug)
+    {
+        var c = Get(slug).Config;
+        return DescribeChanges(c.Settings, ResolveRecipe(RootFor(c), c.Recipe, c.ExtraFeatures, c.DebugTags).Item2);
+    }
+
     // ---------------------------------------------------------------- helpers
+
+    /// <summary>The recipes folder a bottle is made from: the newest recipes, or its tested version's own copy.</summary>
+    public string RootFor(BottleConfig config) => RootFor(config.RecipeCommit);
+
+    private string RootFor(string? commit)
+    {
+        if (string.IsNullOrEmpty(commit)) return _recipesRoot;
+        var dir = RecipeHistory.SnapshotDir(Home, commit);
+        return Directory.Exists(dir) ? dir : throw new BottleException($"The recipes of version {commit} are missing from {Path.GetDirectoryName(dir)}. Pick the version again in the Gamey app.");
+    }
 
     private BottleLayout LayoutFor(string slug)
     {
@@ -445,15 +499,15 @@ public sealed partial class BottleService
     public ResolveResult ResolveFor(string slug)
     {
         var bottle = Get(slug);
-        return ResolveRecipe(bottle.Config.Recipe, bottle.Config.ExtraFeatures, bottle.Config.DebugTags).Item1;
+        return ResolveRecipe(RootFor(bottle.Config), bottle.Config.Recipe, bottle.Config.ExtraFeatures, bottle.Config.DebugTags).Item1;
     }
 
-    private (ResolveResult, BottleSettings) ResolveRecipe(string recipeId, IReadOnlyList<FeatureUse>? extraFeatures = null, IReadOnlyList<string>? debugTags = null,
+    private (ResolveResult, BottleSettings) ResolveRecipe(string root, string recipeId, IReadOnlyList<FeatureUse>? extraFeatures = null, IReadOnlyList<string>? debugTags = null,
         IReadOnlyCollection<string>? withoutOptions = null)
     {
         if (!RecipeIdPattern().IsMatch(recipeId))
             throw new BottleException($"'{recipeId}' is not a valid recipe name.");
-        var resolved = new RecipeResolver(_recipesRoot).ResolveSetup(recipeId, extraFeatures, debugTags, withoutOptions)
+        var resolved = new RecipeResolver(root).ResolveSetup(recipeId, extraFeatures, debugTags, withoutOptions)
             ?? throw new BottleException($"There is no recipe called '{recipeId}'.");
         if (resolved.HasErrors)
         {

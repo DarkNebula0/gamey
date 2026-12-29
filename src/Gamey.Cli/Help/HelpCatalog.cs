@@ -248,9 +248,9 @@ internal static class HelpCatalog
             {
                 Options = [("--md", "as a Markdown table")], Examples = ["gamey recipe impact"],
             },
-            new("recipe source", "[<git url>]", "which recipes are in use, and where updates come from")
+            new("recipe source", "[<git url>|default]", "which recipes are in use, and where updates come from")
             {
-                Options = [("--branch <branch>", "the branch to follow, with a url")], Examples = ["gamey recipe source"],
+                Options = [("--branch <branch>", "the branch to follow, with a url")], Examples = ["gamey recipe source", "gamey recipe source me/gamey --branch my-games", "gamey recipe source default"],
             },
             new("recipe fetch", "<recipe>", "download the files a recipe's setup needs") { Examples = ["gamey recipe fetch overwatch-battlenet"] },
             new("engine fetch", "<engine>", "download an engine's source") { Examples = ["gamey engine fetch cx-wine-26.3"] },

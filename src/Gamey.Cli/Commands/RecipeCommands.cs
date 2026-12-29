@@ -195,7 +195,7 @@ internal static class RecipeCommands
     public static async Task<int> Update(CliContext c)
     {
         var where = RecipeLocation.Find();
-        if (!where.Updatable && where.Origin != RecipeOrigin.Bundled)
+        if (!where.Updatable)
         {
             Console.WriteLine($"The recipes in use are your own folder ({where.Path}, {where.Origin}); Gamey doesn't update it. Use git there.");
             return 0;
@@ -214,10 +214,16 @@ internal static class RecipeCommands
     {
         var store = c.Settings;
         var s = store.Load();
-        if (url is not null) { s.RecipeSource = url; if (branch is not null) s.RecipeBranch = branch; store.Save(s); }
-        Console.WriteLine($"Recipe source: {(string.IsNullOrEmpty(s.RecipeSource) ? (RecipeUpdater.DefaultSource is { Length: > 0 } d ? d + " (default)" : "not set") : s.RecipeSource)}, branch {s.RecipeBranch ?? RecipeUpdater.DefaultBranch}");
+        if (url is not null)
+        {
+            var own = url == "default" || RecipeUpdater.IsOwn(url);
+            (s.RecipeSource, s.RecipeBranch) = (own ? null : RecipeUpdater.Normalize(url), branch);
+            store.Save(s);
+        }
+        Console.WriteLine($"Recipe source: {(string.IsNullOrEmpty(s.RecipeSource) ? (RecipeUpdater.DefaultSource + " (default)") : s.RecipeSource)}, branch {s.RecipeBranch ?? RecipeUpdater.DefaultBranch}");
         var where = RecipeLocation.Find();
-        Console.WriteLine($"Recipes in use: {where.Path} ({where.Origin})");
+        if (url is not null) Console.WriteLine("Get them with:  gamey recipe update");
+        Console.WriteLine($"Recipes in use: {where.Path} ({(where.Missing ? "not downloaded yet" : where.Origin)})");
         return 0;
     }
 }

@@ -50,6 +50,8 @@ public sealed class EngineReadiness
 
     public static bool SdkInstalled()
     {
+        // Without the tools xcrun itself opens macOS's install window, and this only looks: ask xcode-select first, it never does.
+        if (!Proc.Run("/usr/bin/xcode-select", ["-p"]).Ok) return false;
         var r = Proc.Run("/usr/bin/xcrun", ["--sdk", "macosx", "--show-sdk-path"]);
         return r.Ok && !string.IsNullOrWhiteSpace(r.Stdout);
     }
@@ -99,6 +101,9 @@ public sealed class EngineReadiness
         return list;
     }
 
+    /// <summary>Whether Intel programs run on this Mac.</summary>
+    public static bool RosettaInstalled() => Proc.Run("/usr/bin/arch", ["-x86_64", "/usr/bin/true"]).Ok;
+
     /// <summary>
     /// Opens macOS's own "install the Command Line Tools" dialog and waits until the person has finished it
     /// (polls every 5 s, at most an hour). True once the SDK is there.
@@ -122,7 +127,7 @@ public sealed class EngineReadiness
     {
         const string script = "do shell script \"/usr/sbin/softwareupdate --install-rosetta --agree-to-license\" with administrator privileges";
         await Proc.RunAsync("/usr/bin/osascript", ["-e", script], ct: ct).ConfigureAwait(false);
-        return Proc.Run("/usr/bin/arch", ["-x86_64", "/usr/bin/true"]).Ok;
+        return RosettaInstalled();
     }
 }
 

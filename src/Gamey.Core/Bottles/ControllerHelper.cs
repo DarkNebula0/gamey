@@ -12,22 +12,27 @@ public static class ControllerHelper
 {
     public const string Feature = "controller";
     public const string HelperFile = "nokcandu-rawmouse.dylib";
-    public const string InstallHint = "Install Nokcandu (https://github.com/seastwood/Nokcandu/releases, or: brew install --cask seastwood/tap/nokcandu), or name the app with GAMEY_NOKCANDU_APP.";
+    public const string InstallHint = "Install Nokcanlaunch (https://github.com/seastwood/Nokcanlaunch/releases; Nokcandu itself has the helper only up to 0.16.11), or name the app with GAMEY_NOKCANDU_APP. To play with a controller without either, use the feature gamepad.";
 
     public static bool Uses(BottleSettings settings) => settings.Features.Any(f => f.Name == Feature);
 
     /// <summary>The bottle's own folder the helper is loaded from; the helper reads and writes its files next to itself.</summary>
-    public static string StateDir(BottleLayout layout) => Path.Combine(layout.Root, "nokcandu");
+    public static string StateDir(BottleLayout layout) => Path.Combine(layout.Root, StateDirName);
+    public const string StateDirName = "nokcandu";
 
-    /// <summary>The first Nokcandu.app that has the helper: <paramref name="explicitApp"/>, then ~/Applications, then /Applications.</summary>
+    /// <summary>The first app that has the helper: <paramref name="explicitApp"/>, then Nokcanlaunch (its home since 0.17) and Nokcandu in ~/Applications, then in /Applications.</summary>
     public static string? FindApp(string? explicitApp, string? userHome = null, string systemApplications = "/Applications")
     {
         var candidates = new List<string>();
         if (!string.IsNullOrWhiteSpace(explicitApp)) candidates.Add(explicitApp);
-        candidates.Add(Path.Combine(userHome ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Applications", "Nokcandu.app"));
-        candidates.Add(Path.Combine(systemApplications, "Nokcandu.app"));
+        candidates.AddRange(Installed(["Nokcanlaunch.app", "Nokcandu.app"], userHome, systemApplications));
         return candidates.FirstOrDefault(c => File.Exists(HelperIn(c)));
     }
+
+    private static IEnumerable<string> Installed(string[] names, string? userHome, string systemApplications) =>
+        from folder in new[] { Path.Combine(userHome ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Applications"), systemApplications }
+        from name in names
+        select Path.Combine(folder, name);
 
     public static string HelperIn(string app) => Path.Combine(app, "Contents", "Resources", HelperFile);
 
@@ -41,18 +46,19 @@ public static class ControllerHelper
     /// <summary>
     /// Puts the helper and the profile into the bottle's folder (only what changed). A profile Nokcandu.app compiled can be
     /// kept as <c>pad-map.user</c> in that folder; it is used instead of the minimal one. Returns a note for the start, or null.
-    /// Throws when Nokcandu isn't installed.
+    /// Throws when neither an app nor the bottle has the helper.
     /// </summary>
     public static string? Prepare(BottleLayout layout, BottleSettings settings, string? userHome = null, string systemApplications = "/Applications")
     {
         settings.Environment.TryGetValue("GAMEY_NOKCANDU_APP", out var optionApp);
         var explicitApp = Environment.GetEnvironmentVariable("GAMEY_NOKCANDU_APP") ?? optionApp;
-        var app = FindApp(explicitApp, userHome, systemApplications)
-            ?? throw new BottleException($"The controller feature needs Nokcandu.app, which wasn't found. {InstallHint}");
-
+        var app = FindApp(explicitApp, userHome, systemApplications);
         var dir = StateDir(layout);
+        // Without an app that has it the bottle's own copy goes on working: updating Nokcandu to 0.17 took the helper away.
+        if (app is null && !File.Exists(Path.Combine(dir, HelperFile)))
+            throw new BottleException($"The controller feature needs Nokcandu's helper, which wasn't found. {InstallHint}");
         Directory.CreateDirectory(dir);
-        CopyIfChanged(HelperIn(app), Path.Combine(dir, HelperFile));
+        if (app is not null) CopyIfChanged(HelperIn(app), Path.Combine(dir, HelperFile));
 
         var profile = Path.Combine(dir, "pad-map.user");
         var text = File.Exists(profile) ? File.ReadAllText(profile) : MinimalProfile(Present(settings));
@@ -81,7 +87,8 @@ public static class ControllerHelper
     {
         if (!settings.Environment.ContainsKey("GAMEY_CONTROLLER_OPEN_APP")) return;
         settings.Environment.TryGetValue("GAMEY_NOKCANDU_APP", out var optionApp);
-        var app = FindApp(Environment.GetEnvironmentVariable("GAMEY_NOKCANDU_APP") ?? optionApp, userHome, systemApplications);
+        // Nokcandu itself, not the launcher that only brings the helper.
+        var app = Installed(["Nokcandu.app"], userHome, systemApplications).FirstOrDefault(Directory.Exists) ?? FindApp(Environment.GetEnvironmentVariable("GAMEY_NOKCANDU_APP") ?? optionApp, userHome, systemApplications);
         if (app is null) return;
         await Proc.RunAsync("/usr/bin/open", ["-g", app], ct: ct).ConfigureAwait(false);
     }

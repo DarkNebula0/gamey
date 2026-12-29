@@ -237,6 +237,25 @@ public static partial class SharedSteam
         return File.Exists(file) ? ["reg", "import", "Z:" + Path.GetFullPath(file).Replace('/', '\\')] : null;
     }
 
+    /// <summary>
+    /// Somebody has signed in to the shared Steam: Steam's own list of accounts names one (it is written at sign-in), or a
+    /// bottle's login was saved. Steam may still ask again when the login has expired.
+    /// </summary>
+    public static bool SignedIn(string home)
+    {
+        if (File.Exists(LoginStateFile(home))) return true;
+        var users = Path.Combine(Dir(home), "config", "loginusers.vdf");
+        try { return File.Exists(users) && Regex.IsMatch(File.ReadAllText(users), @"""7656\d{13}"""); }
+        catch (IOException) { return false; }
+    }
+
+    /// <summary>The bottle for Steam itself, made on first use and ready to run.</summary>
+    public static async Task<Bottle> EnsureManagementAsync(BottleService service, IProgress<Games.EngineBuildUpdate>? progress = null, Action<string>? say = null, CancellationToken ct = default)
+    {
+        var bottle = service.List().FirstOrDefault(b => IsManagement(b.Slug)) ?? await service.CreateAsync("Steam", ManagementRecipe, ct).ConfigureAwait(false);
+        return bottle.Status == BottleStatus.Ready ? bottle : await Games.Library.FinishAsync(service, bottle, progress, say, ct).ConfigureAwait(false);
+    }
+
     // ---------------------------------------------------------------- one Steam at a time
 
     /// <summary>Who holds the lock: (bottle, pid), or null when free or when the holder is gone.</summary>

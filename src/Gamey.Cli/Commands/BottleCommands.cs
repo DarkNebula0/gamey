@@ -124,6 +124,8 @@ internal static class BottleCommands
             Console.WriteLine($"  this bottle's own features: {string.Join(", ", r.Bottle.Config.ExtraFeatures.Select(f => f.Options.Count > 0 ? $"{f.Name} [{string.Join(", ", f.Options)}]" : f.Name))}");
         if (r.Changes.Count == 0) Console.WriteLine("  nothing changed.");
         foreach (var c in r.Changes) Console.WriteLine($"  • {c}");
+        if (r.Bottle.Config.RecipeCommit is { } commit)
+            Console.WriteLine($"  It stays on the tested recipes from {commit}, so newer recipe changes don't reach it. To follow them, pick “Newest” under Versions in the Gamey app.");
         if (r.NeedsInit) Console.WriteLine($"  Some changes only apply once Wine is set up again:  gamey bottle init {r.Bottle.Slug}");
     }
 
