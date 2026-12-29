@@ -398,6 +398,16 @@ public class EngineBuilderTests : IDisposable
     }
 
     [Fact]
+    public async Task Bison_gets_an_m4_that_also_starts_in_Intel_steps()
+    {
+        File.WriteAllText(Path.Combine(Home, "allow-compile"), "");
+        WriteRecipes(EngineYaml("  - name: intel-m4\n    arch: x86_64\n    script: |\n      echo \"$M4\" > \"{build}/m4.txt\"\n      \"$M4\" --version"));
+        await Builder().BuildAsync(Resolve());
+        var m4 = File.ReadAllText(Path.Combine(Home, "work", "mini", "build", "wine", "m4.txt")).Trim();
+        Assert.EndsWith("/gm4", m4);   // the real one; /usr/bin/m4 only looks it up, and can't do that in Intel mode
+    }
+
+    [Fact]
     public async Task A_folder_with_a_space_keeps_the_engine_but_nothing_is_built_in_it()
     {
         var home = Path.Combine(_dir, "Application Support", "Gamey");

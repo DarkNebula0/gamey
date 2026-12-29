@@ -348,6 +348,13 @@ public sealed class EngineBuilder
     public static IReadOnlyList<string> AppleToolDirs(string developerDir) => developerDir.Length == 0 ? [] :
         [Path.Combine(developerDir, "usr", "bin"), Path.Combine(developerDir, "Toolchains", "XcodeDefault.xctoolchain", "usr", "bin")];
 
+    /// <summary>
+    /// The m4 for bison and flex, or null when Apple's isn't there. Bison doesn't look on the PATH: it keeps the path from when
+    /// it was built, usually /usr/bin/m4, which fails in Intel steps for the same reason. M4 in the environment comes first.
+    /// It is gm4 because Apple's m4 only looks that one up.
+    /// </summary>
+    public static string? AppleM4(IEnumerable<string> appleTools) => appleTools.Select(d => Path.Combine(d, "gm4")).FirstOrDefault(File.Exists);
+
     /// <summary>The environment every step starts from: managed tools first, then Apple's, then the caller's PATH, then the system's.
     /// With a compiler cache, its compiler links come before everything else.</summary>
     private Dictionary<string, string> Env(EngineDefinition engine, string id, string engineDir, CompilerCacheSetup? cache = null)
@@ -367,6 +374,7 @@ public sealed class EngineBuilder
             ["LC_ALL"] = "C",
         };
         if (Environment.GetEnvironmentVariable("DEVELOPER_DIR") is { Length: > 0 } dev) env["DEVELOPER_DIR"] = dev;
+        if (AppleM4(_appleTools) is { } m4) env["M4"] = m4;
         if (cache is not null)
         {
             env["CCACHE_DIR"] = cache.Dir;
