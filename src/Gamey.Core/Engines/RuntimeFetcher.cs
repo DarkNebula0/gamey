@@ -69,6 +69,20 @@ public sealed class RuntimeFetcher
         return missing;
     }
 
+    /// <summary>The name the runtime's download has, or null when its recipe doesn't say.</summary>
+    public string? FileName(RuntimeUse? used)
+    {
+        var file = used is null ? "" : Path.Combine(_recipesRoot, "runtimes", used.Name + ".yml");
+        return File.Exists(file) && RuntimeDefinition.Load(file).Versions.TryGetValue(used!.Version, out var v) ? v.Download?.File : null;
+    }
+
+    /// <summary>
+    /// The missing ones nobody can get any more: their maker took them down, so the current recipes list them without a link
+    /// (type "login" without url). Who imported one before keeps using it.
+    /// </summary>
+    public IReadOnlyList<RuntimeUse> Gone(IEnumerable<RuntimeUse> used) =>
+        Missing(used).Where(r => RuntimeDefinition.Load(Path.Combine(_recipesRoot, "runtimes", r.Name + ".yml")).Versions[r.Version].Download is { Type: "login", Url: null or "" }).ToList();
+
     public async Task<FetchOutcome> GetAsync(string runtimeName, string version, Action<string>? status = null, CancellationToken ct = default)
     {
         var file = Path.Combine(_recipesRoot, "runtimes", runtimeName + ".yml");
@@ -98,7 +112,7 @@ public sealed class RuntimeFetcher
         var found = FindDownload(fileName);
         if (found is null)
         {
-            if (string.IsNullOrWhiteSpace(download.Url)) throw new BottleException($"Put '{fileName}' in your Downloads folder, then try again.");
+            if (string.IsNullOrWhiteSpace(download.Url)) throw new BottleException($"{string.Join(" ", download.Steps)} The file is called {fileName}.".TrimStart());
             status?.Invoke($"Opening the download link in your browser. {string.Join(" ", download.Steps.Take(1))}");
             await _open(download.Url).ConfigureAwait(false);
             found = await WaitForAsync(fileName, status, ct).ConfigureAwait(false);

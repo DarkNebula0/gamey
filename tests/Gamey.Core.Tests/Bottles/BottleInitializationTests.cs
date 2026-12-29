@@ -47,7 +47,7 @@ public class BottleInitializationTests : BottleTestBase
         Assert.Equal(new[] { "wine-kernelbase-append-game-arguments", "wine-dbghelp-dwarf-div", "wine-v1-canvas", "wine-mouselook", "wine-ntdll-syscall-log", "wine-server-registry-save", "wine-portable-directory-boolean", "wine-msttsengine-macos", "wine-sapi-voice-status", "wine-winemac-command-q" }, s.Patches.Select(p => p.Name));
         Assert.Equal("SteamSetup.exe", Assert.Single(s.Installs).File);   // the one shared Steam is installed by the first Steam bottle
         var rt = Assert.Single(s.Runtimes);
-        Assert.Equal(("d3dmetal", "4.0-beta3"), (rt.Name, rt.Version));
+        Assert.Equal(("d3dmetal", "4.0-beta4"), (rt.Name, rt.Version));
         Assert.Equal(new[] { "slim" }, rt.Options);
     }
 
@@ -77,15 +77,25 @@ public class BottleInitializationTests : BottleTestBase
         Assert.Equal("d3dmetal", Assert.Single(l.Runtimes).Name);
     }
 
+    /// <summary>Makes the copied recipes start from metal 1.0, whatever version the repository is at.</summary>
+    private void MetalIsLockedAtOne()
+    {
+        var feature = Path.Combine(Recipes, "features", "metal.yml");
+        File.WriteAllText(feature, System.Text.RegularExpressions.Regex.Replace(File.ReadAllText(feature), @"(?m)^version: .*$", "version: 1"));
+        var lockPath = Path.Combine(Recipes, "locks", "overwatch-steam.yml");
+        File.WriteAllText(lockPath, System.Text.RegularExpressions.Regex.Replace(File.ReadAllText(lockPath), @"(feature: metal\n\s+version: ).*", "${1}1"));
+    }
+
     [Fact]
     public async Task A_newer_feature_file_changes_nothing_while_the_setups_lock_names_the_old_version()
     {
+        MetalIsLockedAtOne();
         await Service().CreateAsync("ow", "overwatch-steam");
         Assert.Equal("1.0", Service().Get("ow").Lock!.Features.Single(f => f.Name == "metal").Version);
 
         var features = Path.Combine(Recipes, "features");
         File.Copy(Path.Combine(features, "metal.yml"), Path.Combine(features, "metal@1.0.yml"));
-        File.WriteAllText(Path.Combine(features, "metal.yml"), File.ReadAllText(Path.Combine(features, "metal.yml")).Replace("version: 1", "version: 1.1"));
+        File.WriteAllText(Path.Combine(features, "metal.yml"), File.ReadAllText(Path.Combine(features, "metal.yml")).Replace("version: 1\n", "version: 1.1\n"));
 
         var refreshed = await Service().RefreshAsync("ow");
         Assert.Equal("1.0", refreshed.Bottle.Lock!.Features.Single(f => f.Name == "metal").Version);
@@ -105,10 +115,11 @@ public class BottleInitializationTests : BottleTestBase
     [Fact]
     public async Task Refreshing_a_bottle_locked_before_feature_versions_names_the_versions_it_gets()
     {
+        MetalIsLockedAtOne();
         await Service().CreateAsync("ow", "overwatch-steam");
         var features = Path.Combine(Recipes, "features");
         File.Copy(Path.Combine(features, "metal.yml"), Path.Combine(features, "metal@1.0.yml"));
-        File.WriteAllText(Path.Combine(features, "metal.yml"), File.ReadAllText(Path.Combine(features, "metal.yml")).Replace("version: 1", "version: 2"));
+        File.WriteAllText(Path.Combine(features, "metal.yml"), File.ReadAllText(Path.Combine(features, "metal.yml")).Replace("version: 1\n", "version: 2\n"));
 
         // an old bottle.lock.yml: no features list
         var lockFile = Path.Combine(Home, "bottles", "ow", "bottle.lock.yml");

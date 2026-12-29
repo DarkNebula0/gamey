@@ -116,7 +116,7 @@ public class RecipeLockTests : IDisposable
     [Fact]
     public void A_change_to_shared_native_code_counts()
     {
-        Edit("features/d3dmetal-pso-fix@1.0.yml", "#include <stdio.h>", "#include <stdio.h>\n      #include <stdlib.h>");
+        Edit("features/d3dmetal-pso-fix.yml", "#include <stdio.h>", "#include <stdio.h>\n      #include <stdlib.h>");
         Assert.Contains(Resolve(_root, "endfield-gryphlink").UntestedChanges, c => c.Contains("feature d3dmetal-pso-fix"));
     }
 

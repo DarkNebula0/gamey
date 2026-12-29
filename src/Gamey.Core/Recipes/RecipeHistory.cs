@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using Gamey.Core.Bottles;
+using Gamey.Core.Engines;
 using Gamey.Core.Util;
 
 namespace Gamey.Core.Recipes;
@@ -100,6 +101,7 @@ public sealed partial class RecipeHistory(Func<string?>? findGit = null)
             var r = new RecipeResolver(dir).ResolveSetup(setup);
             if (r is null) { why ??= "its recipe isn't there"; continue; }
             if (r.HasErrors) { why ??= r.Diagnostics.First(d => d.Severity == Severity.Error).Message; continue; }
+            if (new RuntimeFetcher(home, root).Gone(r.Runtimes) is [var gone, ..]) { why ??= $"it needs {gone.Name} {gone.Version}, which can't be downloaded any more"; continue; }
             var differs = RecipeLock.Compare(version.Snapshot, RecipeLock.Take(r));
             if (differs.Count == 0) return commit;
             why ??= "this Gamey would set it up differently: " + string.Join("; ", differs.Take(3).Select(d => d.Change));

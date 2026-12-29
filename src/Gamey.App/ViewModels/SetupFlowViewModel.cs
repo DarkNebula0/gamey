@@ -55,6 +55,9 @@ public sealed partial class SetupFlowViewModel(ShellViewModel shell) : ViewModel
     private bool? _tools, _rosetta, _toolkit, _engine;
     private string _toolkitVersion = "", _toolsWait = "", _rosettaWait = "", _toolkitWait = "";
     private CancellationTokenSource? _toolkitCancel;
+    /// <summary>The name of the file the recipes ask for: Apple's page is a list, and only this one fits.</summary>
+    private string _toolkitFile = "";
+    public string ToolkitHelp => $"{(_toolkitFile.Length > 0 ? $"In the list, download the file {_toolkitFile}." : "Download the Game Porting Toolkit.")} Leave it in your Downloads folder; you don’t have to open it.";
     private string _note = "";
     private string _steamDoing = "";
     private bool _steamOpened;
@@ -130,16 +133,17 @@ public sealed partial class SetupFlowViewModel(ShellViewModel shell) : ViewModel
         {
             var seen = await Task.Run(() =>
             {
-                if (!Directory.Exists(root)) return (Tools: EngineReadiness.SdkInstalled(), Rosetta: EngineReadiness.RosettaInstalled(), Toolkit: (bool?)null, Engine: (bool?)null, Version: "");   // what is needed stands in the recipes
+                if (!Directory.Exists(root)) return (Tools: EngineReadiness.SdkInstalled(), Rosetta: EngineReadiness.RosettaInstalled(), Toolkit: (bool?)null, Engine: (bool?)null, Version: "", File: "");   // what is needed stands in the recipes
                 var recipe = new RecipeResolver(root).ResolveSetup(FirstRecipe);
                 var runtimes = recipe?.Runtimes ?? [];
                 var away = shell.Work.IsDriveMissing();
                 return (Tools: EngineReadiness.SdkInstalled(), Rosetta: EngineReadiness.RosettaInstalled(),
                     Toolkit: away ? (bool?)null : new RuntimeFetcher(home, root).Missing(runtimes).Count == 0,
                     Engine: away || recipe?.EngineDefinition is null ? (bool?)null : new EngineBuilder(home).Status(recipe).Built,
-                    Version: runtimes.FirstOrDefault(r => r.Name == "d3dmetal")?.Version ?? "");
+                    Version: runtimes.FirstOrDefault(r => r.Name == "d3dmetal")?.Version ?? "",
+                    File: new RuntimeFetcher(home, root).FileName(runtimes.FirstOrDefault(r => r.Name == "d3dmetal")) ?? "");
             });
-            (_tools, _rosetta, _toolkit, _engine, _toolkitVersion) = (seen.Tools, seen.Rosetta, seen.Toolkit, seen.Engine, seen.Version);
+            (_tools, _rosetta, _toolkit, _engine, _toolkitVersion, _toolkitFile) = (seen.Tools, seen.Rosetta, seen.Toolkit, seen.Engine, seen.Version, seen.File);
         }
         catch (Exception ex) { shell.Problem = $"Gamey couldn't look at what this Mac has: {ex.Message}"; }
         shell.ShowAll();

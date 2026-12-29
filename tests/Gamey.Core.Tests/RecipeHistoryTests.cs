@@ -54,6 +54,22 @@ public class RecipeHistoryTests(Xunit.Abstractions.ITestOutputHelper output) : B
     }
 
     [Fact]
+    public async Task A_version_that_needs_something_taken_down_is_refused_for_who_doesnt_have_it()
+    {
+        TwoVersions();
+        var newest = (await _history.ListAsync(Recipes, Setup))[0];
+        await _history.PrepareAsync(Home, Recipes, Setup, newest);          // works while the toolkit can be had
+        RemoveRuntime("d3dmetal", "4.0-beta4");
+        await _history.PrepareAsync(Home, Recipes, Setup, newest);          // not imported yet, but there is a link
+        var file = Path.Combine(Recipes, "runtimes", "d3dmetal.yml");
+        File.WriteAllLines(file, File.ReadAllLines(file).Where(l => !l.TrimStart().StartsWith("url:")));
+        var ex = await Assert.ThrowsAsync<BottleException>(() => _history.PrepareAsync(Home, Recipes, Setup, newest));
+        Assert.Contains("can't be downloaded any more", ex.Message);
+        ImportRuntime("d3dmetal", "4.0-beta4");
+        await _history.PrepareAsync(Home, Recipes, Setup, newest);          // who has it keeps it
+    }
+
+    [Fact]
     public async Task Without_git_there_are_no_versions() => Assert.Empty(await _history.ListAsync(Recipes, Setup));
 
     [Fact]
@@ -161,6 +177,7 @@ public class RecipeHistoryTests(Xunit.Abstractions.ITestOutputHelper output) : B
     {
         var root = TestPaths.RecipesRoot();
         if (await _history.HeadAsync(root) is null) return;   // a source download without git
+        ImportRuntime("d3dmetal", "4.0-beta3");   // the first versions were tested with it, and Apple took it down
         var usable = 0;
         foreach (var setup in Directory.EnumerateFiles(Path.Combine(root, "locks"), "*.yml").Select(f => Path.GetFileNameWithoutExtension(f)!))
             foreach (var v in await _history.ListAsync(root, setup))

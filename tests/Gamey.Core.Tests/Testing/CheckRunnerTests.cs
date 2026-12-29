@@ -106,7 +106,7 @@ public class CheckRunnerTests
     private sealed class FakeHost(CheckContext context) : ICheckHost
     {
         public Task<CollectedFacts> CollectAsync(TestDefinition test, string slug, CheckRunOptions options, CancellationToken ct) =>
-            Task.FromResult(new CollectedFacts(context, "cx-wine-26.3", "5ead563b00", "d3dmetal 4.0-beta3", "16 files"));
+            Task.FromResult(new CollectedFacts(context, "cx-wine-26.3", "5ead563b00", "d3dmetal 4.0-beta4", "16 files"));
     }
 
     private static TestDefinition Metal() => TestDefinition.Load(Path.Combine(TestPaths.RecipesRoot(), "tests", "metal.yml"));

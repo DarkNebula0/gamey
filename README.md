@@ -34,7 +34,7 @@ translation layer, below).
    to the step that is missing, also while the engine is built. A short tour shows the window. **Help** has all of it again.
    - **Storage:** games, their Wine engine and downloads are big (Arknights: Endfield is about 130 GB, the engine more than
      10 GB), so pick a drive with room; an external one formatted as APFS is fine. Gamey makes a folder called Gamey there.
-   - **Apple parts:** the Command Line Tools, Rosetta and the Game Porting Toolkit 4.0 beta 3. For the toolkit Gamey opens
+   - **Apple parts:** the Command Line Tools, Rosetta and the Game Porting Toolkit 4.0 beta 4. For the toolkit Gamey opens
      Apple's download page and picks the file up from your Downloads folder.
    - **Game engine:** Gamey builds it (20 to 40 minutes the first time); it can be stopped and continued, and you can look around meanwhile.
    - **Steam:** installed once for all Steam games; you sign in once.

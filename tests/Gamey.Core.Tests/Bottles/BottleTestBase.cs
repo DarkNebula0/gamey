@@ -15,7 +15,7 @@ public abstract class BottleTestBase : IDisposable
         CopyDir(TestPaths.RecipesRoot(), Recipes);
         FakeWineProgram = Path.Combine(Home, "fake-wine");
         File.WriteAllText(FakeWineProgram, "");
-        ImportRuntime("d3dmetal", "4.0-beta3");   // the sample recipes use Metal; tests that want "not imported yet" call RemoveRuntime
+        ImportRuntime("d3dmetal", "4.0-beta4");   // the sample recipes use Metal; tests that want "not imported yet" call RemoveRuntime
     }
 
     /// <summary>Marks a bring-your-own runtime as imported (the files themselves aren't needed by the fake Wine).</summary>

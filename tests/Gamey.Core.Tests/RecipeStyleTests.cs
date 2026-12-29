@@ -72,7 +72,7 @@ public class RecipeStyleTests
     {
         var lines = Lines(rel);
         if (KindOf(lines) is not ("feature" or "patch")) return;
-        Assert.True(lines.Any(l => Regex.IsMatch(l, @"^version: [1-9][0-9]*\s*$")), $"{rel}: add  version: 1  under kind (raise it whenever what it does changes)");
+        Assert.True(lines.Any(l => Regex.IsMatch(l, @"^version: [1-9][0-9]*(\.[0-9]+)?\s*$")), $"{rel}: add  version: 1  under kind (raise it whenever what it does changes)");
         Assert.True(lines.Any(l => l.StartsWith("scope:")), $"{rel}: add  scope: generic  or say what it is for (game, game_engine, graphics_api, launcher, anticheat, protection, sync)");
     }
 

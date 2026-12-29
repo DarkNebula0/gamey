@@ -7,7 +7,7 @@ description: Run DirectX 11 and 12 games through Apple's D3DMetal.
 author: Gamey
 kind: feature
 protocol: 1
-version: 1
+version: 1.1
 scope:
   graphics_api:
     - dx11
@@ -15,7 +15,7 @@ scope:
 
 uses:
   - runtime: d3dmetal
-    version: "4.0-beta3"
+    version: "4.0-beta4"
     options:
       - slim
 

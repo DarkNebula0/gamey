@@ -58,9 +58,9 @@ public class RuntimeImporterTests : IDisposable
     [Fact]
     public async Task Imports_exactly_the_files_the_recipe_lists_from_a_folder()
     {
-        var result = await Importer().ImportAsync("d3dmetal", "4.0-beta3", FakeToolkit());
+        var result = await Importer().ImportAsync("d3dmetal", "4.0-beta4", FakeToolkit());
 
-        var dir = Path.Combine(Home, "runtimes", "d3dmetal", "4.0-beta3");
+        var dir = Path.Combine(Home, "runtimes", "d3dmetal", "4.0-beta4");
         Assert.Equal(dir, result.Dir);
         Assert.Equal("framework binary", File.ReadAllText(Path.Combine(dir, "lib/external/D3DMetal.framework/Versions/A/D3DMetal")));
         Assert.Equal("shared", File.ReadAllText(Path.Combine(dir, "lib/external/libd3dshared.dylib")));
@@ -68,8 +68,8 @@ public class RuntimeImporterTests : IDisposable
         Assert.True(File.Exists(Path.Combine(dir, "lib/wine/x86_64-windows/nvapi64.dll")));
         Assert.False(File.Exists(Path.Combine(dir, "README.txt")));                    // only what the recipe lists
         Assert.Contains("lib/external/libd3dshared.dylib", result.Files);
-        Assert.Contains("version: \"4.0-beta3\"", File.ReadAllText(Path.Combine(dir, "runtime.yml")));
-        Assert.True(new RuntimeStore(Home).IsImported("d3dmetal", "4.0-beta3"));
+        Assert.Contains("version: \"4.0-beta4\"", File.ReadAllText(Path.Combine(dir, "runtime.yml")));
+        Assert.True(new RuntimeStore(Home).IsImported("d3dmetal", "4.0-beta4"));
         Assert.False(Directory.Exists(dir + ".importing"));
     }
 
@@ -78,7 +78,7 @@ public class RuntimeImporterTests : IDisposable
     {
         var inner = Path.Combine(_dir, "inner");
         Directory.CreateDirectory(inner);
-        var innerName = "Evaluation environment for Windows games 4.0 beta 3.dmg";
+        var innerName = "Evaluation environment for Windows games 4.0 beta 4.dmg";
         var made = Proc.Run("/usr/bin/hdiutil", ["create", "-quiet", "-srcfolder", toolkit, "-volname", "GameyInnerToolkit", "-format", "UDZO", "-ov", Path.Combine(inner, innerName)]);
         Assert.True(made.Ok, made.Stderr);
         File.WriteAllText(Path.Combine(inner, "Read Me.txt"), "outer");
@@ -102,13 +102,13 @@ public class RuntimeImporterTests : IDisposable
         var dmg = NestedImage(FakeToolkit(), out var sha);
         PinChecksum(sha);
 
-        await Importer().ImportAsync("d3dmetal", "4.0-beta3", dmg);
+        await Importer().ImportAsync("d3dmetal", "4.0-beta4", dmg);
 
-        Assert.True(File.Exists(Path.Combine(Home, "runtimes/d3dmetal/4.0-beta3/lib/wine/x86_64-windows/d3d11.dll")));
-        Assert.True(File.Exists(Path.Combine(Home, "runtimes/d3dmetal/4.0-beta3/lib/wine/x86_64-unix/d3d11.so")));
+        Assert.True(File.Exists(Path.Combine(Home, "runtimes/d3dmetal/4.0-beta4/lib/wine/x86_64-windows/d3d11.dll")));
+        Assert.True(File.Exists(Path.Combine(Home, "runtimes/d3dmetal/4.0-beta4/lib/wine/x86_64-unix/d3d11.so")));
         Assert.False(Directory.Exists("/Volumes/GameyOuterToolkit"));
         Assert.False(Directory.Exists("/Volumes/GameyInnerToolkit"));
-        Assert.Contains("source: toolkit.dmg", File.ReadAllText(Path.Combine(Home, "runtimes/d3dmetal/4.0-beta3/runtime.yml")));   // file name only, no personal path
+        Assert.Contains("source: toolkit.dmg", File.ReadAllText(Path.Combine(Home, "runtimes/d3dmetal/4.0-beta4/runtime.yml")));   // file name only, no personal path
     }
 
     [Fact]
@@ -116,9 +116,9 @@ public class RuntimeImporterTests : IDisposable
     {
         if (!OperatingSystem.IsMacOS()) return;
         var dmg = NestedImage(FakeToolkit(), out _);   // checksum differs from the one pinned in the recipe
-        var ex = await Assert.ThrowsAsync<BottleException>(() => Importer().ImportAsync("d3dmetal", "4.0-beta3", dmg));
+        var ex = await Assert.ThrowsAsync<BottleException>(() => Importer().ImportAsync("d3dmetal", "4.0-beta4", dmg));
         Assert.Contains("checksum differs", ex.Message);
-        Assert.False(new RuntimeStore(Home).IsImported("d3dmetal", "4.0-beta3"));
+        Assert.False(new RuntimeStore(Home).IsImported("d3dmetal", "4.0-beta4"));
     }
 
     [Fact]
@@ -129,8 +129,8 @@ public class RuntimeImporterTests : IDisposable
         var folder = FakeToolkit("plainfolder");
         Assert.True(Proc.Run("/usr/bin/hdiutil", ["create", "-quiet", "-srcfolder", folder, "-volname", "GameyPlain", "-format", "UDZO", "-ov", plain]).Ok);
         PinChecksum(await RuntimeImporter.Sha256Async(plain));
-        var ex = await Assert.ThrowsAsync<BottleException>(() => Importer().ImportAsync("d3dmetal", "4.0-beta3", plain));
-        Assert.Contains("Evaluation environment for Windows games 4.0 beta 3.dmg", ex.Message);
+        var ex = await Assert.ThrowsAsync<BottleException>(() => Importer().ImportAsync("d3dmetal", "4.0-beta4", plain));
+        Assert.Contains("Evaluation environment for Windows games 4.0 beta 4.dmg", ex.Message);
         Assert.Contains("redist", ex.Message);
         Assert.False(Directory.Exists("/Volumes/GameyPlain"));
     }
@@ -138,24 +138,24 @@ public class RuntimeImporterTests : IDisposable
     [Fact]
     public async Task Missing_files_are_listed_with_what_is_actually_there_and_nothing_is_kept()
     {
-        var ex = await Assert.ThrowsAsync<BottleException>(() => Importer().ImportAsync("d3dmetal", "4.0-beta3", FakeToolkit(withShared: false)));
+        var ex = await Assert.ThrowsAsync<BottleException>(() => Importer().ImportAsync("d3dmetal", "4.0-beta4", FakeToolkit(withShared: false)));
         Assert.Contains("redist/lib/external/libd3dshared.dylib", ex.Message);
         Assert.Contains("README.txt", ex.Message);
         Assert.Contains("redist", ex.Message);
-        Assert.False(new RuntimeStore(Home).IsImported("d3dmetal", "4.0-beta3"));
-        Assert.False(Directory.Exists(Path.Combine(Home, "runtimes", "d3dmetal", "4.0-beta3.importing")));
+        Assert.False(new RuntimeStore(Home).IsImported("d3dmetal", "4.0-beta4"));
+        Assert.False(Directory.Exists(Path.Combine(Home, "runtimes", "d3dmetal", "4.0-beta4.importing")));
     }
 
     [Fact]
     public async Task Importing_again_replaces_the_old_copy()
     {
         var importer = Importer();
-        await importer.ImportAsync("d3dmetal", "4.0-beta3", FakeToolkit());
-        var stale = Path.Combine(Home, "runtimes/d3dmetal/4.0-beta3/stale.txt");
+        await importer.ImportAsync("d3dmetal", "4.0-beta4", FakeToolkit());
+        var stale = Path.Combine(Home, "runtimes/d3dmetal/4.0-beta4/stale.txt");
         File.WriteAllText(stale, "old");
-        await importer.ImportAsync("d3dmetal", "4.0-beta3", FakeToolkit("toolkit2"));
+        await importer.ImportAsync("d3dmetal", "4.0-beta4", FakeToolkit("toolkit2"));
         Assert.False(File.Exists(stale));
-        Assert.True(new RuntimeStore(Home).IsImported("d3dmetal", "4.0-beta3"));
+        Assert.True(new RuntimeStore(Home).IsImported("d3dmetal", "4.0-beta4"));
     }
 
     [Fact]
@@ -164,9 +164,9 @@ public class RuntimeImporterTests : IDisposable
         var importer = Importer();
         Assert.Contains("no runtime called 'nope'", (await Assert.ThrowsAsync<BottleException>(() => importer.ImportAsync("nope", "1", FakeToolkit()))).Message);
         Assert.Contains("no version '9'", (await Assert.ThrowsAsync<BottleException>(() => importer.ImportAsync("d3dmetal", "9", FakeToolkit()))).Message);
-        Assert.Contains("doesn't exist", (await Assert.ThrowsAsync<BottleException>(() => importer.ImportAsync("d3dmetal", "4.0-beta3", "/no/such/thing"))).Message);
+        Assert.Contains("doesn't exist", (await Assert.ThrowsAsync<BottleException>(() => importer.ImportAsync("d3dmetal", "4.0-beta4", "/no/such/thing"))).Message);
         var notDmg = Path.Combine(_dir, "file.zip"); File.WriteAllText(notDmg, "x");
-        Assert.Contains(".dmg", (await Assert.ThrowsAsync<BottleException>(() => importer.ImportAsync("d3dmetal", "4.0-beta3", notDmg))).Message);
+        Assert.Contains(".dmg", (await Assert.ThrowsAsync<BottleException>(() => importer.ImportAsync("d3dmetal", "4.0-beta4", notDmg))).Message);
     }
 }
 
@@ -188,7 +188,7 @@ public class ImportRecordsChecksumsTests : IDisposable
         foreach (var d in new[] { "d3d11", "dxgi" }) { F($"redist/lib/wine/x86_64-windows/{d}.dll", d); F($"redist/lib/wine/x86_64-unix/{d}.so", d); }
 
         var home = Path.Combine(_dir, "home");
-        var result = await new RuntimeImporter(home, recipes).ImportAsync("d3dmetal", "4.0-beta3", root);
+        var result = await new RuntimeImporter(home, recipes).ImportAsync("d3dmetal", "4.0-beta4", root);
 
         var recorded = RuntimeManifest.Recorded(result.Dir);
         Assert.Equal(RuntimeManifest.Compute(result.Dir), recorded);

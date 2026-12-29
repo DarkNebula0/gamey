@@ -1,6 +1,6 @@
 # ─────────────────────────────────────────────────────────────
 #  Apple D3DMetal (Game Porting Toolkit)
-#  Can't be redistributed and its download needs an Apple Developer login. Gamey opens Apple's link in your browser,
+#  Can't be redistributed and its download needs an Apple Developer login. Gamey opens Apple's page in your browser,
 #  waits for the file in Downloads, checks it and imports it.
 # ─────────────────────────────────────────────────────────────
 name: Apple D3DMetal
@@ -11,16 +11,58 @@ protocol: 1
 license_notice: Proprietary Apple software. Download it from Apple yourself; do not share it.
 
 versions:
+  "4.0-beta4":
+    download:
+      type: login
+      # The direct link to the file only works with a paid developer account; this list is for everybody.
+      url: https://developer.apple.com/download/all/?q=game%20porting%20toolkit
+      file: Game_Porting_Toolkit_4.0_beta_4.dmg
+      sha256: 998af31c8d26e7726c8dc06d7316a21103972be4d0c9662b15462288e9c5af23
+      steps:
+        - Sign in with your Apple Account when the browser asks. A free one is enough; agree to Apple's developer terms if it asks.
+        - Find "Game Porting Toolkit 4.0 beta 4" in the list, open its details and download Game_Porting_Toolkit_4.0_beta_4.dmg.
+        - Let the download finish. Gamey notices the file in your Downloads folder by itself.
+        - No file appeared? Drag the .dmg onto Gamey, or use "Choose file…".
+
+    # Wine only looks for these inside its own library folder, so Gamey makes a copy of the built engine with them merged in
+    # (a free clone on APFS) and runs bottles that use D3DMetal on that. The original engine stays as built.
+    into: engine
+
+    # Apple wraps the toolkit twice: the .dmg you download contains another .dmg with the files we need.
+    open:
+      - Evaluation environment for Windows games 4.0 beta 4.dmg
+
+    # Which files Gamey takes out of the inner disk image, and where it puts them (checked against the real image).
+    copy:
+      - from: redist/lib/external/D3DMetal.framework
+        to: lib/external/D3DMetal.framework
+      - from: redist/lib/external/libd3dshared.dylib
+        to: lib/external/
+      - from: redist/lib/wine/x86_64-windows/*.dll
+        to: lib/wine/x86_64-windows/
+      - from: redist/lib/wine/x86_64-unix/*.so
+        to: lib/wine/x86_64-unix/
+
+    options:
+      slim:
+        description: The files most games need (DirectX 10, 11, 12 and DXGI).
+        dlls: [d3d10.dll, d3d11.dll, d3d12.dll, d3d12core.dll, dxgi.dll]
+      full:
+        description: Everything, including NVIDIA compatibility files.
+        dlls: [d3d10.dll, d3d11.dll, d3d12.dll, d3d12core.dll, dxgi.dll, nvapi64.dll, nvngx-on-metalfx.dll]
+      debug:
+        description: Shows Apple's Metal performance overlay while the game runs.
+        environment:
+          MTL_HUD_ENABLED: "1"
+
   "4.0-beta3":
     download:
       type: login
-      url: https://download.developer.apple.com/Developer_Tools/Game_Porting_Toolkit_4.0_beta_1/Game_Porting_Toolkit_4.0_beta_3.dmg
+      # Apple took this version down (December 2026), so it has no link: only who still has the file can use it.
       file: Game_Porting_Toolkit_4.0_beta_3.dmg
       sha256: 32ce206597e392267574a6c423ef80b9eab8b3c710d8957f011d2b106393b87b
       steps:
-        - Sign in with your (free) Apple Developer account when the browser asks.
-        - Let the download finish. Gamey notices the file in your Downloads folder by itself.
-        - No file appeared? Drag the .dmg onto Gamey, or use "Choose file…".
+        - Apple no longer offers this version. If you still have the file, put it in your Downloads folder.
 
     # Wine only looks for these inside its own library folder, so Gamey makes a copy of the built engine with them merged in
     # (a free clone on APFS) and runs bottles that use D3DMetal on that. The original engine stays as built.

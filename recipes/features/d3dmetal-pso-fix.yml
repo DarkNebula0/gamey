@@ -1,6 +1,6 @@
 # ─────────────────────────────────────────────────────────────
 #  D3DMetal pipeline shim
-#  A Mac library in front of Apple's D3DMetal (GPTK 4.0b3) that repairs pipelines it refuses.
+#  A Mac library in front of Apple's D3DMetal (GPTK 4.0 beta 3 and 4) that repairs pipelines it refuses.
 #  Options: fix, no-aliasing, timestamps, int-targets (DirectX 12); frame-latency (DirectX 11 and 12).
 #  Without an option it only logs. Background: docs/d3dmetal-pso-fix.md
 # ─────────────────────────────────────────────────────────────
@@ -9,7 +9,7 @@ description: Repairs what D3DMetal gets wrong for some games (DirectX 12 pipelin
 author: Gamey
 kind: feature
 protocol: 1
-version: 2
+version: 2.1
 scope:
   graphics_api:
     - dx11
@@ -2183,8 +2183,8 @@ native:
       // at 1 and holds at most the buffer count, and SetMaximumFrameLatency above the buffer count fails. A game that waits
       // on it more often than that before its first Present waits forever (Arknights: Endfield / Unity: one buffer, black
       // window). GAMEY_PSO_FRAME_LATENCY=free gives the game a semaphore of its own that never runs out, so it only waits
-      // in Present, as without the flag. Offsets are D3DMetal 4.0b3's: interface = object + 0x10; latency +0x4c,
-      // buffers +0xfc. The semaphore is made with D3DMetal's own GFXTOSInterface::Event (slot 0x40 create, 0x68 the handle
+      // in Present, as without the flag. Offsets (only for the log): interface = object + 0x10; latency +0x4c, buffers +0xfc in
+      // 4.0b3 and +0x10c in 4.0b4 (sc_buffers, set when hooking). The semaphore is made with D3DMetal's own GFXTOSInterface::Event (slot 0x40 create, 0x68 the handle
       // for the game when D3DMetal's mode asks for it), as D3DMetal does for its own.
       typedef int32_t (MS *sc_setmax_fn)(void *sc, uint32_t n);
       typedef void *(MS *sc_getwait_fn)(void *sc);
@@ -2194,6 +2194,7 @@ native:
       static sc_present_fn orig_sc_present; static sc_present1_fn orig_sc_present1;
       static int latency_free, log_latency;          // GAMEY_PSO_FRAME_LATENCY=free / GAMEY_PSO_LOG_LATENCY
       static long sc_presents;
+      static size_t sc_buffers = 0xfc;
       static uint32_t sc_u32(void *sc, size_t off) { return *(const uint32_t *)((const uint8_t *)sc - 0x10 + off); }
 
       static int32_t MS vt_sc_setmax(void *sc, uint32_t n)
@@ -2202,7 +2203,7 @@ native:
           int32_t hr = orig_sc_setmax(sc, n);
           if (log_latency || latency_free)
               logline("latency: SetMaximumFrameLatency(%u) -> %#x (buffers %u, latency %u -> %u)%s", n, (unsigned)hr,
-                      sc_u32(sc, 0xfc), before, sc_u32(sc, 0x4c), latency_free ? "; the game waits on Gamey's semaphore" : "");
+                      sc_u32(sc, sc_buffers), before, sc_u32(sc, 0x4c), latency_free ? "; the game waits on Gamey's semaphore" : "");
           return hr;
       }
 
@@ -2224,14 +2225,14 @@ native:
                   {
                       void *give = (mode(obj) & ~1u) ? for_game(obj, mine) : mine;
                       logline("latency: GetFrameLatencyWaitableObject: D3DMetal's %p (buffers %u, latency %u) replaced by Gamey's %p",
-                              h, sc_u32(sc, 0xfc), sc_u32(sc, 0x4c), give);
+                              h, sc_u32(sc, sc_buffers), sc_u32(sc, 0x4c), give);
                       return give;
                   }
               }
               logline("latency: could not make a semaphore, the game keeps D3DMetal's %p", h);
               return h;
           }
-          if (log_latency) logline("latency: GetFrameLatencyWaitableObject -> %p (buffers %u, latency %u)", h, sc_u32(sc, 0xfc), sc_u32(sc, 0x4c));
+          if (log_latency) logline("latency: GetFrameLatencyWaitableObject -> %p (buffers %u, latency %u)", h, sc_u32(sc, sc_buffers), sc_u32(sc, 0x4c));
           return h;
       }
 
@@ -2356,11 +2357,15 @@ native:
           // dispatches through <Class>_GetUnpackTable). An entry is found by name (slot -1) or taken from a fixed slot whose
           // symbol name is checked; each group is checked completely first and hooked all or nothing, so an unknown D3DMetal
           // is left alone.
+          // The device's interface is ID3D12Device14 in 4.0b3 and ID3D12Device15 in 4.0b4 (one function more at the end), so its
+          // names are written as they are mangled, from the function's name up to the part both share.
+          int b4 = local_symbol(m, slide, "_CheckFeatureSupportP14ID3D12Device15") != 0;
+          if (b4) sc_buffers = 0x10c;
           struct entry { const char *getter; int slot; const char *sym; void *hook; void *orig; };
           struct group { const char *name; int wanted; int count; struct entry e[16]; } groups[] = {
               { "direct pipelines", 1, 4, {
-                  { "D3D12Device_GetVTable", -1, "ID3D12Device14_CreateGraphicsPipelineStateP", (void *)vt_dev_graphics, &direct_dev_graphics },
-                  { "D3D12Device_GetVTable", -1, "ID3D12Device14_CreatePipelineStateP", (void *)vt_dev_stream, &direct_dev_stream },
+                  { "D3D12Device_GetVTable", -1, "_CreateGraphicsPipelineStateP14ID3D12Device1", (void *)vt_dev_graphics, &direct_dev_graphics },
+                  { "D3D12Device_GetVTable", -1, "_CreatePipelineStateP14ID3D12Device1", (void *)vt_dev_stream, &direct_dev_stream },
                   { "D3D12PipelineLibrary_GetVTable", -1, "ID3D12PipelineLibrary1_LoadGraphicsPipelineP", (void *)vt_lib_graphics, &direct_lib_graphics },
                   { "D3D12PipelineLibrary_GetVTable", -1, "ID3D12PipelineLibrary1_LoadPipelineP", (void *)vt_lib_stream, &direct_lib_stream } } },
               { "unix-call pipelines", 1, 4, {
@@ -2369,8 +2374,8 @@ native:
                   { "D3D12PipelineLibrary_GetUnpackTable", -1, "D3D12PipelineLibrary_LoadGraphicsPipeline_unpack", (void *)hook_lib_graphics, &orig_lib_graphics },
                   { "D3D12PipelineLibrary_GetUnpackTable", -1, "D3D12PipelineLibrary_LoadPipeline_unpack", (void *)hook_lib_stream, &orig_lib_stream } } },
               { "direct caps+compute", 1, 3, {
-                  { "D3D12Device_GetVTable", -1, "ID3D12Device14_CheckFeatureSupportP", (void *)vt_dev_caps, &direct_dev_caps },
-                  { "D3D12Device_GetVTable", -1, "ID3D12Device14_CreateComputePipelineStateP", (void *)vt_dev_compute, &direct_dev_compute },
+                  { "D3D12Device_GetVTable", -1, "_CheckFeatureSupportP14ID3D12Device1", (void *)vt_dev_caps, &direct_dev_caps },
+                  { "D3D12Device_GetVTable", -1, "_CreateComputePipelineStateP14ID3D12Device1", (void *)vt_dev_compute, &direct_dev_compute },
                   { "D3D12PipelineLibrary_GetVTable", -1, "ID3D12PipelineLibrary1_LoadComputePipelineP", (void *)vt_lib_compute, &direct_lib_compute } } },
               { "unix-call caps+compute", 1, 3, {
                   { "D3D12Device_GetUnpackTable", -1, "D3D12Device_CheckFeatureSupport_unpack", (void *)hook_dev_caps, &orig_dev_caps },
@@ -2379,7 +2384,7 @@ native:
               // timestamps: only when asked for. The two command list classes (MPL = Metal 4, MTL = older backend) have
               // identically named local functions, so their entries are taken by slot (Reset 10, EndQuery 53, ResolveQueryData 54).
               { "direct timestamps", ts_mode || ts_unsupported || log_queries, 10, {
-                  { "D3D12Device_GetVTable", -1, "ID3D12Device14_CreateQueryHeapP", (void *)vt_createheap, &orig_createheap },
+                  { "D3D12Device_GetVTable", -1, "_CreateQueryHeapP14ID3D12Device1", (void *)vt_createheap, &orig_createheap },
                   { "D3D12CommandQueue_GetVTable", -1, "ID3D12CommandQueue_ExecuteCommandListsP", (void *)vt_exec, &orig_exec },
                   { "D3D12CommandQueue_GetVTable", -1, "ID3D12CommandQueue_GetTimestampFrequencyP", (void *)vt_freq, &orig_freq },
                   { "D3D12CommandQueue_GetVTable", -1, "ID3D12CommandQueue_GetClockCalibrationP", (void *)vt_calib, &orig_calib },
@@ -2390,13 +2395,13 @@ native:
                   { "D3D12GraphicsCommandListMTL_GetVTable", 53, "CommandList10_EndQueryP", (void *)vt_end_mtl, &orig_end_mtl },
                   { "D3D12GraphicsCommandListMTL_GetVTable", 54, "CommandList10_ResolveQueryDataP", (void *)vt_resolve_mtl, &orig_resolve_mtl } } },
               { "direct placed resources", no_aliasing, 6, {
-                  { "D3D12Device_GetVTable", 29, "ID3D12Device14_CreatePlacedResourceP", (void *)vt_placed, &orig_placed },
-                  { "D3D12Device_GetVTable", 70, "ID3D12Device14_CreatePlacedResource1P", (void *)vt_placed1, &orig_placed1 },
-                  { "D3D12Device_GetVTable", 77, "ID3D12Device14_CreatePlacedResource2P", (void *)vt_placed2, &orig_placed2 },
+                  { "D3D12Device_GetVTable", 29, "_CreatePlacedResourceP14ID3D12Device1", (void *)vt_placed, &orig_placed },
+                  { "D3D12Device_GetVTable", 70, "_CreatePlacedResource1P14ID3D12Device1", (void *)vt_placed1, &orig_placed1 },
+                  { "D3D12Device_GetVTable", 77, "_CreatePlacedResource2P14ID3D12Device1", (void *)vt_placed2, &orig_placed2 },
                   // checked only (called through the vtable, not hooked): if the slots moved, the group stays off
-                  { "D3D12Device_GetVTable", 27, "ID3D12Device14_CreateCommittedResourceP", NULL, NULL },
-                  { "D3D12Device_GetVTable", 69, "ID3D12Device14_CreateCommittedResource2P", NULL, NULL },
-                  { "D3D12Device_GetVTable", 76, "ID3D12Device14_CreateCommittedResource3P", NULL, NULL } } },
+                  { "D3D12Device_GetVTable", 27, "_CreateCommittedResourceP14ID3D12Device1", NULL, NULL },
+                  { "D3D12Device_GetVTable", 69, "_CreateCommittedResource2P14ID3D12Device1", NULL, NULL },
+                  { "D3D12Device_GetVTable", 76, "_CreateCommittedResource3P14ID3D12Device1", NULL, NULL } } },
               { "direct viewports", log_viewports, 2, {
                   { "D3D12GraphicsCommandListMPL_GetVTable", 21, "CommandList10_RSSetViewportsP", (void *)vt_vp_mpl, &orig_vp_mpl },
                   { "D3D12GraphicsCommandListMTL_GetVTable", 21, "CommandList10_RSSetViewportsP", (void *)vt_vp_mtl, &orig_vp_mtl } } },

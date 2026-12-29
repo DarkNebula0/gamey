@@ -8,8 +8,8 @@ author: Gamey
 kind: lock
 protocol: 1
 recipe: overwatch-battlenet
-tested: "2026-12-13"
-note: "Play-tested on engine c2c7fda0 with the bottle's own d3dmetal-pso-fix 2.0 and metalfx-dlss 2.0: works"
+tested: "bumped (untested)"
+note: "Bumped: metal 1.0 → 1.1. Play-test, then: gamey recipe lock overwatch-battlenet"
 engine: "cx-wine-26.3 f469a386"
 
 runtimes:
@@ -32,8 +32,8 @@ features:
     version: 1.0
     hash: 9899fa847789
   - feature: metal
-    version: 1.0
-    hash: bde781688d2c
+    version: 1.1
+    hash: dc66a92f2972
     options: [hud]
   - feature: object-directory-fix
     version: 1.0

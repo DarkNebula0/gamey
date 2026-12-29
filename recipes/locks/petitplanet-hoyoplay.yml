@@ -8,8 +8,8 @@ author: Gamey
 kind: lock
 protocol: 1
 recipe: petitplanet-hoyoplay
-tested: "2026-12-14"
-note: "Petit Planet 2026-12-14: HoYoPlay Start works through the steam.exe stand-in in a fresh Wine session (processes: + new-session script), ws2_32 timeout fix on; engine 999e5b94"
+tested: "bumped (untested)"
+note: "Bumped: d3dmetal-pso-fix 1.0 → 2.1, metal 1.0 → 1.1, metalfx-dlss 1.0 → 2.0. Play-test, then: gamey recipe lock petitplanet-hoyoplay"
 engine: "cx-wine-26.3 f469a386"
 
 runtimes:
@@ -20,8 +20,8 @@ features:
     version: 2.0
     hash: dccee8702d80
   - feature: d3dmetal-pso-fix
-    version: 1.0
-    hash: 0ab79365514e
+    version: 2.1
+    hash: b3b793700ef0
   - feature: game-arguments
     version: 1.0
     hash: 0a66fa921073
@@ -38,11 +38,11 @@ features:
     version: 1.0
     hash: 4d55f5556686
   - feature: metal
-    version: 1.0
-    hash: bde781688d2c
+    version: 1.1
+    hash: dc66a92f2972
     options: [hud]
   - feature: metalfx-dlss
-    version: 1.0
+    version: 2.0
     hash: 413200464a71
     options: [nvidia]
   - feature: msync-fixes

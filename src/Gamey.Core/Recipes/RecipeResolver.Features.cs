@@ -70,7 +70,7 @@ public sealed partial class RecipeResolver
         {
             if (LoadMapping(Path.Combine(FeaturesDir, name + ".yml")) is not { } root) continue;
             var scope = Child(root, "scope") is { } sn ? FixScope.Parse(sn, []) : null;
-            int? version = int.TryParse(Scalar(root, "version"), out var v) ? v : null;
+            FixVersion? version = FixVersion.TryParse(Scalar(root, "version"), out var v) ? v : null;
             var used = recipe.Features.FirstOrDefault(f => f.Name == name);
             var options = new List<OptionFit>();
             if (Child(root, "options") is YamlMappingNode opts)

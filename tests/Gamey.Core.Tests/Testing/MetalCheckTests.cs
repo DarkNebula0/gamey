@@ -12,7 +12,7 @@ namespace Gamey.Core.Tests.Testing;
 public class MetalCheckTests
 {
     private const string Engine = "/g/engines/cx-wine-26.3-5ead563b";
-    private const string Copy = Engine + "+d3dmetal-4.0-beta3";
+    private const string Copy = Engine + "+d3dmetal-4.0-beta4";
     private const string D3d11 = "lib/wine/x86_64-windows/d3d11.dll";
 
     private static readonly Dictionary<string, string> Hashes = new()
@@ -58,7 +58,7 @@ public class MetalCheckTests
             ["DYLD_FALLBACK_LIBRARY_PATH"] = $"{Copy}/lib/external:{Copy}/lib:/usr/lib",
         },
         PathExists = _ => true,
-        RuntimeVersion = "4.0-beta3", RuntimeDir = "/g/runtimes/d3dmetal/4.0-beta3", FrameworkVersion = "1.0",
+        RuntimeVersion = "4.0-beta4", RuntimeDir = "/g/runtimes/d3dmetal/4.0-beta4", FrameworkVersion = "1.0",
         RecordedHashes = Hashes, ActualHashes = new Dictionary<string, string>(Hashes),
         EngineCopyHashes = Hashes.ToDictionary(h => h.Key, h => (string?)h.Value),
         BaseEngineD3d11Sha = "dddd4444dddd4444",
@@ -411,7 +411,7 @@ public class MetalCheckTests
         var missing = Run("dev_shader_converter", c);
         Assert.Equal(CheckStatus.Fail, missing.Status);
         Assert.Contains("not installed", missing.Summary);
-        Assert.Contains("Metal Shader Converter 4.0 beta 3.pkg", missing.Fix);
+        Assert.Contains("Metal Shader Converter 4.0 beta 4.pkg", missing.Fix);
     }
 
     [Fact]

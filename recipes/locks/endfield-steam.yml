@@ -8,8 +8,8 @@ author: Gamey
 kind: lock
 protocol: 1
 recipe: endfield-steam
-tested: "2026-12-07"
-note: "command-q v2 (forced quit), switched off. New engines passed the Metal check (battlenet-test, endfield bottles); no play test"
+tested: "bumped (untested)"
+note: "Bumped: d3dmetal-pso-fix 1.0 → 2.1, metal 1.0 → 1.1, metalfx-dlss 1.0 → 2.0. Play-test, then: gamey recipe lock endfield-steam"
 engine: "cx-wine-26.3 35efbf45"
 
 runtimes:
@@ -17,184 +17,199 @@ runtimes:
 
 features:
   - feature: ace-anticheat
-    version: 1
+    version: 1.0
     hash: 42a0b1d55b59
   - feature: command-q
-    version: 2
+    version: 2.0
     hash: dccee8702d80
   - feature: d3dmetal-pso-fix
-    version: 1
-    hash: c883b8192d33
+    version: 2.1
+    hash: 9dc7a7385100
     options: [frame-latency]
+  - feature: dbghelp-dwarf-fix
+    version: 1.0
+    hash: 01b1ee2f4853
+  - feature: game-arguments
+    version: 1.0
+    hash: 0a66fa921073
   - feature: game-mode
-    version: 1
+    version: 1.0
     hash: dd2729881d37
   - feature: metal
-    version: 1
-    hash: bde781688d2c
+    version: 1.1
+    hash: dc66a92f2972
     options: [hud]
   - feature: metalfx-dlss
-    version: 1
+    version: 2.0
     hash: 413200464a71
     options: [nvidia]
   - feature: msync-fixes
-    version: 1
+    version: 1.0
     hash: 1f18c38cca00
   - feature: object-directory-fix
-    version: 1
+    version: 1.0
     hash: b5e8e883b1ca
   - feature: raw-mouse
-    version: 1
+    version: 1.0
     hash: ed9f98d0a792
   - feature: rosetta-compat
-    version: 1
+    version: 1.0
     hash: 9247cb6a6e94
   - feature: shader-warmup
-    version: 1
+    version: 1.0
     hash: daf82e359fd7
   - feature: smooth-registry-save
-    version: 1
+    version: 1.0
     hash: 005701ecea43
+  - feature: steam-client
+    version: 1.0
+    hash: aef1ec813d50
   - feature: tenprotect-compat
-    version: 1
+    version: 1.0
     hash: c4a174f19bc1
 
 patches:
   - patch: wine-d3dkmt-queryregistry
-    version: 1
+    version: 1.0
     hash: 3ac0739b9fc7
+  - patch: wine-dbghelp-dwarf-div
+    version: 1.0
+    hash: 58f86def0b18
   - patch: wine-kernel32-kiuser-int3
-    version: 1
+    version: 1.0
     hash: 6abcce3073e0
   - patch: wine-kernel32-kiuser-int3-gate
-    version: 1
+    version: 1.0
     hash: 13adb8a4930d
+  - patch: wine-kernelbase-append-game-arguments
+    version: 1.0
+    hash: 89f1601c8ead
   - patch: wine-lsass-stub
-    version: 1
+    version: 1.0
     hash: 4aa3862e9c5e
   - patch: wine-mouselook
-    version: 1
+    version: 1.0
     hash: 4e9d4ab2aff6
   - patch: wine-msync-server-waiter-node
-    version: 1
+    version: 1.0
     hash: 77585d52f2cd
   - patch: wine-msync-waitall-rollback
-    version: 1
+    version: 1.0
     hash: 954453a491a6
   - patch: wine-ntdll-delay-qpc
-    version: 1
+    version: 1.0
     hash: d60ce1b3f7f2
   - patch: wine-ntdll-rosetta-nop-privinstr
-    version: 1
+    version: 1.0
     hash: fac6610881cf
   - patch: wine-ntdll-syscall-log
-    version: 1
+    version: 1.0
     hash: 6954daf1e960
   - patch: wine-ntoskrnl-ace-core-functions
-    version: 1
+    version: 1.0
     hash: da39061404df
   - patch: wine-ntoskrnl-ace-core-imports
-    version: 1
+    version: 1.0
     hash: d127e3ec5078
   - patch: wine-ntoskrnl-bugcheck-callback
-    version: 1
+    version: 1.0
     hash: b62deaf4951c
   - patch: wine-ntoskrnl-bugcheck-reason-callback
-    version: 1
+    version: 1.0
     hash: ea7915a00d19
   - patch: wine-ntoskrnl-bugcheck-reason-deregister
-    version: 1
+    version: 1.0
     hash: 5ef253f56575
   - patch: wine-ntoskrnl-capture-thread-state
-    version: 1
+    version: 1.0
     hash: 82d827134969
   - patch: wine-ntoskrnl-driverinit-kernel-address
-    version: 1
+    version: 1.0
     hash: 06824c936417
   - patch: wine-ntoskrnl-get-context-thread
-    version: 1
+    version: 1.0
     hash: 14e40423e885
   - patch: wine-ntoskrnl-get-context-thread-thunk
-    version: 1
+    version: 1.0
     hash: 856eff92a841
   - patch: wine-ntoskrnl-guarded-mutex-acquire
-    version: 1
+    version: 1.0
     hash: 813511656aeb
   - patch: wine-ntoskrnl-guarded-mutex-release
-    version: 1
+    version: 1.0
     hash: 9729ae27fb13
   - patch: wine-ntoskrnl-inbv-stubs
-    version: 1
+    version: 1.0
     hash: 5d9816ad826a
   - patch: wine-ntoskrnl-io-thread-to-process
-    version: 1
+    version: 1.0
     hash: e127f55d0faf
   - patch: wine-ntoskrnl-locate-process-image-name
-    version: 1
+    version: 1.0
     hash: 6e89d125437a
   - patch: wine-ntoskrnl-locate-process-image-name-fix
-    version: 1
+    version: 1.0
     hash: 82f1fddef8a4
   - patch: wine-ntoskrnl-mdl-section-views
-    version: 1
+    version: 1.0
     hash: 4ddc13fb00ad
   - patch: wine-ntoskrnl-mm-copy-memory
-    version: 1
+    version: 1.0
     hash: 0023446de623
   - patch: wine-ntoskrnl-ob-register-callbacks
-    version: 1
+    version: 1.0
     hash: 55618e397c57
   - patch: wine-ntoskrnl-physical-memory-ranges
-    version: 1
+    version: 1.0
     hash: 923417dd2ca5
   - patch: wine-ntoskrnl-process-create-time
-    version: 1
+    version: 1.0
     hash: 0e9a3c2b215f
   - patch: wine-ntoskrnl-process-exit-status
-    version: 1
+    version: 1.0
     hash: cc34220b7531
   - patch: wine-ntoskrnl-process-image-file-name
-    version: 1
+    version: 1.0
     hash: d4362c441ec1
   - patch: wine-ntoskrnl-process-object-fixes
-    version: 1
+    version: 1.0
     hash: 1fa3b3229c64
   - patch: wine-ntoskrnl-process-session-id
-    version: 1
+    version: 1.0
     hash: 067c55027738
   - patch: wine-ntoskrnl-reference-primary-token
-    version: 1
+    version: 1.0
     hash: 4597f0c779af
   - patch: wine-ntoskrnl-security-cookie
-    version: 1
+    version: 1.0
     hash: 51b05b74b2b5
   - patch: wine-ntoskrnl-service-key-name
-    version: 1
+    version: 1.0
     hash: 353f2f148260
   - patch: wine-ntoskrnl-thread-process
-    version: 1
+    version: 1.0
     hash: 5bff511d3c21
   - patch: wine-ntoskrnl-upstream-align
-    version: 1
+    version: 1.0
     hash: 95aa8204267c
   - patch: wine-ntoskrnl-virtual-for-physical
-    version: 1
+    version: 1.0
     hash: 18b2952b4e2f
   - patch: wine-portable-directory-boolean
-    version: 1
+    version: 1.0
     hash: 9c7f811b1eb8
   - patch: wine-server-directory-kernel-objects
-    version: 1
+    version: 1.0
     hash: 6978ff036fa6
   - patch: wine-server-registry-save
-    version: 1
+    version: 1.0
     hash: 8f89556d5daf
   - patch: wine-server-token-kernel-objects
-    version: 1
+    version: 1.0
     hash: 467f7433fd2e
   - patch: wine-v1-canvas
-    version: 1
+    version: 1.0
     hash: 33d57c155761
   - patch: wine-winemac-command-q
-    version: 2
+    version: 2.0
     hash: 704d20b1f03c

@@ -8,8 +8,8 @@ author: Gamey
 kind: lock
 protocol: 1
 recipe: overwatch-steam
-tested: "2026-12-07"
-note: "command-q v2 (forced quit), switched off. New engines passed the Metal check (battlenet-test, endfield bottles); no play test"
+tested: "bumped (untested)"
+note: "Bumped: metal 1.0 → 1.1. Play-test, then: gamey recipe lock overwatch-steam"
 engine: "cx-wine-26.3 35efbf45"
 
 runtimes:
@@ -17,53 +17,68 @@ runtimes:
 
 features:
   - feature: command-q
-    version: 2
+    version: 2.0
     hash: dccee8702d80
+  - feature: dbghelp-dwarf-fix
+    version: 1.0
+    hash: 01b1ee2f4853
+  - feature: game-arguments
+    version: 1.0
+    hash: 0a66fa921073
   - feature: game-mode
-    version: 1
+    version: 1.0
     hash: dd2729881d37
   - feature: macos-tts
-    version: 1
+    version: 1.0
     hash: 9899fa847789
   - feature: metal
-    version: 1
-    hash: bde781688d2c
+    version: 1.1
+    hash: dc66a92f2972
     options: [hud]
   - feature: object-directory-fix
-    version: 1
+    version: 1.0
     hash: b5e8e883b1ca
   - feature: raw-mouse
-    version: 1
+    version: 1.0
     hash: ed9f98d0a792
   - feature: rosetta-compat
-    version: 1
+    version: 1.0
     hash: 9247cb6a6e94
   - feature: smooth-registry-save
-    version: 1
+    version: 1.0
     hash: 005701ecea43
+  - feature: steam-client
+    version: 1.0
+    hash: aef1ec813d50
 
 patches:
+  - patch: wine-dbghelp-dwarf-div
+    version: 1.0
+    hash: 58f86def0b18
+  - patch: wine-kernelbase-append-game-arguments
+    version: 1.0
+    hash: 89f1601c8ead
   - patch: wine-mouselook
-    version: 1
+    version: 1.0
     hash: 4e9d4ab2aff6
   - patch: wine-msttsengine-macos
-    version: 1
+    version: 1.0
     hash: 185eee347887
   - patch: wine-ntdll-syscall-log
-    version: 1
+    version: 1.0
     hash: 6954daf1e960
   - patch: wine-portable-directory-boolean
-    version: 1
+    version: 1.0
     hash: 9c7f811b1eb8
   - patch: wine-sapi-voice-status
-    version: 1
+    version: 1.0
     hash: 837929e8ddc6
   - patch: wine-server-registry-save
-    version: 1
+    version: 1.0
     hash: 8f89556d5daf
   - patch: wine-v1-canvas
-    version: 1
+    version: 1.0
     hash: 33d57c155761
   - patch: wine-winemac-command-q
-    version: 2
+    version: 2.0
     hash: 704d20b1f03c

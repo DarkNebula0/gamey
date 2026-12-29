@@ -45,7 +45,7 @@ public static class MetalChecks
         "dev_metal_compiler" => Tool(c.MetalCompiler, "Metal compiler", "Metal compiler built a shader library.",
             "Install the Metal Toolchain:  xcodebuild -downloadComponent MetalToolchain"),
         "dev_shader_converter" => Tool(c.ShaderConverter, "Metal Shader Converter", "Metal Shader Converter runs.",
-            "Install “Metal Shader Converter 4.0 beta 3.pkg” from Apple's toolkit disk image (it asks for your admin password)."),
+            "Install “Metal Shader Converter 4.0 beta 4.pkg” from Apple's toolkit disk image (it asks for your admin password)."),
         "dev_gpu_capture" => Tool(c.GpuCapture, "gpucapture", "gpucapture runs. (Capturing Wine needs System Integrity Protection off, per Apple's README – Gamey never changes that.)",
             "gpucapture comes with macOS 27 or later."),
         _ => CheckResult.Skip($"There is no built-in check called '{id}'."),

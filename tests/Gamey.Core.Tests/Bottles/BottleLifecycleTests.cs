@@ -55,7 +55,7 @@ public class BottleLifecycleTests : BottleTestBase
         // The recipe uses Metal, so the bottle runs on a copy of the engine that has Apple's files merged in; the built engine itself is untouched.
         Assert.Equal(BottleStatus.Ready, ready.Status);
         var engineDir = Path.GetDirectoryName(Path.GetDirectoryName(engineWine))!;
-        var derivedDir = engineDir + "+d3dmetal-4.0-beta3";
+        var derivedDir = engineDir + "+d3dmetal-4.0-beta4";
         Assert.Equal(Path.Combine(derivedDir, "bin", "wine"), Wine.Commands[0].Program);
         Assert.Equal("wine's own", File.ReadAllText(Path.Combine(engineDir, "lib/wine/x86_64-windows/d3d11.dll")));
         Assert.Equal("apple's", File.ReadAllText(Path.Combine(derivedDir, "lib/wine/x86_64-windows/d3d11.dll")));
@@ -72,15 +72,15 @@ public class BottleLifecycleTests : BottleTestBase
         var svc = Service(wineAvailable: false);
         var engineWine = BuiltEngine(await svc.CreateAsync("ow", "overwatch-steam"));
         await svc.InitializeAsync("ow");
-        var derived = Path.GetDirectoryName(Path.GetDirectoryName(engineWine))! + "+d3dmetal-4.0-beta3";
+        var derived = Path.GetDirectoryName(Path.GetDirectoryName(engineWine))! + "+d3dmetal-4.0-beta4";
         var d3d = Path.Combine(derived, "lib/wine/x86_64-windows/d3d11.dll");
         File.WriteAllText(Path.Combine(derived, "lib/leftover-from-first-copy"), "x");
 
         await svc.InitializeAsync("ow");                                   // nothing changed: the copy is reused
         Assert.True(File.Exists(Path.Combine(derived, "lib/leftover-from-first-copy")));
 
-        File.WriteAllText(Path.Combine(new Gamey.Core.Engines.RuntimeStore(Home).DirFor("d3dmetal", "4.0-beta3"), "lib/wine/x86_64-windows/d3d11.dll"), "apple's, newer");
-        File.AppendAllText(Path.Combine(new Gamey.Core.Engines.RuntimeStore(Home).DirFor("d3dmetal", "4.0-beta3"), "runtime.yml"), "imported: again\n");
+        File.WriteAllText(Path.Combine(new Gamey.Core.Engines.RuntimeStore(Home).DirFor("d3dmetal", "4.0-beta4"), "lib/wine/x86_64-windows/d3d11.dll"), "apple's, newer");
+        File.AppendAllText(Path.Combine(new Gamey.Core.Engines.RuntimeStore(Home).DirFor("d3dmetal", "4.0-beta4"), "runtime.yml"), "imported: again\n");
         await svc.InitializeAsync("ow");                                   // imported again: the copy is rebuilt
         Assert.Equal("apple's, newer", File.ReadAllText(d3d));
         Assert.False(File.Exists(Path.Combine(derived, "lib/leftover-from-first-copy")));
@@ -251,20 +251,20 @@ public class MissingRuntimeTests : BottleTestBase
     [Fact]
     public async Task A_recipe_whose_runtime_isnt_imported_waits_instead_of_pretending_to_be_ready()
     {
-        RemoveRuntime("d3dmetal", "4.0-beta3");
+        RemoveRuntime("d3dmetal", "4.0-beta4");
         var b = await Service().CreateAsync("ow", "overwatch-steam");
         Assert.Equal(BottleStatus.NeedsRuntime, b.Status);
         Assert.Empty(Wine.Commands);   // nothing ran: no half-made prefix
-        Assert.Contains("gamey runtime get d3dmetal --version 4.0-beta3", File.ReadAllText(b.Layout.InitLog));
+        Assert.Contains("gamey runtime get d3dmetal --version 4.0-beta4", File.ReadAllText(b.Layout.InitLog));
     }
 
     [Fact]
     public async Task After_the_import_the_bottle_can_be_initialized()
     {
-        RemoveRuntime("d3dmetal", "4.0-beta3");
+        RemoveRuntime("d3dmetal", "4.0-beta4");
         var svc = Service();
         await svc.CreateAsync("ow", "overwatch-steam");
-        ImportRuntime("d3dmetal", "4.0-beta3");
+        ImportRuntime("d3dmetal", "4.0-beta4");
         Assert.Equal(BottleStatus.Ready, (await svc.InitializeAsync("ow")).Status);
     }
 }

@@ -77,7 +77,7 @@ public class StatusJsonTests
         var json = StatusJson.RecipeStatus(RecipeVersions.Status(root));
         var item = json.Single(s => (string?)s!["setup"] == "overwatch-battlenet")!;
         Assert.Equal("Overwatch 2", (string?)item["game"]);
-        Assert.NotNull((string?)item["tested"]);
+        Assert.Equal((string?)item["state"] == "bumped_untested", item["tested"] is null);   // a date once it was played
         Assert.DoesNotContain(json, s => (string?)s!["state"] == "broken");
     }
 
