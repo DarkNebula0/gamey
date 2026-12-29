@@ -335,13 +335,27 @@ public sealed class EngineBuilder
         };
     }
 
-    /// <summary>The environment every step starts from: managed tools first, then the caller's PATH, then the system's.
+    private IReadOnlyList<string>? _appleTools;
+
+    private static string DeveloperDir() => Environment.GetEnvironmentVariable("DEVELOPER_DIR") is { Length: > 0 } dev ? dev
+        : Proc.Run("/usr/bin/xcode-select", ["-p"]).Stdout.Trim();
+
+    /// <summary>
+    /// Where Apple's make, clang and the rest really are. The ones in /usr/bin only look them up, through a library that has
+    /// no Intel part in the Command Line Tools: in a step for x86_64 they fail ("unable to load libxcrun"). The real tools
+    /// can be started from there.
+    /// </summary>
+    public static IReadOnlyList<string> AppleToolDirs(string developerDir) => developerDir.Length == 0 ? [] :
+        [Path.Combine(developerDir, "usr", "bin"), Path.Combine(developerDir, "Toolchains", "XcodeDefault.xctoolchain", "usr", "bin")];
+
+    /// <summary>The environment every step starts from: managed tools first, then Apple's, then the caller's PATH, then the system's.
     /// With a compiler cache, its compiler links come before everything else.</summary>
     private Dictionary<string, string> Env(EngineDefinition engine, string id, string engineDir, CompilerCacheSetup? cache = null)
     {
         var bins = engine.Dependencies.Where(d => d.Role == "tool" && d.Sha256 is not null)
             .Select(d => Path.Combine(ToolPrefix(d), "bin")).Where(Directory.Exists);
         if (cache is not null) bins = bins.Prepend(cache.LinkDir);
+        bins = bins.Concat(_appleTools ??= AppleToolDirs(DeveloperDir()).Where(Directory.Exists).ToList());
         var path = string.Join(':', bins.Concat((Environment.GetEnvironmentVariable("PATH") ?? "").Split(':', StringSplitOptions.RemoveEmptyEntries))
             .Concat(["/usr/bin", "/bin", "/usr/sbin", "/sbin"]).Distinct());
         var env = new Dictionary<string, string>
@@ -440,7 +454,8 @@ public sealed class EngineBuilder
         string file; var args = new List<string>();
         if (step.Script is not null) { file = "/bin/sh"; args.AddRange(["-ex", "-c", X(step.Script)]); }
         else { file = ResolveProgram(X(step.Run!), cwd, env["PATH"]); args.AddRange(step.Arguments.Select(X)); }
-        if (step.Arch == "x86_64") { args.InsertRange(0, ["-x86_64", file]); file = "/usr/bin/arch"; }
+        // Through a shell: arch itself refuses a program without an Intel part (Apple's make), a shell in Intel mode starts it.
+        if (step.Arch == "x86_64") { args.InsertRange(0, step.Script is not null ? ["-x86_64", file] : ["-x86_64", "/bin/sh", "-c", "exec \"$0\" \"$@\"", file]); file = "/usr/bin/arch"; }
 
         Directory.CreateDirectory(Path.GetDirectoryName(logFile)!);
         await using var log = new StreamWriter(logFile, append: false) { AutoFlush = true };

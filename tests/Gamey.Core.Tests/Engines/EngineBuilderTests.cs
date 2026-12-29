@@ -387,6 +387,17 @@ public class EngineBuilderTests : IDisposable
     }
 
     [Fact]
+    public async Task Intel_steps_get_Apples_real_tools_and_not_the_ones_that_look_them_up()
+    {
+        File.WriteAllText(Path.Combine(Home, "allow-compile"), "");
+        WriteRecipes(EngineYaml("  - name: intel-make\n    arch: x86_64\n    run: make\n    arguments:\n      - --version", compileExtra: "command -v make clang > \"{build}/which.txt\""));
+        await Builder().BuildAsync(Resolve());   // with a step that runs Apple's make in Intel mode
+        var found = File.ReadAllLines(Path.Combine(Home, "work", "mini", "build", "wine", "which.txt"));
+        Assert.Equal(2, found.Length);
+        Assert.All(found, f => Assert.DoesNotContain("/usr/bin/", f.StartsWith("/usr/bin/") ? f : ""));
+    }
+
+    [Fact]
     public async Task A_folder_with_a_space_keeps_the_engine_but_nothing_is_built_in_it()
     {
         var home = Path.Combine(_dir, "Application Support", "Gamey");
