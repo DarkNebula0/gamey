@@ -2,7 +2,7 @@
 
 > The exact list of keys, values and the format version (`protocol:`) is in [protocol.md](protocol.md). This page is the friendly guide. In VS Code, the extension in [vscode-gamey/](../vscode-gamey/README.md) completes and checks recipes as you type.
 
-A **recipe** describes how to set up a game: which graphics layer to use, a few settings, what to install and what to start. You don't need to be a programmer. Open **Recipe Studio** (`dotnet run --project src/Gamey.App`), press **New recipe**, and fix whatever the Diagnostics tab points out – it tells you what's wrong and how to fix it.
+A **recipe** describes how to set up a game: which graphics layer to use, a few settings, what to install and what to start. You don't need to be a programmer. Open the recipes folder in VS Code with the [Gamey extension](../vscode-gamey/README.md), run **Gamey: New recipe file…**, and fix whatever it underlines – it tells you what's wrong and how to fix it.
 
 Recipes live in `recipes/`. Components you can use (graphics layers, Wine) are **runtimes** in `recipes/runtimes/`.
 Every file follows one style (header, key order, quoting): see [recipe-style.md](recipe-style.md). To set up another game,
@@ -58,13 +58,13 @@ Lines starting with `#` are notes for people. Indent with **spaces** (never tabs
 | `launch` | `program` and `arguments` |
 | `scripts` | **Not supported yet**: reported as an error, because Gamey doesn't run them |
 
-Features also take `version`, `scope`, `needs_engine`, `conflicts`, `patches`, `native`, `wine_dlls`, `tests`, `options` and `debug`
+Features also take `version`, `scope`, `needs_engine`, `swaps_engine`, `conflicts`, `patches`, `native`, `wine_dlls`, `tests`, `options` and `debug`
 (below). Patches, engines, tests and games have their own keys; `recipe-style.md` lists every kind's keys in order.
 
 ## How recipes combine
 - A recipe gets everything from what it `uses`, then adds its own. **Your own settings win.**
 - Lists (`setup`, `launch.arguments`) are added together (base first); everything else is replaced.
-- Recipes can't use each other in a loop – Studio shows the loop if you try.
+- Recipes can't use each other in a loop – the VS Code extension and `gamey recipe inspect` show the loop if you try.
 - The **Effective config** tab shows the final result and which file and line each value came from.
 
 ## Writing a runtime
@@ -102,7 +102,7 @@ uses:
     options: [hud]            # optional extras the feature offers
   - feature: raw-mouse
 ```
-A feature can bring everything a recipe can: `environment`, `dll_overrides`, `registry`, `launch` flags, `setup` steps, other features and runtimes it `uses` – and **patches** to Wine itself. It can also say `needs_engine: [d3dmetal]` (abilities the Wine must have) and `conflicts: [other-feature]`. Your recipe's own settings always win over a feature's.
+A feature can bring everything a recipe can: `environment`, `dll_overrides`, `registry`, `launch` flags, `setup` steps, other features and runtimes it `uses` – and **patches** to Wine itself. It can also say `needs_engine: [d3dmetal]` (abilities the Wine must have), `swaps_engine: {cx-wine-26.3: cx-wine-26.3-sdl}` (take a variant of the engine) and `conflicts: [other-feature]`. Your recipe's own settings always win over a feature's.
 
 Lists (`setup`, `launch.arguments`) are added together, features first. Using the same feature twice is fine; its options are combined.
 
@@ -229,8 +229,8 @@ gamey recipe lock endfield-gryphlink --note "an hour in Valley IV, warm-up and A
 This writes `recipes/locks/endfield-gryphlink.yml` (`kind: lock`, never edited by hand). It records the engine, the runtimes,
 and every feature (version, options, a hash of what it does) and patch (version, sha256) the setup uses. From then on
 the setup warns when something shared changed since, for example *"Changed since endfield-gryphlink was tested
-(2026-12-06): feature msync-fixes: v1 → v2"*. The warning shows in Recipe Studio, `recipe inspect`, `bottle
-create/refresh` and the Library. A bottle's own features and debug tags are not compared.
+(2026-12-06): feature msync-fixes: v1 → v2"*. The warning shows in `recipe inspect` and `bottle
+create/refresh`; the app lists tested versions and what differs on the game's page. A bottle's own features and debug tags are not compared.
 
 **`gamey recipe status [--md]` lists where every setup stands:** play-tested as it is now, changed since tested (with
 what changed), bumped but not played yet, not locked, or broken; work-in-progress setups are marked and listed last.
@@ -301,7 +301,7 @@ real ones, so they use the same engine and nothing extra is built.
 
 ## Games: what people actually install
 
-A **game** (`recipes/games/<name>.yml`, `kind: game`) is the front door. It is what the Library tab shows. It only *points* at things:
+A **game** (`recipes/games/<name>.yml`, `kind: game`) is the front door. It is what the app's library shows. It only *points* at things:
 
 ```yaml
 name: Overwatch 2
@@ -315,13 +315,13 @@ installs:                       # the first one is the default
     recipe: overwatch-steam
 ```
 
-Everything else stays where it was: **setups** (`recipes/*.yml`, how a bottle is made) and **building blocks** (features, engines, patches, runtimes, tests). The Recipes tab lists them in that order, each under its own heading. You can still make a bottle straight from a setup (`gamey bottle create <name> --recipe <setup>`, or the Bottles tab). That is meant for developers and debugging.
+Everything else stays where it was: **setups** (`recipes/*.yml`, how a bottle is made) and **building blocks** (features, engines, patches, runtimes, tests). You can still make a bottle straight from a setup (`gamey bottle create <name> --recipe <setup>`, or Settings › All bottles). That is meant for developers and debugging.
 
 On the command line: `gamey games` lists games, `gamey install overwatch --via Steam` makes the bottle.
 
 ### Work in progress
 
-A game or setup recipe that runs but isn't finished can say so with `wip: true`, or `wip: "what is missing"`, right after `protocol:`. The CLI prints a warning (`gamey install`, `gamey start`, `gamey recipe inspect`) and the desktop app shows a ⚠ WIP mark and a note in the Library. Remove the line once the setup is play-tested and locked.
+A game or setup recipe that runs but isn't finished can say so with `wip: true`, or `wip: "what is missing"`, right after `protocol:`. The CLI prints a warning (`gamey install`, `gamey start`, `gamey recipe inspect`) and the app says so on the game's page. Remove the line once the setup is play-tested and locked.
 
 ### Icons
 
@@ -333,7 +333,7 @@ Every kind of file may have an `icon:`. Three ways to write it:
 | `icon: https://example.com/a.png` | a link. Gamey downloads it once, in the background, and keeps a copy |
 | `icon: data:image/png;base64,iVBOR…` | the picture itself, written into the file |
 
-Add `icon_sha256: <hash>` to a link to make sure it still gives the same picture. Pictures are limited to 1 MB (png, jpeg, webp, gif; no svg yet). Without an icon, or if it can't be loaded, Gamey shows a coloured square with the initials.
+Add `icon_sha256: <hash>` to a link to make sure it still gives the same picture. Pictures are limited to 1 MB (png, jpeg, webp, gif; no svg yet). A game without one shows the icon inside its own program once it is installed, and Steam's library picture behind its page. Without any icon, or if it can't be loaded, Gamey shows a coloured square with the initials.
 
 **Recipes never contain other people's files.** No game images, installers or game files go into the recipe repository, only links and checksums that tell Gamey where to get them and how to check them. That keeps recipes free of licence problems and lets anyone fork and update them.
 

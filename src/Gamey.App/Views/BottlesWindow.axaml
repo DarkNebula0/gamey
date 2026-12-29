@@ -1,0 +1,71 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:Gamey.App.ViewModels"
+        xmlns:c="using:Gamey.App.Controls"
+        xmlns:views="using:Gamey.App.Views"
+        x:Class="Gamey.App.Views.BottlesWindow"
+        x:DataType="vm:BottlesViewModel"
+        Width="1280" Height="800"
+        Background="#14121B" FontSize="13"
+        Title="All bottles">
+
+  <Window.Styles>
+    <Style Selector="ListBox"><Setter Property="Background" Value="{StaticResource CardFill}" /></Style>
+  </Window.Styles>
+
+  <Window.DataTemplates>
+    <DataTemplate DataType="vm:IconViewModel" x:DataType="vm:IconViewModel"><c:Tile Icon="{Binding}" Width="{Binding $parent[ContentControl].Width}" Height="{Binding $parent[ContentControl].Height}" /></DataTemplate>
+  </Window.DataTemplates>
+
+  <DockPanel>
+    <Border DockPanel.Dock="Top" Padding="8" BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1">
+      <StackPanel Orientation="Horizontal" Spacing="8">
+        <TextBox Text="{Binding NewName}" PlaceholderText="Bottle name (optional)" Width="220" />
+        <ComboBox ItemsSource="{Binding Recipes}" SelectedItem="{Binding SelectedRecipe}" Width="280">
+          <ComboBox.ItemTemplate>
+            <DataTemplate x:DataType="vm:SetupRecipe"><TextBlock Text="{Binding Title}" /></DataTemplate>
+          </ComboBox.ItemTemplate>
+        </ComboBox>
+        <Button Content="New bottle" Command="{Binding CreateCommand}" IsEnabled="{Binding !IsBusy}" ToolTip.Tip="Advanced: make a bottle straight from a setup recipe. Normally games are installed from the library." />
+        <TextBlock Text="{Binding Home}" VerticalAlignment="Center" Opacity="0.6" />
+      </StackPanel>
+    </Border>
+    <Grid ColumnDefinitions="300,4,*">
+      <ListBox Grid.Column="0" ItemsSource="{Binding Bottles}" SelectedItem="{Binding SelectedBottle}">
+        <ListBox.ItemTemplate>
+          <DataTemplate x:DataType="vm:BottleRow">
+            <Grid ColumnDefinitions="36,*" Margin="0,2">
+              <ContentControl Grid.Column="0" Content="{Binding Icon}" Width="30" Height="30" VerticalAlignment="Top" />
+              <StackPanel Grid.Column="1" Margin="8,0,0,0">
+                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" />
+                <TextBlock Text="{Binding Subtitle}" Opacity="0.65" FontSize="11" />
+                <TextBlock Text="{Binding Status}" Foreground="{Binding StatusBrush}" FontSize="11" />
+                <TextBlock Text="{Binding Engine}" Opacity="0.55" FontSize="10" />
+              </StackPanel>
+            </Grid>
+          </DataTemplate>
+        </ListBox.ItemTemplate>
+      </ListBox>
+      <GridSplitter Grid.Column="1" />
+      <DockPanel Grid.Column="2" Margin="8">
+        <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="8">
+          <Button Content="Initialize" Command="{Binding InitializeCommand}" IsEnabled="{Binding HasSelection}" ToolTip.Tip="Sets Wine up inside the bottle. Does not install the game." />
+          <Button Content="Run installer" Command="{Binding RunInstallerCommand}" IsEnabled="{Binding HasSelection}" ToolTip.Tip="Downloads the recipe's installer and opens it in this bottle: the step after Initialize that installs the game or its launcher." />
+          <Button Content="Recreate" Command="{Binding RecreateCommand}" IsEnabled="{Binding HasSelection}" />
+          <Button Content="{Binding DeleteLabel}" Command="{Binding DeleteCommand}" IsEnabled="{Binding HasSelection}" />
+          <Button Content="Open folder" Command="{Binding OpenFolderCommand}" IsEnabled="{Binding HasSelection}" />
+          <Button Content="Refresh" Command="{Binding RefreshCommand}" />
+        </StackPanel>
+        <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="16" Margin="0,8,0,0" IsVisible="{Binding CommandQAvailable}">
+          <CheckBox Content="Quit with ⌘Q" IsChecked="{Binding CommandQOn}" IsEnabled="{Binding HasSelection}"
+                    ToolTip.Tip="⌘Q quits the game or launcher in front, like a Mac app (Wine's own shortcut is ⌘⌥Q). Applies from the next start of a program." />
+          <CheckBox Content="…but not the game itself" IsChecked="{Binding CommandQNotInGame}" IsEnabled="{Binding CommandQOn}"
+                    ToolTip.Tip="For shooters: the game gets ⌘Q as a normal key and can't be quit by accident; its launcher still quits with ⌘Q." />
+        </StackPanel>
+        <TextBlock DockPanel.Dock="Top" Text="{Binding Message}" TextWrapping="Wrap" Margin="0,8" Foreground="SteelBlue" />
+        <views:ProgramsPanel DockPanel.Dock="Top" DataContext="{Binding Programs}" Margin="0,0,0,8" />
+        <TextBox Text="{Binding Detail}" IsReadOnly="True" AcceptsReturn="True" FontFamily="Menlo,monospace" FontSize="12" />
+      </DockPanel>
+    </Grid>
+  </DockPanel>
+</Window>

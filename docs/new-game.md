@@ -6,7 +6,7 @@ path from nothing to a tested bottle. Follow [recipe-style.md](recipe-style.md) 
 ## 1. A setup recipe
 
 `recipes/<game>-<launcher>.yml`. Start from `overwatch-base.yml` (the parts every Overwatch bottle shares) plus
-`overwatch-battlenet.yml` (the launcher), or press **New recipe** in Recipe Studio.
+`overwatch-battlenet.yml` (the launcher), or run **Gamey: New recipe file…** in VS Code with the [Gamey extension](../vscode-gamey/README.md).
 
 ```yaml
 # ─────────────────────────────────────────────────────────────
@@ -65,7 +65,7 @@ gamey recipe inspect mygame-steam --fits
 
 | Fits | Features |
 |---|---|
-| any game (`generic`) | `rosetta-compat`, `game-mode`, `raw-mouse`, `precise-mouse`, `smooth-registry-save`, `object-directory-fix`, `retina`, `macos-tts`, `metalfx-dlss`, `blur-behind-windows`, `diagnostics`, `game-arguments`, `command-q` |
+| any game (`generic`) | `rosetta-compat`, `game-mode`, `raw-mouse`, `precise-mouse`, `smooth-registry-save`, `object-directory-fix`, `retina`, `macos-tts`, `metalfx-dlss`, `blur-behind-windows`, `diagnostics`, `game-arguments`, `command-q`, `gamepad` |
 | Unity on DirectX 12 | `unity-d3d12` |
 | any game on msync | `msync-fixes` |
 | DirectX 11 / 12 | `metal`, `d3dmetal-pso-fix` (options: `fix`, `no-aliasing`, `timestamps` DX12; `frame-latency` both) |
@@ -96,6 +96,7 @@ gamey recipe inspect mygame-steam --fits
 | `blur-behind-windows` | rounded, see-through launcher windows without a black frame | launchers like GRYPHLINK |
 | `shader-warmup` | builds recorded pipelines before the game starts | DirectX 11 games |
 | `command-q` | ⌘Q quits the game or launcher in front (Wine's own is ⌘⌥Q), also a launcher that would rather stay in the tray (it still gets the "session ends" message to save first); every game recipe carries it **off**, a bottle switches it on (`--option on`, `not-in-game` for shooters) or the Bottles tab's switch | every game |
+| `gamepad` | the engine with SDL2: the game sees any controller as an Xbox controller ([controller.md](controller.md)) | switched on per bottle, also with the "Controller" switch in the app |
 | `game-arguments` | Wine adds arguments to a program by name while it starts (`WINE_APPEND_ARGS_<name>="Game.exe= -arg"`, one variable per feature) | games their own launcher starts, so `launch.arguments` never reach them |
 | `hoyoplay-client`, `hoyoplay-dpi` | HoYoPlay draws on the CPU (its window is empty otherwise) and is readable on Retina | HoYoverse games |
 | `steam-client` | one Steam for every Steam game: its files, your login and the downloaded games live once under `<Home>/shared/steam` (the per-user folder under `shared/steam-appdata`); each bottle links them in and keeps its own prefix. Steam's window draws on the CPU (black otherwise); only one Steam bottle runs at a time | every game you own on Steam |

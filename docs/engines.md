@@ -76,15 +76,14 @@ keeps the cache in `<storage>/cache/ccache` (limit 50 GB). After the build it pr
 
 ## Building from the app
 
-The Library's **Build engine** button does the same as `gamey engine build --bottle <bottle>`, for people who never
-open a terminal (`EngineReadiness`, `Library.BuildEngineAsync`):
-- First it lists what the Mac needs. Apple's Command Line Tools (compiler, SDK, make, flex, m4, git) and Rosetta get
-  an **Install** button that opens macOS's own installer (Rosetta asks for an administrator password). Tools under the
-  engine's `dependencies:` (ccache, llvm-mingw, bison, pkgconf) Gamey installs itself during the build. Less than
-  10 GB free space blocks the build.
-- Then a progress bar counts the steps (`EngineBuilder.StepCount`), shows the current step and its latest output line,
-  and **Stop** keeps everything done so far: the next press continues there.
-- When the engine is built, the bottle is set up and the button says **Play**.
+The app builds what a game needs by itself, for people who never open a terminal: the first-time setup builds the engine
+the Steam games share, and **Install** (or a version that needs another engine) builds the game's. It does the same as
+`gamey engine build --bottle <bottle>` (`EngineReadiness`, `Library.FinishAsync`):
+- Apple's Command Line Tools (compiler, SDK, make, flex, m4, git) and Rosetta come first, each with a button that opens
+  macOS's own installer (Rosetta asks for an administrator password). Tools under the engine's `dependencies:` (ccache,
+  llvm-mingw, bison, pkgconf) Gamey installs itself during the build. Less than 10 GB free space blocks the build.
+- A progress bar counts the steps (`EngineBuilder.StepCount`). **Stop**, or quitting Gamey, keeps everything done so far:
+  **Continue** goes on there. Games are prepared one after another.
 
 ## The Game Mode app
 

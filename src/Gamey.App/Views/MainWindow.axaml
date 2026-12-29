@@ -1,298 +1,147 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:Gamey.App.ViewModels"
-        xmlns:ae="using:AvaloniaEdit"
-        xmlns:views="using:Gamey.App.Views"
+        xmlns:c="using:Gamey.App.Controls"
         x:Class="Gamey.App.Views.MainWindow"
-        x:DataType="vm:MainViewModel"
-        Width="1280" Height="800"
+        x:DataType="vm:ShellViewModel"
+        Width="1280" Height="820" MinWidth="900" MinHeight="600"
+        ExtendClientAreaToDecorationsHint="True" ExtendClientAreaTitleBarHeightHint="44"
+        Background="#14121B" Foreground="White" FontSize="13"
         Title="Gamey">
+  <Panel>
+    <c:SceneView Palette="{Binding Scene}" Cover="{Binding Cover}" FadeAt="{Binding FadeAt}" Dim="{Binding Dim}" />
 
-  <Window.Styles>
-    <Style Selector="TabItem"><Setter Property="FontSize" Value="13" /><Setter Property="Padding" Value="10,4" /></Style>
-  </Window.Styles>
-
-  <Window.DataTemplates>
-    <!-- A picture: the real one when it has loaded, otherwise a coloured square with initials. Size comes from the ContentControl. -->
-    <DataTemplate DataType="vm:IconViewModel" x:DataType="vm:IconViewModel">
-      <Border CornerRadius="9" ClipToBounds="True" Background="{Binding Background}">
-        <Grid>
-          <TextBlock Text="{Binding Text}" IsVisible="{Binding ShowText}" Foreground="White" FontWeight="Bold"
-                     HorizontalAlignment="Center" VerticalAlignment="Center" />
-          <Image Source="{Binding Image}" IsVisible="{Binding HasImage}" Stretch="UniformToFill" />
-        </Grid>
-      </Border>
-    </DataTemplate>
-  </Window.DataTemplates>
-
-  <Grid>
-  <TabControl>
-    <TabItem Header="Library">
-      <Grid DataContext="{Binding Library}" x:DataType="vm:LibraryViewModel" ColumnDefinitions="340,4,*">
-        <DockPanel Grid.Column="0">
-          <StackPanel DockPanel.Dock="Top" Margin="8,8,8,4" Spacing="6">
-            <TextBox Text="{Binding Search}" PlaceholderText="Search games (name, Steam, Battle.net…)" />
-            <Grid ColumnDefinitions="Auto,*">
-              <Button Grid.Column="0" Content="Update recipes" Command="{Binding UpdateRecipesCommand}" IsEnabled="{Binding !IsUpdating}"
-                      ToolTip.Tip="Gets the latest game setups. Your own edits are kept." />
-              <TextBlock Grid.Column="1" Text="{Binding RecipeStatus}" FontSize="11" Opacity="0.6" TextWrapping="Wrap" Margin="8,0,0,0" VerticalAlignment="Center" />
-            </Grid>
-          </StackPanel>
-          <TextBlock DockPanel.Dock="Top" Text="{Binding Empty}" TextWrapping="Wrap" Margin="12" Opacity="0.7" />
-          <ListBox ItemsSource="{Binding Games}" SelectedItem="{Binding Selected}">
-            <ListBox.ItemTemplate>
-              <DataTemplate x:DataType="vm:GameCard">
-                <Grid ColumnDefinitions="52,*" Margin="4,6">
-                  <ContentControl Grid.Column="0" Content="{Binding Icon}" Width="44" Height="44" VerticalAlignment="Top" />
-                  <StackPanel Grid.Column="1" Margin="10,0,0,0" VerticalAlignment="Center">
-                    <TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="15" TextTrimming="CharacterEllipsis" />
-                    <StackPanel Orientation="Horizontal" Spacing="8">
-                      <TextBlock Text="{Binding State}" Foreground="{Binding StateBrush}" FontSize="12" />
-                      <TextBlock Text="⚠ WIP" Foreground="DarkOrange" FontSize="12" FontWeight="SemiBold" IsVisible="{Binding IsWip}" />
-                    </StackPanel>
-                  </StackPanel>
-                </Grid>
-              </DataTemplate>
-            </ListBox.ItemTemplate>
-          </ListBox>
-        </DockPanel>
-        <GridSplitter Grid.Column="1" />
-        <StackPanel Grid.Column="2" Margin="28" Spacing="14" IsVisible="{Binding HasSelection}">
-          <StackPanel Orientation="Horizontal" Spacing="18">
-            <ContentControl Content="{Binding Selected.Icon}" Width="96" Height="96" />
-            <StackPanel VerticalAlignment="Center" Spacing="4">
-              <TextBlock Text="{Binding Selected.Title}" FontSize="28" FontWeight="Bold" />
-              <TextBlock Text="{Binding Selected.State}" Foreground="{Binding Selected.StateBrush}" />
-            </StackPanel>
-          </StackPanel>
-          <TextBlock Text="{Binding Selected.Description}" TextWrapping="Wrap" MaxWidth="560" HorizontalAlignment="Left" />
-          <Border IsVisible="{Binding Selected.IsWip}" BorderBrush="DarkOrange" BorderThickness="1" CornerRadius="6" Padding="10,8" MaxWidth="560" HorizontalAlignment="Left">
-            <TextBlock Text="{Binding Selected.Wip, StringFormat='⚠ {0}'}" Foreground="DarkOrange" TextWrapping="Wrap" />
-          </Border>
-          <StackPanel Spacing="4" IsVisible="{Binding ChoosesInstall}">
-            <TextBlock Text="Where do you own it?" Opacity="0.7" />
-            <ComboBox ItemsSource="{Binding Installs}" SelectedItem="{Binding SelectedInstall}" Width="320">
-              <ComboBox.ItemTemplate>
-                <DataTemplate x:DataType="vm:InstallChoice"><TextBlock Text="{Binding Name}" /></DataTemplate>
-              </ComboBox.ItemTemplate>
-            </ComboBox>
-            <TextBlock Text="{Binding SelectedInstall.Description}" Opacity="0.6" FontSize="12" TextWrapping="Wrap" MaxWidth="560" HorizontalAlignment="Left" />
-          </StackPanel>
-          <TextBlock Text="{Binding TestedNote}" IsVisible="{Binding TestedNote, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
-                     Classes.changed="{Binding ChangedSinceTested}" FontSize="12" Opacity="0.7" TextWrapping="Wrap" MaxWidth="560" HorizontalAlignment="Left">
-            <TextBlock.Styles>
-              <Style Selector="TextBlock.changed"><Setter Property="Foreground" Value="DarkOrange" /><Setter Property="Opacity" Value="1" /></Style>
-            </TextBlock.Styles>
-          </TextBlock>
-          <Button Content="{Binding ActionLabel}" Command="{Binding ActCommand}" IsEnabled="{Binding CanAct}"
-                  FontSize="18" Padding="36,10" HorizontalAlignment="Left" />
-          <TextBlock Text="{Binding Message}" TextWrapping="Wrap" MaxWidth="560" Foreground="SteelBlue" HorizontalAlignment="Left" />
-          <!-- Engine build: what this Mac needs first, then progress -->
-          <StackPanel Spacing="6" IsVisible="{Binding ShowsPrerequisites}" MaxWidth="640" HorizontalAlignment="Left">
-            <TextBlock Text="To build the engine" FontWeight="SemiBold" />
-            <ItemsControl ItemsSource="{Binding Prerequisites}">
+    <!-- ===== the app: side bar and page ===== -->
+    <Grid Margin="10" ColumnDefinitions="256,*" IsVisible="{Binding InApp}">
+      <c:GlassPanel Radius="24">
+        <DockPanel Margin="10,40,10,10">
+          <TextBox DockPanel.Dock="Top" Classes="field" Text="{Binding Query}" PlaceholderText="Search" AutomationProperties.Name="Search games">
+            <TextBox.InnerLeftContent><Path Classes="icon" Data="{StaticResource IconSearch}" Width="14" Height="14" Margin="12,0,0,0" /></TextBox.InnerLeftContent>
+          </TextBox>
+          <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="8,12,2,6">
+            <TextBlock Text="Your games" FontWeight="SemiBold" VerticalAlignment="Center" />
+            <Button Grid.Column="1" Classes="pill" Content="Add games" c:Spot.Id="side.add" Command="{Binding AddGamesCommand}" Height="28" Padding="12,0" FontSize="12" />
+          </Grid>
+          <Border DockPanel.Dock="Bottom" BorderBrush="#29FFFFFF" BorderThickness="0,1,0,0" Padding="0,8,0,0">
+            <ItemsControl ItemsSource="{Binding Places}" c:Spot.Id="side.places">
+              <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Spacing="2" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
               <ItemsControl.ItemTemplate>
-                <DataTemplate x:DataType="vm:PrerequisiteItem">
-                  <Grid ColumnDefinitions="24,*,Auto" Margin="0,3">
-                    <TextBlock Grid.Column="0" Text="{Binding Mark}" Foreground="{Binding MarkBrush}" FontWeight="Bold" />
-                    <StackPanel Grid.Column="1">
-                      <TextBlock Text="{Binding Title}" />
-                      <TextBlock Text="{Binding Detail}" Opacity="0.65" FontSize="12" TextWrapping="Wrap" />
-                    </StackPanel>
-                    <Button Grid.Column="2" Content="{Binding FixLabel}" IsVisible="{Binding CanFix}" Margin="8,0,0,0" VerticalAlignment="Top"
-                            Command="{Binding $parent[ItemsControl].((vm:LibraryViewModel)DataContext).FixCommand}" CommandParameter="{Binding}" />
-                  </Grid>
+                <DataTemplate x:DataType="vm:SidePlace">
+                  <Button Classes="row" Classes.on="{Binding On}" Command="{Binding Go}" Padding="10,0" AutomationProperties.Name="{Binding Name}">
+                    <Grid ColumnDefinitions="26,*,Auto">
+                      <Path Classes="icon" Data="{Binding Icon}" Width="16" Height="16" HorizontalAlignment="Left" />
+                      <TextBlock Grid.Column="1" Text="{Binding Name}" VerticalAlignment="Center" />
+                      <TextBlock Grid.Column="2" Text="{Binding Note}" Foreground="{Binding Tone}" FontSize="11" VerticalAlignment="Center" />
+                    </Grid>
+                  </Button>
                 </DataTemplate>
               </ItemsControl.ItemTemplate>
             </ItemsControl>
-          </StackPanel>
-          <StackPanel Spacing="6" IsVisible="{Binding IsBuilding}" MaxWidth="640" HorizontalAlignment="Left">
-            <ProgressBar Value="{Binding BuildFraction}" Minimum="0" Maximum="1" Width="560" Height="10" HorizontalAlignment="Left" />
-            <TextBlock Text="{Binding BuildStep}" />
-            <TextBlock Text="{Binding BuildLine}" FontFamily="Menlo" FontSize="11" Opacity="0.6" TextTrimming="CharacterEllipsis" />
-            <Button Content="Stop" Command="{Binding CancelBuildCommand}" HorizontalAlignment="Left" />
-          </StackPanel>
-          <!-- Shader warm-up before the game starts: only while there is real work to do -->
-          <StackPanel Spacing="6" IsVisible="{Binding IsWarming}" MaxWidth="640" HorizontalAlignment="Left">
-            <ProgressBar Value="{Binding WarmFraction}" IsIndeterminate="{Binding WarmIndeterminate}" Minimum="0" Maximum="1" Width="560" Height="10" HorizontalAlignment="Left" />
-            <TextBlock Text="{Binding WarmStep}" TextWrapping="Wrap" MaxWidth="560" HorizontalAlignment="Left" />
-            <TextBlock Text="{Binding WarmElapsed, StringFormat='Time so far: {0}'}" Opacity="0.6" FontSize="12" HorizontalAlignment="Left" />
-            <Button Content="Skip" Command="{Binding SkipWarmupCommand}" HorizontalAlignment="Left" />
-          </StackPanel>
-          <views:ProgramsPanel DataContext="{Binding Programs}" MaxWidth="640" HorizontalAlignment="Left" />
-        </StackPanel>
-      </Grid>
-    </TabItem>
-
-    <TabItem Header="Recipes">
-      <DockPanel>
-        <!-- Toolbar -->
-        <Border DockPanel.Dock="Top" Padding="8" BorderBrush="Gray" BorderThickness="0,0,0,1">
-          <StackPanel Orientation="Horizontal" Spacing="8">
-            <Button Content="Save" Command="{Binding SaveCommand}" IsEnabled="{Binding Dirty}" />
-            <Button Content="Reload" Command="{Binding ReloadCommand}" />
-            <TextBox Text="{Binding NewName}" PlaceholderText="Name of a new recipe…" Width="220" />
-            <Button Content="New recipe" Command="{Binding NewRecipeCommand}" />
-            <TextBlock Text="{Binding RecipesRoot}" VerticalAlignment="Center" Opacity="0.6" />
-          </StackPanel>
-        </Border>
-
-        <!-- Status bar -->
-        <Border DockPanel.Dock="Bottom" Padding="8,4" BorderBrush="Gray" BorderThickness="0,1,0,0">
-          <StackPanel Orientation="Horizontal" Spacing="16">
-            <TextBlock Text="{Binding Status}" />
-            <TextBlock Text="● unsaved" IsVisible="{Binding Dirty}" Foreground="Orange" />
-          </StackPanel>
-        </Border>
-
-        <Grid ColumnDefinitions="260,4,*,4,420">
-          <!-- File list -->
-          <ListBox Grid.Column="0" ItemsSource="{Binding Files}" SelectedItem="{Binding SelectedFile}">
-            <ListBox.ItemTemplate>
-              <DataTemplate x:DataType="vm:RecipeFile">
-                <StackPanel>
-                  <StackPanel IsVisible="{Binding ShowHeading}" Margin="0,10,0,4">
-                    <TextBlock Text="{Binding Heading}" FontWeight="Bold" FontSize="12" Opacity="0.8" />
-                    <TextBlock Text="{Binding HeadingNote}" FontSize="10" Opacity="0.5" TextWrapping="Wrap" />
-                  </StackPanel>
-                  <Grid ColumnDefinitions="30,*" Margin="0,2">
-                    <ContentControl Grid.Column="0" Content="{Binding Icon}" Width="24" Height="24" VerticalAlignment="Top" />
-                    <StackPanel Grid.Column="1" Margin="8,0,0,0">
-                      <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-                      <TextBlock Text="{Binding Description}" Opacity="0.65" FontSize="11" TextWrapping="Wrap" MaxHeight="32" />
-                    </StackPanel>
-                  </Grid>
-                </StackPanel>
-              </DataTemplate>
-            </ListBox.ItemTemplate>
-          </ListBox>
-          <GridSplitter Grid.Column="1" />
-
-          <!-- Editor -->
-          <ae:TextEditor Grid.Column="2" Name="Editor" FontFamily="Menlo,Consolas,monospace" FontSize="13"
-                         ShowLineNumbers="True" WordWrap="False" HorizontalScrollBarVisibility="Auto" />
-          <GridSplitter Grid.Column="3" />
-
-          <!-- Analysis -->
-          <TabControl Grid.Column="4">
-            <TabItem Header="Diagnostics">
-              <ListBox Name="DiagList" ItemsSource="{Binding Diagnostics}">
-                <ListBox.ItemTemplate>
-                  <DataTemplate x:DataType="vm:DiagnosticRow">
-                    <StackPanel Orientation="Horizontal" Spacing="8">
-                      <TextBlock Text="{Binding Icon}" Foreground="{Binding Brush}" />
-                      <StackPanel>
-                        <TextBlock Text="{Binding Message}" TextWrapping="Wrap" MaxWidth="340" />
-                        <TextBlock Text="{Binding Hint}" TextWrapping="Wrap" MaxWidth="340" Foreground="SteelBlue" IsVisible="{Binding Hint, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-                        <TextBlock Text="{Binding Location}" Opacity="0.6" FontSize="11" />
-                      </StackPanel>
-                    </StackPanel>
-                  </DataTemplate>
-                </ListBox.ItemTemplate>
-              </ListBox>
-            </TabItem>
-
-            <TabItem Header="Includes">
-              <TreeView ItemsSource="{Binding Tree}">
-                <TreeView.ItemTemplate>
-                  <TreeDataTemplate x:DataType="vm:TreeRow" ItemsSource="{Binding Children}">
-                    <TextBlock Text="{Binding Text}" Foreground="{Binding Brush}" />
-                  </TreeDataTemplate>
-                </TreeView.ItemTemplate>
-              </TreeView>
-            </TabItem>
-
-            <TabItem Header="Effective config">
-              <ListBox ItemsSource="{Binding Effective}">
-                <ListBox.ItemTemplate>
-                  <DataTemplate x:DataType="vm:EffectiveRow">
-                    <Grid ColumnDefinitions="140,*,100" ColumnSpacing="8" Background="Transparent" ToolTip.Tip="{Binding Help}">
-                      <TextBlock Grid.Column="0" Text="{Binding Path}" FontWeight="SemiBold" TextWrapping="Wrap" />
-                      <TextBlock Grid.Column="1" Text="{Binding Value}" TextWrapping="Wrap" FontFamily="Menlo,monospace" />
-                      <TextBlock Grid.Column="2" Text="{Binding Source}" Opacity="0.6" FontSize="11" />
-                    </Grid>
-                  </DataTemplate>
-                </ListBox.ItemTemplate>
-              </ListBox>
-            </TabItem>
-          </TabControl>
-        </Grid>
-      </DockPanel>
-    </TabItem>
-
-        <TabItem Header="Bottles">
-          <DockPanel DataContext="{Binding Bottles}" x:DataType="vm:BottlesViewModel">
-            <Border DockPanel.Dock="Top" Padding="8" BorderBrush="Gray" BorderThickness="0,0,0,1">
-              <StackPanel Orientation="Horizontal" Spacing="8">
-                <TextBox Text="{Binding NewName}" PlaceholderText="Bottle name (optional)" Width="220" />
-                <ComboBox ItemsSource="{Binding Recipes}" SelectedItem="{Binding SelectedRecipe}" Width="280">
-                  <ComboBox.ItemTemplate>
-                    <DataTemplate x:DataType="vm:RecipeFile"><TextBlock Text="{Binding Title}" /></DataTemplate>
-                  </ComboBox.ItemTemplate>
-                </ComboBox>
-                <Button Content="New bottle" Command="{Binding CreateCommand}" IsEnabled="{Binding !IsBusy}" ToolTip.Tip="Advanced: make a bottle straight from a setup recipe. Normal users: use the Library tab." />
-                <Button Content="Change storage…" Click="OnChangeStorage" />
-                <TextBlock Text="{Binding Home}" VerticalAlignment="Center" Opacity="0.6" />
-                <TextBox Text="{Binding RecipeSource}" PlaceholderText="Recipe source (git URL)" Width="260" ToolTip.Tip="Where “Update recipes” gets the recipes from: the Gamey repository or your own fork." />
-                <TextBox Text="{Binding RecipeBranch}" PlaceholderText="branch (main)" Width="110" />
-                <Button Content="Save source" Command="{Binding SaveRecipeSourceCommand}" />
+          </Border>
+          <!-- ===== the setup isn't finished: what comes next, and how far the engine is ===== -->
+          <Border DockPanel.Dock="Bottom" Classes="card" CornerRadius="16" Margin="0,0,0,10" IsVisible="{Binding Setup.ShowsCard}">
+            <Button Classes="row" CornerRadius="15" Padding="13,11" Command="{Binding Setup.OpenCardCommand}" AutomationProperties.Name="Go on with the setup">
+              <StackPanel Spacing="8">
+                <StackPanel><TextBlock Text="{Binding Setup.CardTitle}" FontWeight="SemiBold" /><TextBlock Classes="soft small" Text="{Binding Setup.CardText}" /></StackPanel>
+                <ItemsControl ItemsSource="{Binding Setup.CardSteps}">
+                  <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Rows="1" ColumnSpacing="5" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                  <ItemsControl.Styles>
+                    <Style Selector="Border.bit"><Setter Property="Background" Value="#38FFFFFF" /><Setter Property="Height" Value="4" /><Setter Property="CornerRadius" Value="2" /></Style>
+                    <Style Selector="Border.bit.now"><Setter Property="Background" Value="#C3BCFF" /></Style>
+                    <Style Selector="Border.bit.done"><Setter Property="Background" Value="#9DEEB4" /></Style>
+                  </ItemsControl.Styles>
+                  <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:RailStep"><Border Classes="bit" Classes.now="{Binding Now}" Classes.done="{Binding Done}" /></DataTemplate></ItemsControl.ItemTemplate>
+                </ItemsControl>
               </StackPanel>
-            </Border>
-            <Grid ColumnDefinitions="300,4,*">
-              <ListBox Grid.Column="0" ItemsSource="{Binding Bottles}" SelectedItem="{Binding SelectedBottle}">
-                <ListBox.ItemTemplate>
-                  <DataTemplate x:DataType="vm:BottleRow">
-                    <Grid ColumnDefinitions="36,*" Margin="0,2">
-                      <ContentControl Grid.Column="0" Content="{Binding Icon}" Width="30" Height="30" VerticalAlignment="Top" />
-                      <StackPanel Grid.Column="1" Margin="8,0,0,0">
-                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold" />
-                        <TextBlock Text="{Binding Subtitle}" Opacity="0.65" FontSize="11" />
-                        <TextBlock Text="{Binding Status}" Foreground="{Binding StatusBrush}" FontSize="11" />
-                        <TextBlock Text="{Binding Engine}" Opacity="0.55" FontSize="10" />
-                      </StackPanel>
-                    </Grid>
+            </Button>
+          </Border>
+          <Border DockPanel.Dock="Bottom" Classes="card" CornerRadius="16" Margin="0,0,0,10" Padding="13,11" IsVisible="{Binding Tour.ShowsOffer}">
+            <StackPanel Spacing="9">
+              <StackPanel><TextBlock Text="New here?" FontWeight="SemiBold" /><TextBlock Classes="soft small" Text="See in half a minute where everything is." /></StackPanel>
+              <StackPanel Orientation="Horizontal" Spacing="7">
+                <Button Classes="pill pri" Height="28" Padding="13,0" FontSize="12" Content="Show me" Command="{Binding Tour.AroundCommand}" />
+                <Button Classes="pill" Height="28" Padding="13,0" FontSize="12" Content="No thanks" Command="{Binding Tour.DeclineCommand}" />
+              </StackPanel>
+            </StackPanel>
+          </Border>
+          <ScrollViewer HorizontalScrollBarVisibility="Disabled" c:Spot.Id="side.games">
+            <ScrollViewer.OpacityMask>
+              <LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%"><GradientStop Offset="0" Color="Black" /><GradientStop Offset=".94" Color="Black" /><GradientStop Offset="1" Color="Transparent" /></LinearGradientBrush>
+            </ScrollViewer.OpacityMask>
+            <StackPanel Margin="0,0,0,18">
+              <ItemsControl ItemsSource="{Binding Groups}">
+                <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Spacing="12" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:SideGroup">
+                    <StackPanel Spacing="1">
+                      <TextBlock Text="{Binding Name}" FontSize="11" FontWeight="SemiBold" Opacity=".76" Margin="8,2,8,3" />
+                      <ItemsControl ItemsSource="{Binding Games}">
+                        <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Spacing="1" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                          <DataTemplate x:DataType="vm:SideGame">
+                            <Button Classes="row" Classes.on="{Binding On}" Command="{Binding Go}" ToolTip.Tip="{Binding Item.Title}" AutomationProperties.Name="{Binding Item.Title}">
+                              <Grid ColumnDefinitions="35,*,Auto">
+                                <c:Tile Width="26" Height="26" Icon="{Binding Item.Icon}" HorizontalAlignment="Left" />
+                                <TextBlock Grid.Column="1" Text="{Binding Item.Title}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                <TextBlock Grid.Column="2" Text="{Binding Note}" Foreground="{Binding Tone}" FontSize="11" Margin="6,0,0,0" VerticalAlignment="Center" />
+                              </Grid>
+                            </Button>
+                          </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                      </ItemsControl>
+                    </StackPanel>
                   </DataTemplate>
-                </ListBox.ItemTemplate>
-              </ListBox>
-              <GridSplitter Grid.Column="1" />
-              <DockPanel Grid.Column="2" Margin="8">
-                <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="8">
-                  <Button Content="Initialize" Command="{Binding InitializeCommand}" IsEnabled="{Binding HasSelection}" ToolTip.Tip="Sets Wine up inside the bottle. Does not install the game." />
-                  <Button Content="Run installer" Command="{Binding RunInstallerCommand}" IsEnabled="{Binding HasSelection}" ToolTip.Tip="Downloads the recipe's installer and opens it in this bottle: the step after Initialize that installs the game or its launcher." />
-                  <Button Content="Recreate" Command="{Binding RecreateCommand}" IsEnabled="{Binding HasSelection}" />
-                  <Button Content="{Binding DeleteLabel}" Command="{Binding DeleteCommand}" IsEnabled="{Binding HasSelection}" />
-                  <Button Content="Open folder" Command="{Binding OpenFolderCommand}" IsEnabled="{Binding HasSelection}" />
-                  <Button Content="Refresh" Command="{Binding RefreshCommand}" />
-                </StackPanel>
-                <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="16" Margin="0,8,0,0" IsVisible="{Binding CommandQAvailable}">
-                  <CheckBox Content="Quit with ⌘Q" IsChecked="{Binding CommandQOn}" IsEnabled="{Binding HasSelection}"
-                            ToolTip.Tip="⌘Q quits the game or launcher in front, like a Mac app (Wine's own shortcut is ⌘⌥Q). Applies from the next start of a program." />
-                  <CheckBox Content="…but not the game itself" IsChecked="{Binding CommandQNotInGame}" IsEnabled="{Binding CommandQOn}"
-                            ToolTip.Tip="For shooters: the game gets ⌘Q as a normal key and can't be quit by accident; its launcher still quits with ⌘Q." />
-                </StackPanel>
-                <TextBlock DockPanel.Dock="Top" Text="{Binding Message}" TextWrapping="Wrap" Margin="0,8" Foreground="SteelBlue" />
-                <views:ProgramsPanel DockPanel.Dock="Top" DataContext="{Binding Programs}" Margin="0,0,0,8" />
-                <TextBox Text="{Binding Detail}" IsReadOnly="True" AcceptsReturn="True" FontFamily="Menlo,monospace" FontSize="12" />
-              </DockPanel>
-            </Grid>
-          </DockPanel>
-        </TabItem>
-  </TabControl>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+              <TextBlock Text="{Binding SideEmpty}" IsVisible="{Binding SideEmpty, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" Classes="wrap" Margin="8,0" />
+            </StackPanel>
+          </ScrollViewer>
+        </DockPanel>
+      </c:GlassPanel>
 
-  <!-- First start: nothing was ever chosen, so ask where the games go before anything else -->
-  <Border IsVisible="{Binding Bottles.NeedsStorageChoice}" Background="#E6000000">
-    <Border Background="#202020" CornerRadius="10" Padding="28" MaxWidth="620" HorizontalAlignment="Center" VerticalAlignment="Center">
-      <StackPanel Spacing="12" DataContext="{Binding Bottles}" x:DataType="vm:BottlesViewModel">
-        <TextBlock Text="Where should Gamey keep your games?" FontSize="22" FontWeight="Bold" />
-        <TextBlock TextWrapping="Wrap" Text="Games, their Wine engine and downloads take a lot of room: Arknights: Endfield alone is about 130 GB, and the engine needs more than 10 GB on top. Choose a drive with enough free space (internal or external, formatted as APFS). Gamey makes a folder called Gamey there. You can change this later in the Bottles tab." />
-        <TextBlock TextWrapping="Wrap" Opacity="0.7" Text="{Binding DefaultStorageNote, StringFormat='On this Mac: {0}'}" />
-        <StackPanel Orientation="Horizontal" Spacing="10">
-          <Button Content="Choose a drive or folder…" Click="OnChooseFirstStorage" FontWeight="SemiBold" Padding="18,8" />
-          <Button Content="Use this Mac" Command="{Binding UseDefaultStorageCommand}" Padding="18,8" />
-        </StackPanel>
-        <TextBlock Text="{Binding Message}" TextWrapping="Wrap" Foreground="IndianRed" />
-      </StackPanel>
+      <DockPanel Grid.Column="1" Margin="4,0,0,0">
+        <c:GlassPanel DockPanel.Dock="Top" Radius="22" Margin="14,4,12,12" IsVisible="{Binding DriveOff}">
+          <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="12" Margin="18,16">
+            <Path Classes="icon" Data="{StaticResource IconDriveOff}" Width="30" Height="30" Stroke="#FFCF87" StrokeThickness="1.8" Margin="0,0,4,0" />
+            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+              <TextBlock Text="{Binding DriveTitle}" FontSize="16" FontWeight="SemiBold" Classes="wrap" />
+              <TextBlock Classes="wrap" Text="Your games are on it and they are safe. Gamey carries on by itself once the drive is back." />
+            </StackPanel>
+            <Button Grid.Column="2" Classes="pill" Content="Choose another folder" Command="{Binding PickFolderCommand}" />
+            <Button Grid.Column="3" Classes="pill pri" Content="Try again" Command="{Binding DriveBackCommand}" />
+          </Grid>
+        </c:GlassPanel>
+        <c:GlassPanel DockPanel.Dock="Top" Radius="22" Margin="14,4,12,12" IsVisible="{Binding NoRecipes}">
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="14" Margin="18,16" DataContext="{Binding Updates}">
+            <StackPanel VerticalAlignment="Center" Spacing="2">
+              <TextBlock Text="{Binding FirstTitle}" FontSize="16" FontWeight="SemiBold" Classes="wrap" />
+              <TextBlock Classes="wrap" Text="{Binding FirstText}" />
+              <ProgressBar Classes="bar" IsIndeterminate="{Binding !FirstFailed}" IsVisible="{Binding !FirstFailed}" Margin="0,8,0,0" />
+            </StackPanel>
+            <Button Grid.Column="1" Classes="pill pri" Content="Try again" Command="{Binding TryFirstAgainCommand}" IsVisible="{Binding FirstFailed}" VerticalAlignment="Center" />
+          </Grid>
+        </c:GlassPanel>
+        <c:GlassPanel DockPanel.Dock="Top" Radius="22" Margin="14,4,12,12" IsVisible="{Binding Problem, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="14" Margin="18,14">
+            <ScrollViewer MaxHeight="150"><SelectableTextBlock Text="{Binding Problem}" TextWrapping="Wrap" VerticalAlignment="Center" /></ScrollViewer>
+            <Button Grid.Column="1" Classes="pill" Content="Close" Command="{Binding CloseProblemCommand}" />
+          </Grid>
+        </c:GlassPanel>
+        <ContentControl Classes="pages" Content="{Binding Current}" />
+      </DockPanel>
+    </Grid>
+
+    <!-- ===== the first-time setup ===== -->
+    <ContentControl Content="{Binding Setup}" IsVisible="{Binding InSetup}" />
+
+    <!-- ===== on top of everything ===== -->
+    <ContentControl KeyboardNavigation.TabNavigation="Cycle" Content="{Binding Tour}" IsVisible="{Binding Tour.Running}" />
+    <Border KeyboardNavigation.TabNavigation="Cycle" Background="#99080610" IsVisible="{Binding Removing, Converter={x:Static ObjectConverters.IsNotNull}}">
+      <ContentControl Content="{Binding Removing}" HorizontalAlignment="Center" VerticalAlignment="Center" />
     </Border>
-  </Border>
-  </Grid>
+    <c:GlassPanel Radius="22" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="16,0,16,26" MaxWidth="640" IsHitTestVisible="False"
+                  IsVisible="{Binding Notice, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+      <TextBlock Text="{Binding Notice}" FontWeight="Medium" Classes="wrap" Margin="20,12" AutomationProperties.LiveSetting="Polite" />
+    </c:GlassPanel>
+  </Panel>
 </Window>

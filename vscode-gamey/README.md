@@ -51,7 +51,7 @@ is open, so a game you start or quit shows up as running or not.
 - **Go to it.** `F12` (or Cmd+click) on a feature, recipe, patch, runtime, engine or test name opens its file; for a
   feature, the file of the version that line gets.
   `Shift+F12` lists where something is used.
-- **Gamey's own checks while you type.** The same diagnostics as Recipe Studio and `gamey recipe inspect`: unknown or
+- **Gamey's own checks while you type.** The same diagnostics as `gamey recipe inspect`: unknown or
   renamed keys (with a one-click fix), features that may not fit this game, missing `game_program`, locks that need a
   new play-test, a patch whose sha256 no longer matches (one click pins the new one), a `protocol:` newer than your Gamey.
 - **The code inside recipes.** Native libraries (`source: |`, C), test programs (`program: |`, C) and drivers

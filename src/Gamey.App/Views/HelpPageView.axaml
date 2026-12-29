@@ -1,0 +1,56 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Gamey.App.ViewModels"
+             xmlns:c="using:Gamey.App.Controls"
+             x:Class="Gamey.App.Views.HelpPageView"
+             x:DataType="vm:HelpPageViewModel">
+  <ScrollViewer Classes="page">
+    <StackPanel>
+      <StackPanel Margin="4,8,4,0"><TextBlock Classes="title" Text="Help" /><TextBlock Classes="wrap" Text="How Gamey works, and what to do when something doesn’t." /></StackPanel>
+      <c:AutoGrid MinColumn="340" Gap="14">
+        <Border Classes="card">
+          <Grid RowDefinitions="150,Auto">
+            <Border Background="#33100C1A"><c:Story Scene="Welcome" Hold="2.05" Margin="8" /></Border>
+            <Grid Grid.Row="1" ColumnDefinitions="*,Auto" ColumnSpacing="12" Margin="18,14">
+              <StackPanel VerticalAlignment="Center"><TextBlock Classes="head" Text="What Gamey does" /><TextBlock Classes="soft" Text="The introduction in four pictures" /></StackPanel>
+              <Button Grid.Column="1" Classes="pill pri" Height="36" Padding="20,0" Content="Watch" Command="{Binding WatchCommand}" />
+            </Grid>
+          </Grid>
+        </Border>
+        <Border Classes="card">
+          <Grid RowDefinitions="150,Auto">
+            <Border Background="#33100C1A"><c:Story Scene="Button" Hold="1.75" Margin="8" /></Border>
+            <Grid Grid.Row="1" ColumnDefinitions="*,Auto" ColumnSpacing="12" Margin="18,14">
+              <StackPanel VerticalAlignment="Center"><TextBlock Classes="head" Text="Where everything is" /><TextBlock Classes="soft" Text="A short tour through this window" /></StackPanel>
+              <Button Grid.Column="1" Classes="pill pri" Height="36" Padding="20,0" Content="Show me" Command="{Binding ShowAroundCommand}" />
+            </Grid>
+          </Grid>
+        </Border>
+      </c:AutoGrid>
+      <c:AutoGrid MinColumn="380" Gap="18">
+        <StackPanel Spacing="9" VerticalAlignment="Top">
+          <TextBlock Classes="head" Text="Questions" Margin="4,0" />
+          <Border Classes="card">
+            <ItemsControl Classes="lines" ItemsSource="{Binding Questions}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:Question">
+                  <Border Classes="line"><Expander Classes="quiet" Header="{Binding Title}"><TextBlock Classes="soft" Text="{Binding Text}" Margin="16,0,16,14" /></Expander></Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </Border>
+        </StackPanel>
+        <StackPanel Spacing="9" VerticalAlignment="Top">
+          <TextBlock Classes="head" Text="Words you may meet" Margin="4,0" />
+          <Border Classes="card">
+            <ItemsControl Classes="lines" ItemsSource="{Binding Words}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:Question"><Border Classes="line" Padding="16,11"><StackPanel Spacing="1"><TextBlock Classes="name" Text="{Binding Title}" /><TextBlock Classes="soft" Text="{Binding Text}" /></StackPanel></Border></DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </Border>
+        </StackPanel>
+      </c:AutoGrid>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

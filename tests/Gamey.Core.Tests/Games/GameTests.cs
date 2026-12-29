@@ -175,17 +175,6 @@ public class IconTests
 
 public class RecipeGroupTests
 {
-    [Fact]
-    public void Games_come_first_and_every_kind_has_a_section_title_and_folder()
-    {
-        Assert.Equal("game", RecipeGroups.Order[0]);
-        Assert.Equal(KeyHints.Kinds.Length, RecipeGroups.Order.Length);
-        foreach (var k in KeyHints.Kinds) Assert.Contains(k, RecipeGroups.Order);
-        Assert.Equal("", RecipeGroups.Folder("recipe"));
-        Assert.Equal("games", RecipeGroups.Folder("game"));
-        Assert.All(RecipeGroups.Order, k => Assert.NotEqual(k, RecipeGroups.Title(k)));
-    }
-
     [Theory]
     [InlineData("Overwatch 2", "O2")]
     [InlineData("Overwatch 2 (Battle.net)", "O2")]

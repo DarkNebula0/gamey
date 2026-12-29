@@ -1,0 +1,242 @@
+<!-- The look of the app: glass buttons, dark cards, thin lines. Controls here are used by class, e.g. <Button Classes="pill">. -->
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:c="using:Gamey.App.Controls">
+
+  <Styles.Resources>
+        <FontFamily x:Key="Mono">.SF NS Mono, Menlo, monospace</FontFamily>
+    <SolidColorBrush x:Key="Soft" Color="#D1FFFFFF" />
+    <SolidColorBrush x:Key="Line" Color="#1AFFFFFF" />
+    <SolidColorBrush x:Key="CardFill" Color="#8F0F0D16" />
+    <SolidColorBrush x:Key="FieldFill" Color="#3D000000" />
+    <SolidColorBrush x:Key="FocusRing" Color="#C3BCFF" />
+    <StreamGeometry x:Key="IconSearch">M10.2 6A4.2 4.2 0 1 0 1.8 6A4.2 4.2 0 1 0 10.2 6M9.2 9.2L12.6 12.6</StreamGeometry>
+    <StreamGeometry x:Key="IconPen">M1.5 11.5l.7-2.9L9 1.8l2.2 2.2-6.8 6.8z</StreamGeometry>
+    <StreamGeometry x:Key="IconTrash">M1.5 3.5h10M4.5 3.5v-2h4v2M2.7 3.5l.6 9h6.4l.6-9M5.2 6v4M7.8 6v4</StreamGeometry>
+    <StreamGeometry x:Key="IconNewest">M14.5 8.5a6 6 0 1 1-1.9-4.4M14.5 1.8v3h-3</StreamGeometry>
+    <StreamGeometry x:Key="IconLock">M4 7.5h7a2 2 0 0 1 2 2v3.500a2 2 0 0 1-2 2h-7a2 2 0 0 1-2-2v-3.500a2 2 0 0 1 2-2zM4.500 7.500V5a3 3 0 0 1 6 0v2.500</StreamGeometry>
+    <StreamGeometry x:Key="IconDriveOff">M6.500 9h17a3.500 3.500 0 0 1 3.500 3.500v5a3.500 3.500 0 0 1-3.500 3.500h-17a3.500 3.500 0 0 1-3.500-3.500v-5a3.500 3.500 0 0 1 3.500-3.500zM8 15h7M22 15h.1M4 26L26 4</StreamGeometry>
+    <StreamGeometry x:Key="IconDrive">M6.500 9h15a3.500 3.500 0 0 1 3.500 3.500v3a3.500 3.500 0 0 1-3.500 3.500h-15a3.500 3.500 0 0 1-3.500-3.500v-3a3.500 3.500 0 0 1 3.500-3.500zM7.500 14h6M20.500 14h.1</StreamGeometry>
+    <StreamGeometry x:Key="IconMac">M6 5.500h16a2 2 0 0 1 2 2v10h-20v-10a2 2 0 0 1 2-2zM1.500 21.500h25</StreamGeometry>
+    <StreamGeometry x:Key="IconUpdates">M26.500 13A11 11 0 0 0 6.800 10M5.500 5v6h6M5.500 19a11 11 0 0 0 19.700 3M26.500 27v-6h-6</StreamGeometry>
+    <StreamGeometry x:Key="IconArrow">M2 7h38M35 2l6 5-6 5</StreamGeometry>
+
+    <LinearGradientBrush x:Key="PillFill" StartPoint="0%,0%" EndPoint="0%,100%"><GradientStop Offset="0" Color="#5A67646F" /><GradientStop Offset="1" Color="#8C35323F" /></LinearGradientBrush>
+    <LinearGradientBrush x:Key="PillRim" StartPoint="0%,0%" EndPoint="0%,100%"><GradientStop Offset="0" Color="#8CFFFFFF" /><GradientStop Offset=".35" Color="#47FFFFFF" /><GradientStop Offset="1" Color="#33FFFFFF" /></LinearGradientBrush>
+    <LinearGradientBrush x:Key="PrimaryFill" StartPoint="0%,0%" EndPoint="0%,100%"><GradientStop Offset="0" Color="#6D5FF2" /><GradientStop Offset="1" Color="#4F41D4" /></LinearGradientBrush>
+    <LinearGradientBrush x:Key="PrimaryRim" StartPoint="0%,0%" EndPoint="0%,100%"><GradientStop Offset="0" Color="#A6FFFFFF" /><GradientStop Offset=".3" Color="#52FFFFFF" /><GradientStop Offset="1" Color="#47FFFFFF" /></LinearGradientBrush>
+
+    <!-- One template for every button: fill, a white veil on hover, a ring for the keyboard -->
+    <ControlTheme x:Key="GlassButton" TargetType="Button">
+      <Setter Property="Foreground" Value="White" />
+      <Setter Property="ClipToBounds" Value="False" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Padding" Value="16,0" />
+      <Setter Property="CornerRadius" Value="99" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+      <Setter Property="FocusAdorner" Value="{x:Null}" />
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Panel>
+            <c:Capsule Name="Fill" Fill="{TemplateBinding Background}" Rim="{TemplateBinding BorderBrush}" RimWidth="{TemplateBinding BorderThickness}" Round="{TemplateBinding CornerRadius}" />
+            <c:Capsule Name="Veil" Fill="White" Opacity="0" Round="{TemplateBinding CornerRadius}">
+              <c:Capsule.Transitions><Transitions><DoubleTransition Property="Opacity" Duration="0:0:0.12" /></Transitions></c:Capsule.Transitions>
+            </c:Capsule>
+            <c:Capsule Name="Ring" IsVisible="False" Rim="{StaticResource FocusRing}" RimWidth="2.5" Round="{TemplateBinding CornerRadius}" Margin="-1" />
+            <ContentPresenter Name="PART_ContentPresenter" Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}" Padding="{TemplateBinding Padding}"
+                              HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}" />
+          </Panel>
+        </ControlTemplate>
+      </Setter>
+      <Style Selector="^:pointerover /template/ c|Capsule#Veil"><Setter Property="Opacity" Value=".1" /></Style>
+      <Style Selector="^:pressed /template/ c|Capsule#Veil"><Setter Property="Opacity" Value=".2" /></Style>
+      <Style Selector="^:focus-visible /template/ c|Capsule#Ring"><Setter Property="IsVisible" Value="True" /></Style>
+      <Style Selector="^:disabled"><Setter Property="Opacity" Value=".55" /></Style>
+    </ControlTheme>
+
+    <ControlTheme x:Key="Switch" TargetType="ToggleButton">
+      <Setter Property="Width" Value="50" />
+      <Setter Property="Height" Value="28" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="FocusAdorner" Value="{x:Null}" />
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Panel>
+            <Border Name="Track" CornerRadius="14" Background="#47FFFFFF" BoxShadow="inset 0 1 3 0 #66000000" />
+            <Border Name="Ring" IsVisible="False" BorderBrush="{StaticResource FocusRing}" BorderThickness="2.5" CornerRadius="16" Margin="-2" />
+            <Border Name="Knob" Width="26" Height="22" CornerRadius="11" Background="White" HorizontalAlignment="Left" Margin="3,0" BoxShadow="0 2 6 0 #66000000" RenderTransform="translateX(0px)">
+              <Border.Transitions><Transitions><TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.15" /></Transitions></Border.Transitions>
+            </Border>
+          </Panel>
+        </ControlTemplate>
+      </Setter>
+      <Style Selector="^:checked /template/ Border#Track"><Setter Property="Background" Value="#5B4DE0" /></Style>
+      <Style Selector="^:checked /template/ Border#Knob"><Setter Property="RenderTransform" Value="translateX(18px)" /></Style>
+      <Style Selector="^:focus-visible /template/ Border#Ring"><Setter Property="IsVisible" Value="True" /></Style>
+      <Style Selector="^:disabled"><Setter Property="Opacity" Value=".5" /></Style>
+    </ControlTheme>
+  </Styles.Resources>
+
+  <!-- ===== buttons ===== -->
+  <Style Selector="Button.glass"><Setter Property="Theme" Value="{StaticResource GlassButton}" /></Style>
+  <Style Selector="Button.pill">
+    <Setter Property="Theme" Value="{StaticResource GlassButton}" />
+    <Setter Property="Background" Value="{StaticResource PillFill}" />
+    <Setter Property="BorderBrush" Value="{StaticResource PillRim}" />
+    <Setter Property="BorderThickness" Value=".5" />
+    <Setter Property="Height" Value="34" />
+    <Style Selector="^ /template/ c|Capsule#Fill"><Setter Property="Light" Value="inset 0 1 1 0 #80FFFFFF, 0 4 14 0 #38000000" /></Style>
+  </Style>
+  <Style Selector="Button.pill.pri">
+    <Style Selector="^ /template/ c|Capsule#Fill"><Setter Property="Light" Value="inset 0 1.5 1 0 #99FFFFFF, inset 0 -6 12 0 #59A096FF, 0 8 24 0 #803224AA" /></Style>
+    <Setter Property="Background" Value="{StaticResource PrimaryFill}" />
+    <Setter Property="BorderBrush" Value="{StaticResource PrimaryRim}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+  <Style Selector="Button.pill.danger">
+    <Setter Property="Background" Value="#B3303A" /><Setter Property="BorderBrush" Value="{StaticResource PrimaryRim}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+  <Style Selector="Button.big">
+    <Setter Property="Height" Value="48" />
+    <Setter Property="MinWidth" Value="130" />
+    <Setter Property="Padding" Value="26,0" />
+    <Setter Property="FontSize" Value="16" />
+  </Style>
+  <Style Selector="Button.round"><Setter Property="Width" Value="34" /><Setter Property="Padding" Value="0" /></Style>
+  <!-- A whole line that can be pressed -->
+  <Style Selector="Button.row">
+    <Setter Property="Theme" Value="{StaticResource GlassButton}" />
+    <Setter Property="Padding" Value="8,4" />
+    <Setter Property="CornerRadius" Value="12" />
+    <Setter Property="MinHeight" Value="36" />
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Setter Property="VerticalAlignment" Value="Stretch" />
+    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+  </Style>
+  <Style Selector="Button.row.on">
+    <Setter Property="Background" Value="#33FFFFFF" />
+    <Style Selector="^:not(.flat) /template/ c|Capsule#Fill"><Setter Property="Light" Value="inset 0 1 1 0 #66FFFFFF" /></Style>
+    <Setter Property="BorderBrush" Value="{StaticResource PillRim}" />
+    <Setter Property="BorderThickness" Value=".5" />
+  </Style>
+  <!-- One of a few choices side by side -->
+  <Style Selector="Button.seg">
+    <Setter Property="Theme" Value="{StaticResource GlassButton}" />
+    <Setter Property="Height" Value="28" />
+    <Setter Property="Padding" Value="13,0" />
+    <Setter Property="FontWeight" Value="Medium" />
+  </Style>
+  <Style Selector="Button.seg.on"><Setter Property="Background" Value="#47FFFFFF" /></Style>
+  <Style Selector="Border.segs"><Setter Property="Background" Value="#1FFFFFFF" /><Setter Property="CornerRadius" Value="17" /><Setter Property="Padding" Value="2" /><Setter Property="VerticalAlignment" Value="Center" /></Style>
+  <Style Selector="ToggleButton.switch"><Setter Property="Theme" Value="{StaticResource Switch}" /></Style>
+
+  <!-- ===== text: lines have air, 1.45 times the letter size ===== -->
+  <Style Selector=":is(TextBlock)"><Setter Property="LineHeight" Value="19" /></Style>
+  <Style Selector=":is(TextBlock)[FontSize=11]"><Setter Property="LineHeight" Value="16" /></Style>
+  <Style Selector=":is(TextBlock)[FontSize=12]"><Setter Property="LineHeight" Value="17" /></Style>
+  <Style Selector=":is(TextBlock)[FontSize=14]"><Setter Property="LineHeight" Value="20" /></Style>
+  <Style Selector=":is(TextBlock)[FontSize=15]"><Setter Property="LineHeight" Value="22" /></Style>
+  <Style Selector=":is(TextBlock)[FontSize=16]"><Setter Property="LineHeight" Value="23" /></Style>
+  <Style Selector=":is(TextBlock)[FontSize=18]"><Setter Property="LineHeight" Value="23" /></Style>
+  <Style Selector=":is(TextBlock)[FontSize=20]"><Setter Property="LineHeight" Value="25" /></Style>
+  <Style Selector=":is(TextBlock)[FontSize=22]"><Setter Property="LineHeight" Value="28" /></Style>
+  <!-- The Mac's font is one file for all weights and sizes. Avalonia draws the weight it is asked for but spaces the letters for
+       the regular one, so the weight is named a second time here. opsz is the letter size it is drawn for: 17 is its smallest. -->
+  <Style Selector=":is(TopLevel)"><Setter Property="TextElement.FontVariations" Value="wght=400, opsz=17" /></Style>
+  <Style Selector=":is(TextBlock)"><Setter Property="FontVariations" Value="wght=400, opsz=17" /></Style>
+  <Style Selector=":is(TextBlock)[FontWeight=Medium]"><Setter Property="FontVariations" Value="wght=500, opsz=17" /></Style>
+  <Style Selector=":is(TextBlock)[FontWeight=SemiBold]"><Setter Property="FontVariations" Value="wght=600, opsz=17" /></Style>
+  <Style Selector=":is(TextBlock)[FontWeight=Bold]"><Setter Property="FontVariations" Value="wght=700, opsz=17" /></Style>
+  <Style Selector="TextBlock.title"><Setter Property="FontSize" Value="28" /><Setter Property="FontWeight" Value="Bold" /><Setter Property="FontVariations" Value="wght=700, opsz=28" /><Setter Property="LineHeight" Value="33" /><Setter Property="TextWrapping" Value="Wrap" /></Style>
+  <Style Selector="TextBlock.title[FontSize=30]"><Setter Property="LineHeight" Value="36" /></Style>
+  <Style Selector="TextBlock.head"><Setter Property="FontSize" Value="14" /><Setter Property="FontWeight" Value="SemiBold" /></Style>
+  <Style Selector="TextBlock.name"><Setter Property="FontWeight" Value="Medium" /><Setter Property="TextTrimming" Value="CharacterEllipsis" /></Style>
+  <Style Selector="TextBlock.soft"><Setter Property="Foreground" Value="{StaticResource Soft}" /><Setter Property="TextWrapping" Value="Wrap" /></Style>
+  <Style Selector="TextBlock.small"><Setter Property="FontSize" Value="12" /></Style>
+  <Style Selector="TextBlock.wrap"><Setter Property="TextWrapping" Value="Wrap" /></Style>
+  <Style Selector="TextBlock.mono"><Setter Property="FontFamily" Value="{StaticResource Mono}" /><Setter Property="FontSize" Value="12" /></Style>
+
+  <!-- ===== surfaces ===== -->
+  <Style Selector="Border.card">
+    <Setter Property="Background" Value="{StaticResource CardFill}" />
+    <Setter Property="BorderBrush" Value="{StaticResource Line}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="20" />
+    <Setter Property="ClipToBounds" Value="True" />
+  </Style>
+  <Style Selector="Border.card.on"><Setter Property="BorderBrush" Value="{StaticResource FocusRing}" /><Setter Property="BoxShadow" Value="inset 0 0 0 2 #C3BCFF" /></Style>
+  <Style Selector="Border.line"><Setter Property="BorderBrush" Value="{StaticResource Line}" /><Setter Property="BorderThickness" Value="0,1,0,0" /></Style>
+  <!-- Lines go between the rows of a list, not above the first one -->
+  <Style Selector="ItemsControl.lines > ContentPresenter:nth-child(1) > Border.line"><Setter Property="BorderThickness" Value="0" /></Style>
+  <Style Selector="Border.dot"><Setter Property="Width" Value="20" /><Setter Property="Height" Value="20" /><Setter Property="CornerRadius" Value="14" /><Setter Property="BorderBrush" Value="#99FFFFFF" /><Setter Property="BorderThickness" Value="1.5" /><Setter Property="VerticalAlignment" Value="Center" /></Style>
+  <Style Selector="Border.dot.on"><Setter Property="Background" Value="#6D5FF2" /></Style>
+  <Style Selector="Border.dot > TextBlock"><Setter Property="FontSize" Value="11" /><Setter Property="FontWeight" Value="Bold" /><Setter Property="HorizontalAlignment" Value="Center" /><Setter Property="VerticalAlignment" Value="Center" /></Style>
+  <!-- The pages of the introduction -->
+  <Style Selector="Border.page"><Setter Property="Width" Value="8" /><Setter Property="Height" Value="8" /><Setter Property="CornerRadius" Value="4" /><Setter Property="Background" Value="#66FFFFFF" /><Setter Property="Transitions"><Transitions><DoubleTransition Property="Width" Duration="0:0:0.2" Easing="CubicEaseOut" /></Transitions></Setter></Style>
+  <Style Selector="Border.page.on"><Setter Property="Width" Value="20" /><Setter Property="Background" Value="White" /></Style>
+  <!-- A numbered step: later, now, done -->
+  <Style Selector="Border.step"><Setter Property="Width" Value="30" /><Setter Property="Height" Value="30" /><Setter Property="CornerRadius" Value="15" /><Setter Property="Background" Value="#2EFFFFFF" /><Setter Property="VerticalAlignment" Value="Center" /></Style>
+  <Style Selector="Border.step > TextBlock"><Setter Property="FontWeight" Value="SemiBold" /><Setter Property="HorizontalAlignment" Value="Center" /><Setter Property="VerticalAlignment" Value="Center" /></Style>
+  <Style Selector="Border.step.now"><Setter Property="Background" Value="{StaticResource PrimaryFill}" /><Setter Property="BoxShadow" Value="0 0 0 4 #406D5FF2" /></Style>
+  <Style Selector="Border.step.done"><Setter Property="Background" Value="#9DEEB4" /></Style>
+  <Style Selector="Border.step.done > TextBlock"><Setter Property="Foreground" Value="#17141F" /></Style>
+  <!-- A page comes in softly, unless the Mac is set to "Reduce motion" -->
+  <Style Selector="Window:not(.calm) ContentControl.pages > ContentPresenter > UserControl">
+    <Style.Animations><Animation Duration="0:0:0.24" Easing="CubicEaseOut"><KeyFrame Cue="0%"><Setter Property="Opacity" Value="0" /><Setter Property="TranslateTransform.Y" Value="10" /></KeyFrame><KeyFrame Cue="100%"><Setter Property="Opacity" Value="1" /><Setter Property="TranslateTransform.Y" Value="0" /></KeyFrame></Animation></Style.Animations>
+  </Style>
+  <Style Selector="Path.icon">
+    <Setter Property="Stroke" Value="White" />
+    <Setter Property="StrokeThickness" Value="1.4" />
+    <Setter Property="StrokeLineCap" Value="Round" />
+    <Setter Property="StrokeJoin" Value="Round" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+
+  <!-- ===== fields and bars ===== -->
+  <Style Selector="TextBox.field">
+    <Setter Property="Height" Value="34" />
+    <Setter Property="MinHeight" Value="34" />
+    <Setter Property="Padding" Value="12,0" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="CornerRadius" Value="17" />
+    <Setter Property="Foreground" Value="White" />
+    <Setter Property="PlaceholderForeground" Value="#B8FFFFFF" />
+    <Style Selector="^ /template/ TextBlock#PART_Placeholder"><Setter Property="Opacity" Value="1" /></Style>
+    <Style Selector="^ /template/ Border#PART_BorderElement"><Setter Property="Background" Value="{StaticResource FieldFill}" /><Setter Property="BoxShadow" Value="inset 0 1 3 0 #59000000" /><Setter Property="BorderBrush" Value="#24FFFFFF" /><Setter Property="BorderThickness" Value="1" /></Style>
+    <Style Selector="^:pointerover /template/ Border#PART_BorderElement"><Setter Property="Background" Value="#4D000000" /><Setter Property="BorderBrush" Value="#3DFFFFFF" /></Style>
+    <Style Selector="^:focus /template/ Border#PART_BorderElement"><Setter Property="Background" Value="#4D000000" /><Setter Property="BorderBrush" Value="{StaticResource FocusRing}" /><Setter Property="BorderThickness" Value="2" /></Style>
+  </Style>
+  <Style Selector="ProgressBar.bar">
+    <Setter Property="Minimum" Value="0" />
+    <Setter Property="Maximum" Value="1" />
+    <Setter Property="Height" Value="8" />
+    <Setter Property="MinHeight" Value="8" />
+    <Setter Property="MinWidth" Value="60" />
+    <Setter Property="CornerRadius" Value="4" />
+    <Setter Property="Background" Value="#2EFFFFFF" />
+    <Setter Property="Foreground" Value="#B4ACFF" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <!-- "2 features" that opens a list -->
+  <Style Selector="MenuFlyoutPresenter"><Setter Property="Padding" Value="5" /></Style>
+  <Style Selector="MenuFlyoutPresenter MenuItem"><Setter Property="FontSize" Value="13" /><Setter Property="Padding" Value="10,6" /><Setter Property="CornerRadius" Value="9" /></Style>
+  <Style Selector="MenuFlyoutPresenter MenuItem /template/ Border#PART_LayoutRoot"><Setter Property="CornerRadius" Value="9" /></Style>
+
+  <Style Selector="Expander.quiet">
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="MinHeight" Value="40" />
+    <Style Selector="^ /template/ ToggleButton#ExpanderHeader"><Setter Property="Background" Value="Transparent" /><Setter Property="BorderThickness" Value="0" /><Setter Property="MinHeight" Value="40" /></Style>
+    <Style Selector="^ /template/ ToggleButton#ExpanderHeader /template/ Border#ToggleButtonBackground"><Setter Property="Background" Value="Transparent" /><Setter Property="BorderThickness" Value="0" /></Style>
+    <Style Selector="^ /template/ ToggleButton#ExpanderHeader:pointerover /template/ Border#ToggleButtonBackground"><Setter Property="Background" Value="#1AFFFFFF" /></Style>
+    <Style Selector="^ /template/ Border#ExpanderContent"><Setter Property="Background" Value="Transparent" /><Setter Property="BorderThickness" Value="0" /></Style>
+  </Style>
+  <Style Selector="ScrollViewer.page"><Setter Property="HorizontalScrollBarVisibility" Value="Disabled" /></Style>
+  <Style Selector="ScrollViewer.page > StackPanel"><Setter Property="Margin" Value="14,4,12,24" /><Setter Property="Spacing" Value="16" /></Style>
+</Styles>

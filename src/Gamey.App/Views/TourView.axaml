@@ -1,0 +1,26 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Gamey.App.ViewModels"
+             xmlns:c="using:Gamey.App.Controls"
+             x:Class="Gamey.App.Views.TourView"
+             x:DataType="vm:TourViewModel">
+  <!-- The dark layer takes every click, so nothing below is pressed by accident -->
+  <Panel Background="Transparent">
+    <c:Spotlight Name="Light" />
+    <Canvas>
+      <c:GlassPanel Name="Bubble" Radius="24" Width="340">
+        <StackPanel Margin="22,20,18,18" Spacing="16">
+          <StackPanel Spacing="5" Margin="0,0,4,0" AutomationProperties.LiveSetting="Polite"><TextBlock Text="{Binding Title}" FontSize="18" FontWeight="Bold" Classes="wrap" /><TextBlock Classes="wrap" FontSize="14" Text="{Binding Text}" /></StackPanel>
+          <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+            <ItemsControl ItemsSource="{Binding Dots}" VerticalAlignment="Center">
+              <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="6" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:Dot"><Border Classes="page" Classes.on="{Binding On}" /></DataTemplate></ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <Button Grid.Column="1" Classes="pill" Content="Close" Command="{Binding CloseCommand}" />
+            <Button Name="Next" Grid.Column="2" Classes="pill pri" MinWidth="76" Content="{Binding NextLabel}" Command="{Binding NextCommand}" />
+          </Grid>
+        </StackPanel>
+      </c:GlassPanel>
+    </Canvas>
+  </Panel>
+</UserControl>

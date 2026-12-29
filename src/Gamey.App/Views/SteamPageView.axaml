@@ -1,0 +1,48 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Gamey.App.ViewModels"
+             xmlns:c="using:Gamey.App.Controls"
+             x:Class="Gamey.App.Views.SteamPageView"
+             x:DataType="vm:SteamPageViewModel">
+  <ScrollViewer Classes="page">
+    <StackPanel>
+      <c:GlassPanel Radius="26">
+        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="18" Margin="20,18">
+          <c:Tile Width="66" Height="66" Icon="{Binding Shell.SteamIcon}" VerticalAlignment="Center" />
+          <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+            <TextBlock Classes="title" Text="Steam" />
+            <TextBlock Classes="wrap" Text="One Steam for all your games. You sign in once and download each game once." />
+            <TextBlock Classes="wrap" Text="{Binding State}" Foreground="{Binding Tone}" FontWeight="SemiBold" />
+          </StackPanel>
+          <Button Grid.Column="2" Classes="pill pri big" Content="{Binding Action}" Command="{Binding ActCommand}" IsEnabled="{Binding CanAct}" />
+        </Grid>
+      </c:GlassPanel>
+      <StackPanel Spacing="9" IsVisible="{Binding ShowsGames}">
+        <Grid ColumnDefinitions="*,Auto" Margin="4,0"><TextBlock Classes="head" Text="Downloads, biggest first" /><TextBlock Grid.Column="1" Classes="soft" Text="{Binding Total}" /></Grid>
+        <Border Classes="card">
+          <StackPanel>
+            <ItemsControl Classes="lines" ItemsSource="{Binding Games}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:SteamGame">
+                  <Border Classes="line" Padding="14,8">
+                    <Grid ColumnDefinitions="Auto,*,Auto,76,34" ColumnSpacing="12" MinHeight="34">
+                      <c:Tile Width="34" Height="34" Icon="{Binding Icon}" VerticalAlignment="Center" />
+                      <Button Grid.Column="1" Classes="row" Padding="4,0" MinHeight="34" CornerRadius="8" Command="{Binding Open}" IsVisible="{Binding Known}" ToolTip.Tip="{Binding Name}"><TextBlock Classes="name" Text="{Binding Name}" VerticalAlignment="Center" /></Button>
+                      <StackPanel Grid.Column="1" Margin="4,0" VerticalAlignment="Center" IsVisible="{Binding !Known}"><TextBlock Classes="name" Text="{Binding Name}" /><TextBlock Classes="soft small" Text="{Binding Text}" /></StackPanel>
+                      <TextBlock Grid.Column="2" Text="{Binding Size}" Foreground="{StaticResource Soft}" VerticalAlignment="Center" />
+                      <Button Grid.Column="3" Classes="pill" HorizontalAlignment="Stretch" Padding="8,0" Content="{Binding Label}" Command="{Binding Go}" IsVisible="{Binding Known}" IsEnabled="{Binding Enabled}" />
+                      <Button Grid.Column="4" Classes="pill round" Command="{Binding Remove}" IsVisible="{Binding Known}" IsEnabled="{Binding Enabled}" ToolTip.Tip="Remove…" AutomationProperties.Name="{Binding Name, StringFormat='Remove {0}'}"><Path Classes="icon" Data="{StaticResource IconTrash}" Width="13" Height="14" /></Button>
+                    </Grid>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <Border Classes="line" IsVisible="{Binding HasMore}"><Button Classes="row" CornerRadius="0" MinHeight="42" HorizontalContentAlignment="Center" FontWeight="Medium" Content="{Binding More}" Command="{Binding FlipMoreCommand}" /></Border>
+            <TextBlock Margin="16,14" Text="No Steam games yet." IsVisible="{Binding None}" />
+          </StackPanel>
+        </Border>
+        <TextBlock Classes="wrap" Margin="4,0" Text="When you start a game, this Steam closes and opens again together with the game. That is normal." />
+      </StackPanel>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

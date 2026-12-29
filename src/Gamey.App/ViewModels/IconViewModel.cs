@@ -20,11 +20,11 @@ public sealed partial class IconViewModel : ObservableObject
     public bool HasImage => Image is not null;
     public bool ShowText => Image is null;
 
-    public IconViewModel(string title, string kind)
+    public IconViewModel(string title, string kind, Color? color = null)
     {
         var glyph = RecipeGroups.Glyph(kind);
         Text = glyph.Length > 0 ? glyph : RecipeGroups.Initials(title);
-        Background = HslBrush(RecipeGroups.Hue(title));
+        Background = color is { } c ? new SolidColorBrush(c) : HslBrush(RecipeGroups.Hue(title));
     }
 
     partial void OnImageChanged(Bitmap? value)
@@ -33,15 +33,25 @@ public sealed partial class IconViewModel : ObservableObject
         OnPropertyChanged(nameof(ShowText));
     }
 
-    /// <summary>Fetches the picture off the UI thread and shows it when ready. Any problem leaves the fallback in place.</summary>
+    /// <summary>Shows a picture the user chose. A file that isn't a picture is ignored.</summary>
+    public void Use(string file) => Image = Pictures.TryLoad(file) ?? Image;
+
+    /// <summary>Back to the initials.</summary>
+    public void Reset() => Image = null;
+
     public void Load(IconCache cache, string? icon, string? sha256, string recipeFile)
     {
-        if (IconSource.Classify(icon).Kind == IconKind.None) return;
+        if (IconSource.Classify(icon).Kind != IconKind.None) Load(() => cache.LoadAsync(icon, sha256, recipeFile));
+    }
+
+    /// <summary>Fetches the picture off the UI thread and shows it when ready. Any problem leaves the fallback in place.</summary>
+    public void Load(Func<Task<byte[]?>> fetch)
+    {
         _ = Task.Run(async () =>
         {
             try
             {
-                var bytes = await cache.LoadAsync(icon, sha256, recipeFile).ConfigureAwait(false);
+                var bytes = await fetch().ConfigureAwait(false);
                 if (bytes is null) return;
                 using var ms = new MemoryStream(bytes);
                 var bitmap = new Bitmap(ms);

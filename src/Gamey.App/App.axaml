@@ -2,15 +2,28 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              x:Class="Gamey.App.App"
              xmlns:local="using:Gamey.App"
-             RequestedThemeVariant="Default">
-             <!-- "Default" ThemeVariant follows system theme variant. "Dark" or "Light" are other available options. -->
-
-    <Application.DataTemplates>
-        <local:ViewLocator />
-    </Application.DataTemplates>
-
-    <Application.Styles>
-        <FluentTheme />
-        <StyleInclude Source="avares://AvaloniaEdit/Themes/Fluent/AvaloniaEdit.xaml" />
-    </Application.Styles>
+             Name="Gamey"
+             RequestedThemeVariant="Dark">
+  <Application.DataTemplates>
+    <local:ViewLocator />
+  </Application.DataTemplates>
+  <Application.Resources>
+    <!-- The theme asks for the Inter font by name, which Gamey doesn't ship: menus and tabs would fail to open. -->
+    <FontFamily x:Key="ContentControlThemeFontFamily">.AppleSystemUIFont</FontFamily>
+    <!-- What is left of the theme (menus, tooltips, the window with all bottles) in the colours and corners of the rest -->
+    <CornerRadius x:Key="ControlCornerRadius">5</CornerRadius>
+    <CornerRadius x:Key="OverlayCornerRadius">14</CornerRadius>
+    <SolidColorBrush x:Key="MenuFlyoutPresenterBackground" Color="#F52A2733" />
+    <SolidColorBrush x:Key="MenuFlyoutPresenterBorderBrush" Color="#4DFFFFFF" />
+    <SolidColorBrush x:Key="MenuFlyoutItemBackgroundPointerOver" Color="#6D5FF2" />
+    <SolidColorBrush x:Key="MenuFlyoutItemBackgroundPressed" Color="#4F41D4" />
+    <SolidColorBrush x:Key="ToolTipBackground" Color="#F52A2733" />
+    <SolidColorBrush x:Key="ToolTipBorderBrush" Color="#4DFFFFFF" />
+  </Application.Resources>
+  <Application.Styles>
+    <FluentTheme>
+      <FluentTheme.Palettes><ColorPaletteResources x:Key="Dark" Accent="#6D5FF2" RegionColor="#14121B" /></FluentTheme.Palettes>
+    </FluentTheme>
+    <StyleInclude Source="avares://Gamey.App/Styles/Glass.axaml" />
+  </Application.Styles>
 </Application>

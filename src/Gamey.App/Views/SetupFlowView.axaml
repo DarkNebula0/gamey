@@ -1,0 +1,202 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Gamey.App.ViewModels"
+             xmlns:c="using:Gamey.App.Controls"
+             x:Class="Gamey.App.Views.SetupFlowView"
+             x:DataType="vm:SetupFlowViewModel">
+  <Panel Margin="24,46,24,24">
+    <!-- ===== the introduction: one picture, one thought ===== -->
+    <c:GlassPanel Radius="34" MaxWidth="880" MaxHeight="640" IsVisible="{Binding AtWelcome}">
+      <Grid RowDefinitions="*,Auto,Auto">
+        <Border Name="FilmPicture" CornerRadius="33,33,0,0" ClipToBounds="True" Margin="1,1,1,0" Background="#33100C1A">
+          <Grid RowDefinitions="*,Auto">
+            <c:Story Scene="{Binding FilmPage.Scene}" Margin="12,14,12,6" />
+            <ItemsControl Grid.Row="1" ItemsSource="{Binding CardSteps}" IsVisible="{Binding FilmShowsSteps}" Margin="12,0,12,18">
+              <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Rows="1" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:RailStep">
+                  <StackPanel Margin="8,0" Spacing="2"><TextBlock Classes="head wrap" TextAlignment="Center" Text="{Binding Name}" /><TextBlock Classes="soft small" TextAlignment="Center" Text="{Binding Time}" /></StackPanel>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </Grid>
+        </Border>
+        <StackPanel Name="FilmWords" Grid.Row="1" Spacing="8" Margin="40,24,40,0" MinHeight="96" AutomationProperties.LiveSetting="Polite">
+          <TextBlock Classes="title" FontSize="30" TextAlignment="Center" Text="{Binding FilmPage.Title}" />
+          <TextBlock Classes="wrap" FontSize="15" TextAlignment="Center" MaxWidth="530" Text="{Binding FilmPage.Text}" />
+        </StackPanel>
+        <Grid Grid.Row="2" ColumnDefinitions="*,Auto,*" Margin="28,16,28,26">
+          <Button Classes="pill" Height="44" Padding="22,0" FontSize="14" HorizontalAlignment="Left" Content="{Binding BackLabel}" Command="{Binding BackCommand}" />
+          <ItemsControl Grid.Column="1" ItemsSource="{Binding FilmDots}" VerticalAlignment="Center">
+            <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:Dot">
+                <Button Classes="glass" Width="24" Height="28" Padding="0" Command="{Binding Go}" AutomationProperties.Name="{Binding Name}"><Border Classes="page" Classes.on="{Binding On}" /></Button>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+          <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="10" HorizontalAlignment="Right">
+            <Button Classes="pill" Height="44" Padding="20,0" FontSize="14" Content="Look around first" Command="{Binding LookAroundCommand}" IsVisible="{Binding CanLookAround}" />
+            <Button Name="FilmNext" Classes="pill pri" Height="44" MinWidth="118" Padding="26,0" FontSize="15" Content="{Binding NextLabel}" Command="{Binding NextCommand}" />
+          </StackPanel>
+        </Grid>
+      </Grid>
+    </c:GlassPanel>
+
+    <!-- ===== the four steps: the way at the left, the step at the right ===== -->
+    <c:GlassPanel Radius="34" MaxWidth="980" MaxHeight="650" IsVisible="{Binding AtStep}">
+      <Grid ColumnDefinitions="296,*">
+        <Border Background="#33100C1A" CornerRadius="33,0,0,33" Margin="1,1,0,1" ClipToBounds="True">
+          <DockPanel Margin="20,16,20,22">
+            <ItemsControl DockPanel.Dock="Bottom" ItemsSource="{Binding Rail}" IsVisible="{Binding ShowsRail}">
+              <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Spacing="14" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:RailStep">
+                  <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                    <Border Classes="step" Classes.now="{Binding Now}" Classes.done="{Binding Done}"><TextBlock Text="{Binding Mark}" /></Border>
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center"><TextBlock Text="{Binding Name}" FontWeight="SemiBold" Classes="wrap" /><TextBlock Classes="soft small" Text="{Binding Time}" /></StackPanel>
+                  </Grid>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <c:Story Scene="{Binding Scene}" Amount="{Binding SceneAmount}" Margin="0,0,0,16" MaxHeight="250" />
+          </DockPanel>
+        </Border>
+        <Grid Grid.Column="1" RowDefinitions="*,Auto,Auto">
+          <ScrollViewer Name="Scroller" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Name="Body" Margin="28,28,28,14" Spacing="18">
+        <StackPanel Spacing="6"><TextBlock Classes="title" FontSize="30" Text="{Binding Title}" /><TextBlock Classes="wrap" FontSize="15" Text="{Binding Text}" /></StackPanel>
+
+        <!-- ===== 1 storage ===== -->
+        <StackPanel Spacing="10" IsVisible="{Binding AtStorage}">
+          <ItemsControl ItemsSource="{Binding Drives}">
+            <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Spacing="10" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:DriveChoice">
+                <Border Classes="card" Classes.on="{Binding On}">
+                  <Button Classes="row" CornerRadius="19" MinHeight="70" Padding="18,12" Command="{Binding Pick}" ToolTip.Tip="{Binding Path}">
+                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="14">
+                      <Panel Width="28"><Path Classes="icon" StrokeThickness="1.6" Data="{StaticResource IconDrive}" Width="28" Height="28" IsVisible="{Binding External}" /><Path Classes="icon" StrokeThickness="1.6" Data="{StaticResource IconMac}" Width="28" Height="28" IsVisible="{Binding !External}" /></Panel>
+                      <StackPanel Grid.Column="1" VerticalAlignment="Center"><TextBlock Text="{Binding Name}" FontSize="15" FontWeight="SemiBold" /><TextBlock Classes="wrap" Text="{Binding Text}" /></StackPanel>
+                      <Border Grid.Column="2" Classes="dot" Classes.on="{Binding On}" Width="22" Height="22"><TextBlock Text="{Binding Mark}" /></Border>
+                    </Grid>
+                  </Button>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+          <Button Classes="pill" Height="36" Content="Another folder…" HorizontalAlignment="Left" Click="OnFolder" />
+        </StackPanel>
+
+        <!-- ===== 2 Apple's parts ===== -->
+        <Border Classes="card" IsVisible="{Binding AtApple}">
+          <ItemsControl Classes="lines" ItemsSource="{Binding Parts}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:ApplePart">
+                <Border Classes="line" Padding="18,13">
+                  <StackPanel Spacing="10">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="14" MinHeight="38">
+                      <StackPanel VerticalAlignment="Center"><TextBlock Classes="head" Text="{Binding Plain}" /><TextBlock Classes="soft" Text="{Binding Text}" /><TextBlock Classes="wrap" Text="{Binding Hint}" IsVisible="{Binding ShowsHint}" Margin="0,3,0,0" /></StackPanel>
+                      <TextBlock Grid.Column="1" Text="✓ Done" Foreground="#9DEEB4" FontWeight="SemiBold" VerticalAlignment="Center" IsVisible="{Binding Ok}" />
+                      <TextBlock Grid.Column="1" Classes="wrap" MaxWidth="170" Text="{Binding Waiting}" Foreground="#FFCF87" FontWeight="SemiBold" VerticalAlignment="Center" IsVisible="{Binding Waits}" />
+                      <Button Grid.Column="1" Classes="pill" Classes.pri="{Binding Next}" Height="38" Padding="18,0" Content="{Binding Label}" Command="{Binding Go}" IsVisible="{Binding ToDo}" AutomationProperties.Name="{Binding Plain, StringFormat='Get: {0}'}" />
+                    </Grid>
+                    <Border IsVisible="{Binding ShowsHelp}" Background="#1AFFFFFF" CornerRadius="14" Padding="14,12">
+                      <StackPanel Spacing="8">
+                        <Grid ColumnDefinitions="20,*"><TextBlock Text="1" FontWeight="Bold" /><TextBlock Grid.Column="1" Classes="wrap" Text="Your browser opens Apple’s page. Sign in with your normal Apple Account. If Apple asks you to agree to its developer terms, do that: it’s free." /></Grid>
+                        <Grid ColumnDefinitions="20,*"><TextBlock Text="2" FontWeight="Bold" /><TextBlock Grid.Column="1" Classes="wrap" Text="A download starts. Leave the file in your Downloads folder; you don’t have to open it." /></Grid>
+                        <Grid ColumnDefinitions="20,*"><TextBlock Text="3" FontWeight="Bold" /><TextBlock Grid.Column="1" Classes="wrap" Text="Come back here. Gamey finds the file by itself." /></Grid>
+                        <WrapPanel ItemSpacing="8" LineSpacing="8" IsVisible="{Binding Waits}" Margin="0,4,0,0">
+                          <Button Classes="pill" Content="Open the page again" Command="{Binding $parent[UserControl].((vm:SetupFlowViewModel)DataContext).OpenPageAgainCommand}" />
+                          <Button Classes="pill" Content="Choose the file myself…" Click="OnToolkitFile" />
+                        </WrapPanel>
+                      </StackPanel>
+                    </Border>
+                  </StackPanel>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </Border>
+
+        <!-- ===== 3 the engine ===== -->
+        <StackPanel Spacing="18" IsVisible="{Binding AtEngine}">
+          <StackPanel Spacing="8" IsVisible="{Binding ShowsEngineBar}">
+            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="14">
+              <ProgressBar Classes="bar" Height="12" CornerRadius="6" Value="{Binding EngineFraction}" IsIndeterminate="{Binding EngineUncounted}" />
+              <TextBlock Grid.Column="1" Text="{Binding EnginePercent}" MinWidth="42" FontSize="15" FontWeight="Bold" VerticalAlignment="Center" />
+              <Button Grid.Column="2" Classes="pill" Content="Stop" Command="{Binding StopEngineCommand}" IsVisible="{Binding CanStopEngine}" />
+            </Grid>
+            <TextBlock Classes="soft small" Text="{Binding EngineStep}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
+          </StackPanel>
+          <StackPanel Spacing="10">
+            <TextBlock Text="Which games do you want to play?" FontSize="15" FontWeight="SemiBold" Classes="wrap" />
+            <TextBox Classes="field" Text="{Binding Find}" PlaceholderText="{Binding FindHint}" AutomationProperties.Name="Search all games">
+              <TextBox.InnerLeftContent><Path Classes="icon" Data="{StaticResource IconSearch}" Width="14" Height="14" Margin="13,0,0,0" /></TextBox.InnerLeftContent>
+            </TextBox>
+            <ItemsControl ItemsSource="{Binding Wishes}">
+              <ItemsControl.ItemsPanel><ItemsPanelTemplate><c:AutoGrid MinColumn="240" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:WishRow">
+                  <Border Classes="card" Classes.on="{Binding On}" CornerRadius="16">
+                    <Button Classes="row" CornerRadius="15" MinHeight="50" Padding="12,7" Command="{Binding Pick}">
+                      <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="11">
+                        <c:Tile Width="34" Height="34" Icon="{Binding Item.Icon}" />
+                        <StackPanel Grid.Column="1" VerticalAlignment="Center"><TextBlock Classes="name" FontWeight="SemiBold" Text="{Binding Title}" /><TextBlock FontSize="12" Text="{Binding Store}" TextTrimming="CharacterEllipsis" /></StackPanel>
+                        <Border Grid.Column="2" Classes="dot" Classes.on="{Binding On}"><TextBlock Text="{Binding Mark}" /></Border>
+                      </Grid>
+                    </Button>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+        </StackPanel>
+
+        <!-- ===== 4 Steam ===== -->
+        <Border IsVisible="{Binding AtSteam}">
+          <ItemsControl ItemsSource="{Binding SteamSteps}" Margin="4,0">
+            <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Spacing="14" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:StepRow">
+                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="13">
+                  <Border Width="28" Height="28" CornerRadius="14" Background="{Binding Dot}" VerticalAlignment="Top"><TextBlock Text="{Binding Mark}" Foreground="{Binding MarkTone}" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center" /></Border>
+                  <StackPanel Grid.Column="1"><TextBlock Classes="head" Text="{Binding Title}" /><TextBlock Classes="wrap" Text="{Binding Text}" /></StackPanel>
+                </Grid>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </Border>
+
+        <!-- ===== the first game ===== -->
+        <Border Classes="card" IsVisible="{Binding AtDone}">
+                      <ItemsControl Classes="lines" ItemsSource="{Binding FirstGames}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:FirstGame">
+                  <Border Classes="line" Padding="18,12">
+                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="13">
+                      <c:Tile Width="42" Height="42" Icon="{Binding Item.Icon}" />
+                      <StackPanel Grid.Column="1" VerticalAlignment="Center"><TextBlock Classes="head" Text="{Binding Title}" /><TextBlock Text="{Binding Store}" /></StackPanel>
+                      <Button Grid.Column="2" Classes="pill pri" Height="38" Padding="20,0" Content="Install" Command="{Binding Go}" AutomationProperties.Name="{Binding Title, StringFormat='Install {0}'}" />
+                    </Grid>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </Border>
+
+            </StackPanel>
+          </ScrollViewer>
+          <Border Grid.Row="1" Background="#40B3303A" CornerRadius="14" Padding="14,10" Margin="28,4" IsVisible="{Binding Shell.Problem, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+            <ScrollViewer MaxHeight="110"><SelectableTextBlock Text="{Binding Shell.Problem}" TextWrapping="Wrap" /></ScrollViewer>
+          </Border>
+          <Grid Grid.Row="2" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12" Margin="28,10,28,26">
+            <Button Classes="pill" Height="44" Padding="20,0" FontSize="14" Content="{Binding BackLabel}" Command="{Binding BackCommand}" />
+            <TextBlock Grid.Column="1" Classes="wrap" Text="{Binding Note}" TextAlignment="Right" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" />
+            <Button Grid.Column="2" Classes="pill pri" Height="44" Padding="26,0" FontSize="15" Content="{Binding NextLabel}" Command="{Binding NextCommand}" IsEnabled="{Binding CanNext}" />
+          </Grid>
+        </Grid>
+      </Grid>
+    </c:GlassPanel>
+  </Panel>
+</UserControl>

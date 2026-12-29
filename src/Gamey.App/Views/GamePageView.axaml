@@ -1,0 +1,334 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Gamey.App.ViewModels"
+             xmlns:c="using:Gamey.App.Controls"
+             x:Class="Gamey.App.Views.GamePageView"
+             x:DataType="vm:GamePageViewModel">
+  <UserControl.Resources>
+    <DataTemplate x:Key="Seg" x:DataType="vm:Choice">
+      <Button Classes="seg" Classes.on="{Binding On}" Content="{Binding Name}" Command="{Binding Pick}" Height="26" FontSize="12" />
+    </DataTemplate>
+    <ItemsPanelTemplate x:Key="Side"><StackPanel Orientation="Horizontal" Spacing="2" /></ItemsPanelTemplate>
+  </UserControl.Resources>
+  <ScrollViewer Classes="page">
+    <StackPanel>
+      <!-- ===== the picture with the game's name on glass ===== -->
+      <Grid MinHeight="{Binding PictureHeight}" RowDefinitions="Auto,*,Auto">
+        <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+          <Button Classes="pill" Padding="15,0">
+            <StackPanel Orientation="Horizontal" Spacing="7"><Path Classes="icon" Data="{StaticResource IconPen}" Width="13" Height="13" /><TextBlock Text="Icon and cover" /></StackPanel>
+            <Button.Flyout>
+              <MenuFlyout Placement="BottomEdgeAlignedRight">
+                <MenuItem Header="Choose an icon…" Click="OnPickIcon" />
+                <MenuItem Header="Choose a cover…" Click="OnPickCover" />
+                <MenuItem Header="-" />
+                <MenuItem Header="Use the game’s own icon" Click="OnClearIcon" />
+                <MenuItem Header="Use the usual cover" Click="OnClearCover" />
+              </MenuFlyout>
+            </Button.Flyout>
+          </Button>
+          <Button Classes="pill" Padding="15,0" Command="{Binding RemoveCommand}" IsVisible="{Binding CanRemove}">
+            <StackPanel Orientation="Horizontal" Spacing="7"><Path Classes="icon" Data="{StaticResource IconTrash}" Width="13" Height="14" /><TextBlock Text="Remove…" /></StackPanel>
+          </Button>
+        </StackPanel>
+        <c:GlassPanel Grid.Row="2" Radius="26">
+          <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="16" Margin="18,16">
+            <c:Tile Width="66" Height="66" Icon="{Binding Icon}" VerticalAlignment="Center" />
+            <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+              <TextBlock Classes="title" Text="{Binding Title}" />
+              <TextBlock Classes="wrap" Text="{Binding Description}" Margin="0,2,0,0" />
+              <WrapPanel><TextBlock Text="{Binding State}" Foreground="{Binding StateTone}" FontWeight="SemiBold" Margin="0,0,8,0" /><TextBlock Text="{Binding VersionLine}" /></WrapPanel>
+            </StackPanel>
+            <Button Grid.Column="2" Classes="pill pri big" Content="{Binding Action}" Command="{Binding ActCommand}" IsEnabled="{Binding CanAct}" c:Spot.Id="game.action" />
+            <ProgressBar Grid.ColumnSpan="3" Classes="bar" Height="4" MinHeight="4" CornerRadius="2" VerticalAlignment="Bottom" Margin="0,0,0,-9" IsIndeterminate="{Binding ShowsBusy}" IsVisible="{Binding ShowsBusy}" />
+          </Grid>
+        </c:GlassPanel>
+      </Grid>
+
+      <!-- ===== the graphics are prepared before the start ===== -->
+      <Border Classes="card" IsVisible="{Binding ShowsWarmup}">
+        <StackPanel Margin="18,16" Spacing="12" DataContext="{Binding Warmup}" x:DataType="vm:WarmupProgressViewModel">
+          <TextBlock Text="{Binding Text}" Classes="wrap" />
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="14">
+            <ProgressBar Classes="bar" Value="{Binding Fraction}" IsIndeterminate="{Binding Uncounted}" />
+            <Button Grid.Column="1" Classes="pill" Content="Skip" Command="{Binding SkipCommand}" ToolTip.Tip="Starts the game now. What is prepared so far is kept." />
+          </Grid>
+        </StackPanel>
+      </Border>
+
+      <!-- ===== three steps until you play ===== -->
+      <Border Classes="card" IsVisible="{Binding ShowsSteps}">
+        <StackPanel Margin="18,16" Spacing="14">
+          <TextBlock Classes="head" Text="{Binding StepsTitle}" />
+          <ItemsControl ItemsSource="{Binding Steps}">
+            <ItemsControl.ItemsPanel><ItemsPanelTemplate><c:AutoGrid MinColumn="200" Gap="18" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:StepRow">
+                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="11">
+                  <Border Width="26" Height="26" CornerRadius="13" Background="{Binding Dot}" VerticalAlignment="Top">
+                    <TextBlock Text="{Binding Mark}" Foreground="{Binding MarkTone}" FontSize="12" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                  </Border>
+                  <StackPanel Grid.Column="1" Spacing="1"><TextBlock Text="{Binding Title}" FontWeight="SemiBold" Classes="wrap" /><TextBlock Classes="soft" Text="{Binding Text}" /></StackPanel>
+                </Grid>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+          <StackPanel Spacing="6" IsVisible="{Binding ShowsProgress}">
+            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="14">
+              <ProgressBar Classes="bar" Value="{Binding Progress.Fraction, FallbackValue=0}" IsIndeterminate="{Binding Progress.Uncounted, FallbackValue=True}" />
+              <TextBlock Grid.Column="1" Text="{Binding Progress.Percent}" VerticalAlignment="Center" />
+              <Button Grid.Column="2" Classes="pill" Content="Stop" Command="{Binding StopJobCommand}" />
+            </Grid>
+            <TextBlock Classes="soft small" Text="{Binding StepNow}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
+          </StackPanel>
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="14" IsVisible="{Binding CanStopWaiting}">
+            <TextBlock Classes="soft" Text="Another game is being prepared. This one starts by itself afterwards." VerticalAlignment="Center" />
+            <Button Grid.Column="1" Classes="pill" Content="Don’t prepare it" Command="{Binding StopJobCommand}" />
+          </Grid>
+        </StackPanel>
+      </Border>
+      <Border Classes="card" CornerRadius="16" IsVisible="{Binding IsWip}">
+        <TextBlock Classes="wrap" Margin="16,11"><Run Text="Still being worked on:" Foreground="#FFCF87" FontWeight="SemiBold" FontVariations="wght=600, opsz=17" /><Run Text=" " /><Run Text="{Binding Wip, Mode=OneWay}" /></TextBlock>
+      </Border>
+
+      <c:AutoGrid MinColumn="380" Gap="18">
+        <StackPanel Spacing="9" VerticalAlignment="Top">
+          <Grid Height="30">
+            <ItemsControl c:Spot.Id="game.tabs" HorizontalAlignment="Left" ItemsSource="{Binding Panes}" ItemsPanel="{StaticResource Side}" VerticalAlignment="Center">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:Choice"><Button Classes="seg" Classes.on="{Binding On}" Content="{Binding Name}" Command="{Binding Pick}" FontSize="14" FontWeight="SemiBold" Foreground="{Binding Tone}" Height="30" /></DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </Grid>
+
+          <!-- ===== overview: what is needed before the install, the few usual settings after it ===== -->
+          <Border Classes="card" CornerRadius="16" Padding="16,10" IsVisible="{Binding ShowsStores}">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+              <StackPanel VerticalAlignment="Center"><TextBlock Classes="name" Text="Get it from" /><TextBlock Classes="soft small" Text="Pick where you own this game" /></StackPanel>
+              <Border Grid.Column="1" Classes="segs" AutomationProperties.Name="Where you own the game"><ItemsControl ItemsSource="{Binding Stores}" ItemsPanel="{StaticResource Side}" ItemTemplate="{StaticResource Seg}" /></Border>
+            </Grid>
+          </Border>
+          <Border Classes="card" IsVisible="{Binding ShowsNeeds}">
+            <ItemsControl Classes="lines" ItemsSource="{Binding Needs}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:NeedRow">
+                  <Border Classes="line" Padding="16,12">
+                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="13">
+                      <Border Width="24" Height="24" CornerRadius="12" Background="{Binding Dot}" VerticalAlignment="Top" Margin="0,2,0,0"><TextBlock Text="{Binding Mark}" Foreground="{Binding MarkTone}" FontSize="12" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" /></Border>
+                      <StackPanel Grid.Column="1"><TextBlock Classes="name" Text="{Binding Title}" /><TextBlock Classes="soft" Text="{Binding Text}" /></StackPanel>
+                    </Grid>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </Border>
+          <Border Classes="card on" IsVisible="{Binding OffersUpdate}" Padding="16,13">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="14">
+              <StackPanel VerticalAlignment="Center"><TextBlock Classes="head" Text="There are better settings for this game" /><TextBlock Classes="soft" Text="Your installed game stays." /></StackPanel>
+              <Button Grid.Column="1" Classes="pill pri" Content="Have a look" Command="{Binding SeeVersionsCommand}" />
+            </Grid>
+          </Border>
+          <Border Classes="card" IsVisible="{Binding ShowsOptions}">
+            <StackPanel>
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" Margin="16,11">
+                <StackPanel VerticalAlignment="Center"><TextBlock Classes="name" Text="Version" /><TextBlock Classes="soft small" Text="{Binding VersionName}" /></StackPanel>
+                <Button Grid.Column="1" Classes="pill" Content="Change…" Command="{Binding SeeVersionsCommand}" IsVisible="{Binding !OffersUpdate}" />
+              </Grid>
+              <Border Classes="line" Padding="16,11" IsVisible="{Binding HasController}">
+                <StackPanel Spacing="10">
+                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                    <StackPanel VerticalAlignment="Center"><TextBlock Classes="name" Text="Controller" /><TextBlock Classes="soft small" Text="{Binding ControllerText}" /></StackPanel>
+                    <ToggleButton Grid.Column="1" Classes="switch" IsChecked="{Binding PlaysWithController}" IsVisible="{Binding ShowsControllerSwitch}" IsEnabled="{Binding CanFlipController}" AutomationProperties.Name="Controller" />
+                  </Grid>
+                  <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right" IsVisible="{Binding AsksController}">
+                    <Button Classes="pill" Content="Not now" Command="{Binding KeepControllerCommand}" />
+                    <Button Classes="pill pri" Content="Build it" Command="{Binding BuildForControllerCommand}" />
+                  </StackPanel>
+                  <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="14" IsVisible="{Binding ControllerBusy}">
+                    <ProgressBar Classes="bar" Value="{Binding ControllerProgress.Fraction, FallbackValue=0}" IsIndeterminate="{Binding ControllerProgress.Uncounted, FallbackValue=True}" />
+                    <TextBlock Grid.Column="1" Text="{Binding ControllerProgress.Percent}" VerticalAlignment="Center" />
+                    <Button Grid.Column="2" Classes="pill" Content="Stop" Command="{Binding StopControllerCommand}" />
+                  </Grid>
+                </StackPanel>
+              </Border>
+              <Border Classes="line" Padding="16,11" IsVisible="{Binding HasCommandQ}">
+                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                    <StackPanel><TextBlock Classes="name" Text="Quit with ⌘Q" /><TextBlock Classes="soft small" Text="Closes the program in front, like in a Mac app" /></StackPanel>
+                    <ToggleButton Grid.Column="1" Classes="switch" IsChecked="{Binding QuitsWithCommandQ}" AutomationProperties.Name="Quit with ⌘Q" />
+                  </Grid>
+                </Border>
+              <Border Classes="line" Padding="16,11" IsVisible="{Binding QuitsWithCommandQ}">
+                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                    <StackPanel><TextBlock Classes="name" Text="But not the game itself" /><TextBlock Classes="soft small" Text="For shooters: only the launcher quits, the game can’t be closed by accident" /></StackPanel>
+                    <ToggleButton Grid.Column="1" Classes="switch" IsChecked="{Binding NotInGame}" AutomationProperties.Name="⌘Q doesn’t quit the game itself" />
+                  </Grid>
+                </Border>
+            </StackPanel>
+          </Border>
+
+          <!-- ===== versions ===== -->
+          <StackPanel Spacing="9" IsVisible="{Binding ShowsVersions}">
+            <TextBlock Classes="soft" Margin="4,8" Text="Looking up the versions…" IsVisible="{Binding VersionsLoading}" />
+            <Border Classes="card" IsVisible="{Binding VersionsLoaded}">
+              <ItemsControl Classes="lines" ItemsSource="{Binding Versions}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:VersionRow">
+                    <Border Classes="line">
+                      <Button Classes="row flat" Classes.on="{Binding On}" Command="{Binding Pick}" CornerRadius="0" BorderThickness="0" MinHeight="60" Padding="14,9" Opacity="{Binding Fade}">
+                        <Grid ColumnDefinitions="30,*,Auto">
+                          <Path Classes="icon" Data="{StaticResource IconNewest}" Width="17" Height="17" IsVisible="{Binding Newest}" HorizontalAlignment="Left" />
+                          <Path Classes="icon" Data="{StaticResource IconLock}" Width="15" Height="17" IsVisible="{Binding Tested}" HorizontalAlignment="Left" />
+                          <StackPanel Grid.Column="1" Spacing="1" VerticalAlignment="Center">
+                            <TextBlock Text="{Binding Title}" FontWeight="SemiBold" />
+                            <TextBlock Classes="soft small" Text="{Binding Sub}" />
+                          </StackPanel>
+                          <StackPanel Grid.Column="2" Spacing="2" VerticalAlignment="Center">
+                            <TextBlock Classes="mono" Text="{Binding Commit}" HorizontalAlignment="Right" />
+                            <TextBlock Text="In use" FontSize="11" FontWeight="SemiBold" Foreground="#8EE6A8" HorizontalAlignment="Right" IsVisible="{Binding Used}" />
+                          </StackPanel>
+                        </Grid>
+                      </Button>
+                    </Border>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </Border>
+            <TextBlock Classes="soft" Margin="4,0" Text="{Binding VersionHelp}" />
+            <Border Classes="card" CornerRadius="16" Padding="16,10" IsVisible="{Binding VersionsLoaded}">
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                <StackPanel><TextBlock Classes="name" Text="Technical details" /><TextBlock Classes="soft small" Text="Engine, graphics, patches and every single change" /></StackPanel>
+                <ToggleButton Grid.Column="1" Classes="switch" IsChecked="{Binding Details}" AutomationProperties.Name="Technical details" />
+              </Grid>
+            </Border>
+          </StackPanel>
+
+          <!-- ===== the bottle: what can be started in it ===== -->
+          <StackPanel Spacing="9" IsVisible="{Binding ShowsBottle}">
+            <Border Classes="card">
+              <StackPanel>
+                <Grid ColumnDefinitions="*,Auto" Margin="16,10" ColumnSpacing="12" IsVisible="{Binding ManyBottles}">
+                  <StackPanel><TextBlock Classes="name" Text="Bottle" /><TextBlock Classes="soft small" Text="This game has several. Play uses the one picked here." /></StackPanel>
+                  <Border Grid.Column="1" Classes="segs"><ItemsControl ItemsSource="{Binding BottleChoices}" ItemTemplate="{StaticResource Seg}"><ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel></ItemsControl></Border>
+                </Grid>
+                <ItemsControl ItemsSource="{Binding Programs}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:ProgramLine">
+                      <Border Classes="line" Padding="16,10">
+                        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                          <StackPanel VerticalAlignment="Center"><TextBlock Classes="name" Text="{Binding Name}" /><TextBlock Classes="soft small" Text="{Binding Text}" /></StackPanel>
+                          <Button Grid.Column="1" Classes="pill" Content="{Binding PinLabel}" IsVisible="{Binding CanPin}" Command="{Binding Pin}" ToolTip.Tip="Pinned programs stay at the top of this list." />
+                          <Button Grid.Column="2" Classes="pill" Classes.pri="{Binding Main}" Content="{Binding Label}" Command="{Binding Go}" MinWidth="78"
+                                  IsEnabled="{Binding $parent[UserControl].((vm:GamePageViewModel)DataContext).CanAct}" />
+                        </Grid>
+                      </Border>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <Border Classes="line" Padding="16,10">
+                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                    <StackPanel><TextBlock Classes="name" Text="Another Windows program" /><TextBlock Classes="soft small" Text="Open any .exe file from your Mac in this bottle" /></StackPanel>
+                    <Button Grid.Column="1" Classes="pill" Content="Choose…" Click="OnRunFile" />
+                  </Grid>
+                </Border>
+                <Border Classes="line" Padding="16,10">
+                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                    <StackPanel><TextBlock Classes="name" Text="Files" /><TextBlock Classes="soft small" Text="The Windows drive inside this bottle" /></StackPanel>
+                    <Button Grid.Column="1" Classes="pill" Content="Show in Finder" Command="{Binding ShowFilesCommand}" />
+                  </Grid>
+                </Border>
+              </StackPanel>
+            </Border>
+            <TextBlock Classes="soft" Margin="4,0" Text="All of this is inside the game’s bottle: a separate little Windows just for this game." />
+          </StackPanel>
+        </StackPanel>
+
+        <!-- ===== what a version is made of ===== -->
+        <StackPanel Spacing="9" VerticalAlignment="Top" IsVisible="{Binding ShowsVersions}">
+          <TextBlock Classes="head" Text="{Binding DetailTitle}" Margin="4,5" />
+          <Border Classes="card" IsVisible="{Binding VersionsLoaded}">
+            <StackPanel>
+              <TextBlock Classes="wrap" Margin="16,14" Text="{Binding PlainText}" IsVisible="{Binding ShowsPlain}" />
+              <StackPanel IsVisible="{Binding ShowsDiff}">
+                <Border IsVisible="{Binding ShowsDiffRows}" Background="#12FFFFFF" Padding="14,12,14,14">
+                  <StackPanel Spacing="9">
+                    <TextBlock Text="{Binding DiffTitle}" FontWeight="SemiBold" Classes="wrap" />
+                    <ItemsControl ItemsSource="{Binding Diff}">
+                      <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Spacing="9" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:DiffRow">
+                          <Grid ColumnDefinitions="84,*" ColumnSpacing="10"><TextBlock Classes="soft" Text="{Binding Kind}" /><TextBlock Grid.Column="1" Classes="mono wrap" Text="{Binding Text}" /></Grid>
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                  </StackPanel>
+                </Border>
+                <Border Classes="line" Padding="14,12">
+                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="14">
+                    <TextBlock Classes="soft" Text="{Binding SwitchNote}" VerticalAlignment="Center" />
+                    <Button Grid.Column="1" Classes="pill pri" Content="{Binding SwitchLabel}" Command="{Binding SwitchCommand}" IsEnabled="{Binding CanSwitch}" />
+                  </Grid>
+                </Border>
+              </StackPanel>
+              <ItemsControl ItemsSource="{Binding Facts}" IsVisible="{Binding Details}" Classes.lines="{Binding !ShowsDiff}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:FactRow">
+                    <Border Classes="line" Padding="14,10">
+                      <Grid ColumnDefinitions="84,*" ColumnSpacing="10">
+                        <TextBlock Classes="soft" Text="{Binding Name}" />
+                        <SelectableTextBlock Grid.Column="1" TextWrapping="Wrap"><Run Text="{Binding Value, Mode=OneWay}" /><Run Text=" " /><Run Text="{Binding Code, Mode=OneWay}" FontFamily="{StaticResource Mono}" FontSize="12" Foreground="{StaticResource Soft}" /></SelectableTextBlock>
+                      </Grid>
+                    </Border>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+              <ItemsControl ItemsSource="{Binding Parts}" IsVisible="{Binding Details}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:PartList">
+                    <Border Classes="line">
+                      <Expander Classes="quiet" Header="{Binding Title}">
+                        <ScrollViewer MaxHeight="230">
+                          <ItemsControl ItemsSource="{Binding Rows}" Margin="16,2,16,12">
+                            <ItemsControl.ItemTemplate>
+                              <DataTemplate x:DataType="vm:PartRow">
+                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" Margin="0,2.5"><TextBlock Classes="wrap small" Text="{Binding Name}" /><TextBlock Grid.Column="1" Classes="mono soft" Text="{Binding Hash}" /></Grid>
+                              </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                          </ItemsControl>
+                        </ScrollViewer>
+                      </Expander>
+                    </Border>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
+          </Border>
+        </StackPanel>
+
+        <!-- ===== if something is wrong ===== -->
+        <StackPanel Spacing="9" VerticalAlignment="Top" IsVisible="{Binding ShowsOptions}">
+          <TextBlock Classes="head" Text="If something doesn’t work" Margin="4,5,4,4" />
+          <Border Classes="card">
+            <ItemsControl Classes="lines" ItemsSource="{Binding Fixes}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:FixRow">
+                  <Border Classes="line" Padding="16,11">
+                    <StackPanel Spacing="10">
+                      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                        <StackPanel VerticalAlignment="Center"><TextBlock Classes="name" Text="{Binding Title}" /><TextBlock Classes="soft small" Text="{Binding Text}" /></StackPanel>
+                        <Button Grid.Column="1" Classes="pill" MinWidth="96" Content="{Binding Label}" Command="{Binding GoCommand}" IsVisible="{Binding Idle}" IsEnabled="{Binding Enabled}" />
+                      </Grid>
+                      <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right" IsVisible="{Binding Asking}">
+                        <Button Classes="pill" Content="Keep it" Command="{Binding KeepCommand}" />
+                        <Button Classes="pill danger" Content="{Binding Yes}" Command="{Binding GoCommand}" IsEnabled="{Binding Enabled}" />
+                      </StackPanel>
+                    </StackPanel>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </Border>
+        </StackPanel>
+      </c:AutoGrid>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

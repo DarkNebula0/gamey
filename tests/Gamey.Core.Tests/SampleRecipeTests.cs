@@ -88,27 +88,3 @@ public class SampleRecipeTests
         Assert.Contains("wine-controller-emulation", r.Patches.Select(p => p.Name));
     }
 }
-
-public class TemplateTests
-{
-    [Theory]
-    [InlineData("My Cool Game!", "my-cool-game")]
-    [InlineData("  ", "new-recipe")]
-    [InlineData("Overwatch 2 (Steam)", "overwatch-2-steam")]
-    public void File_names_are_friendly(string title, string expected) => Assert.Equal(expected, RecipeTemplates.FileNameFor(title));
-
-    [Fact]
-    public void New_recipe_template_has_no_errors()
-    {
-        var dir = Directory.CreateTempSubdirectory("gamey").FullName;
-        try
-        {
-            var file = Path.Combine(dir, "x.yml");
-            var text = RecipeTemplates.NewRecipe("My game");
-            File.WriteAllText(file, text);
-            var r = new RecipeResolver(dir).Resolve(text, file);
-            Assert.Empty(r.Diagnostics);
-        }
-        finally { Directory.Delete(dir, true); }
-    }
-}

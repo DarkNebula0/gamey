@@ -1,97 +1,78 @@
-using System.Xml;
 using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
-using AvaloniaEdit.Highlighting;
-using AvaloniaEdit.Highlighting.Xshd;
 using Gamey.App.ViewModels;
 
 namespace Gamey.App.Views;
 
 public partial class MainWindow : Window
 {
-    private bool _syncing;
+    /// <summary>The empty strip at the top the window is moved by; it has no title bar of its own.</summary>
+    private const double TitleBar = 52;
+    private BottlesWindow? _bottles;
 
     public MainWindow()
     {
         InitializeComponent();
-        Editor.SyntaxHighlighting = LoadYamlHighlighting();
-        DataContextChanged += (_, _) => Hook();
-        Editor.TextChanged += (_, _) =>
-        {
-            if (_syncing || DataContext is not MainViewModel vm) return;
-            _syncing = true; vm.Text = Editor.Text; _syncing = false;
-        };
-        DiagList.SelectionChanged += (_, _) =>
-        {
-            if (DiagList.SelectedItem is DiagnosticRow { Line: > 0 } d
-                && DataContext is MainViewModel vm
-                && (d.File is null || d.File == vm.SelectedFile?.Path)
-                && d.Line <= Editor.Document.LineCount)
-            {
-                Editor.TextArea.Caret.Line = d.Line;
-                Editor.TextArea.Caret.Column = 1;
-                Editor.ScrollToLine(d.Line);
-                Editor.Focus();
-            }
-        };
+        Classes.Set("calm", Controls.Motion.Reduced);
+        PointerPressed += OnBackgroundPressed;
+        KeyDown += OnKey;
+        SizeChanged += (_, _) => PlaceLights();
+        Activated += (_, _) => PlaceLights();
+        Deactivated += (_, _) => PlaceLights();
+        Closed += (_, _) => { (DataContext as ShellViewModel)?.Close(); _bottles?.Close(); };
     }
 
-    private async void OnChangeStorage(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    protected override async void OnLoaded(RoutedEventArgs e)
     {
-        if (DataContext is not MainViewModel vm) return;
-        var folders = await StorageProvider.OpenFolderPickerAsync(new Avalonia.Platform.Storage.FolderPickerOpenOptions
-        {
-            Title = "Choose the folder where Gamey keeps bottles, engines and downloads",
-            AllowMultiple = false,
-        });
-        if (folders.Count == 1 && folders[0].TryGetLocalPath() is { } path) await vm.Bottles.SetHome(path);
+        base.OnLoaded(e);
+        PlaceLights();
+        if (DataContext is not ShellViewModel shell) return;
+        shell.OpenBottles = () => OpenBottles(shell);
+        await shell.StartAsync();
+        await shell.Setup.LookAsync();
     }
 
-    /// <summary>First start: the chosen folder gets a "Gamey" folder of its own inside, so a whole drive or the Desktop isn't filled with bottles and engines.</summary>
-    private async void OnChooseFirstStorage(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    /// <summary>macOS lays its window buttons out after telling the app, so theirs is the next turn.</summary>
+    private void PlaceLights() => Avalonia.Threading.Dispatcher.UIThread.Post(() => Controls.TrafficLights.Place(this, 35, 32), Avalonia.Threading.DispatcherPriority.Background);
+
+    private void OnBackgroundPressed(object? sender, PointerPressedEventArgs e)
     {
-        if (DataContext is not MainViewModel vm) return;
-        var folders = await StorageProvider.OpenFolderPickerAsync(new Avalonia.Platform.Storage.FolderPickerOpenOptions
-        {
-            Title = "Choose the drive or folder for your games (Gamey makes a folder called Gamey in it)",
-            AllowMultiple = false,
-        });
-        if (folders.Count != 1 || folders[0].TryGetLocalPath() is not { } path) return;
-        var home = string.Equals(System.IO.Path.GetFileName(path.TrimEnd('/')), "Gamey", StringComparison.Ordinal) ? path : System.IO.Path.Combine(path, "Gamey");
-        await vm.Bottles.SetHome(home);
+        if (e.Handled || e.GetPosition(this).Y > TitleBar || !e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) return;
+        if (e.ClickCount == 2) WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
+        else BeginMoveDrag(e);
     }
 
-    private void Hook()
+    private void OnKey(object? sender, KeyEventArgs e)
     {
-        if (DataContext is not MainViewModel vm) return;
-        Editor.Text = vm.Text;
-        vm.PropertyChanged += (_, e) =>
-        {
-            if (e.PropertyName == nameof(MainViewModel.Text) && !_syncing && Editor.Text != vm.Text)
-            {
-                _syncing = true; Editor.Text = vm.Text; _syncing = false;
-            }
-        };
+        if (e.Key == Key.Escape && DataContext is ShellViewModel { Tour: { Running: true } tour }) { tour.Close(); e.Handled = true; return; }
+        if (e.Key == Key.Escape && DataContext is ShellViewModel { Removing: { } dialog }) { dialog.CloseCommand.Execute(null); e.Handled = true; }
     }
 
-    private const string Xshd = """
-        <SyntaxDefinition name="Recipe" xmlns="http://icsharpcode.net/sharpdevelop/syntaxdefinition/2008">
-          <Color name="Comment" foreground="#6A9955" />
-          <Color name="Key" foreground="#4FC1FF" fontWeight="bold" />
-          <Color name="String" foreground="#CE9178" />
-          <Color name="Dash" foreground="#C586C0" />
-          <RuleSet>
-            <Span color="Comment" begin="#" />
-            <Span color="String" begin="&quot;" end="&quot;" />
-            <Rule color="Key">^\s*(-\s+)?[A-Za-z_][\w\.]*(?=:)</Rule>
-            <Rule color="Dash">^\s*-(?=\s)</Rule>
-          </RuleSet>
-        </SyntaxDefinition>
-        """;
-
-    private static IHighlightingDefinition LoadYamlHighlighting()
+    private void OpenBottles(ShellViewModel shell)
     {
-        using var reader = XmlReader.Create(new StringReader(Xshd));
-        return HighlightingLoader.Load(reader, HighlightingManager.Instance);
+        if (_bottles is null)
+        {
+            _bottles = new BottlesWindow { DataContext = new BottlesViewModel(shell.Work) };
+            _bottles.Closed += (_, _) => _bottles = null;
+            _bottles.Show();
+        }
+        _bottles.Activate();
+    }
+
+    /// <summary>macOS's open dialog for one file; null when it was cancelled.</summary>
+    public static async Task<string?> PickFileAsync(Control from, string title, string kind, params string[] patterns)
+    {
+        if (TopLevel.GetTopLevel(from) is not { } top) return null;
+        var files = await top.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions { Title = title, FileTypeFilter = [new FilePickerFileType(kind) { Patterns = patterns }, FilePickerFileTypes.All] });
+        return files.Count == 1 ? files[0].TryGetLocalPath() : null;
+    }
+
+    public static async Task<string?> PickFolderAsync(Control from, string title)
+    {
+        if (TopLevel.GetTopLevel(from) is not { } top) return null;
+        var folders = await top.StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = title });
+        return folders.Count == 1 ? folders[0].TryGetLocalPath() : null;
     }
 }

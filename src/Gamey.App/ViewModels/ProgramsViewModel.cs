@@ -14,7 +14,7 @@ public sealed record ProgramRow(ProgramEntry Entry)
     public string PinLabel => Entry.Pinned ? "Unpin" : "Pin";
 }
 
-/// <summary>What can be started in one bottle: the recipe's own program, pinned ones and what is installed. One panel, used in the Library and the Bottles tab.</summary>
+/// <summary>What can be started in one bottle: the recipe's own program, pinned ones and what is installed. Shown in the list of all bottles.</summary>
 public partial class ProgramsViewModel : ViewModelBase
 {
     private readonly Func<BottleService> _service;

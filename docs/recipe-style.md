@@ -1,7 +1,7 @@
 # Recipe style
 
 Every file under `recipes/` looks the same, so any of them can be copied as the start of a new one. The rules are
-checked by `tests/Gamey.Core.Tests/RecipeStyleTests.cs` (`dotnet test`); the Diagnostics in Recipe Studio and
+checked by `tests/Gamey.Core.Tests/RecipeStyleTests.cs` (`dotnet test`); the VS Code extension and
 `gamey recipe inspect` check that the content is right.
 
 ## 1. Header: a short banner
@@ -46,7 +46,7 @@ matters, a workaround and its cause. Don't repeat what a line or the extension's
 | Kind | Order after the first four |
 |---|---|
 | recipe | `wip`, `icon`, `engine`, `game_program`, `game_engine`, `graphics_api`, `wine`, `uses`, `shader_warmup`, `environment`, `registry`, `dll_overrides`, `setup`, `launch` |
-| feature | `version`, `scope`, `icon`, `uses`, `needs_engine`, `conflicts`, `patches`, `native`, `wine_dlls`, `wine`, `environment`, `registry`, `dll_overrides`, `setup`, `launch`, `tests`, `options`, `debug` |
+| feature | `version`, `scope`, `icon`, `uses`, `needs_engine`, `swaps_engine`, `conflicts`, `patches`, `native`, `wine_dlls`, `wine`, `environment`, `registry`, `dll_overrides`, `setup`, `launch`, `tests`, `options`, `debug` |
 | patch | `version`, `scope`, `target`, `base`, `license`, `source`, `after`, `provides` |
 | game | `icon`, `installs` |
 | lock | written by `gamey recipe lock`: `recipe`, `tested`, `note`, `engine`, `runtimes`, `features`, `patches` |

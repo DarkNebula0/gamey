@@ -3,8 +3,11 @@ using System;
 
 namespace Gamey.App;
 
-sealed class Program
+public static class Program
 {
+    /// <summary>The font of macOS itself (San Francisco). Avalonia would take Helvetica: it asks for a default font by its public name, and this one has none.</summary>
+    public static AppBuilder WithMacFont(this AppBuilder app) => app.With(new Avalonia.Media.FontManagerOptions { DefaultFamilyName = ".AppleSystemUIFont" });
+
     // Initialization code. Don't use any Avalonia, third-party APIs or any
     // SynchronizationContext-reliant code before AppMain is called: things aren't initialized
     // yet and stuff might break.
@@ -19,6 +22,6 @@ sealed class Program
 #if DEBUG
             .WithDeveloperTools()
 #endif
-            .WithInterFont()
+            .WithMacFont()
             .LogToTrace();
 }

@@ -7,7 +7,7 @@ namespace Gamey.Core.Language;
 
 /// <summary>
 /// What an editor asks about a recipe file: its problems (from <see cref="RecipeResolver"/>, the same checks as
-/// Recipe Studio and `gamey recipe inspect`), completion, hover text, go-to and "used by", and short notes after lines.
+/// `gamey recipe inspect`), completion, hover text, go-to and "used by", and short notes after lines.
 /// The vocabulary comes from <see cref="KeyHints"/> and the recipes folder (<see cref="RecipeWorkspace"/>), so the
 /// editor knows exactly what Gamey knows. Lines and columns count from 0.
 /// </summary>

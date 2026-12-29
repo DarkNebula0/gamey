@@ -1,0 +1,64 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Gamey.App.ViewModels"
+             xmlns:c="using:Gamey.App.Controls"
+             x:Class="Gamey.App.Views.UpdatesPageView"
+             x:DataType="vm:UpdatesPageViewModel">
+  <ScrollViewer Classes="page">
+    <StackPanel>
+      <c:GlassPanel Radius="26">
+        <StackPanel Margin="20,18" Spacing="16">
+          <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="18">
+            <Border Width="66" Height="66" CornerRadius="17" Background="#24676B" BoxShadow="inset 0 1 0 0 #59FFFFFF"><Path Classes="icon" Data="{StaticResource IconUpdates}" Width="32" Height="32" StrokeThickness="2.4" HorizontalAlignment="Center" /></Border>
+            <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+              <TextBlock Classes="title" Text="Updates" />
+              <TextBlock Classes="wrap" Text="{Binding State}" Foreground="{Binding Tone}" FontWeight="SemiBold" AutomationProperties.LiveSetting="Polite" />
+              <TextBlock Classes="wrap" Text="{Binding Text}" />
+            </StackPanel>
+            <Button Grid.Column="2" Classes="pill big" Classes.pri="{Binding IsMain}" Content="{Binding Action}" Command="{Binding ActCommand}" IsVisible="{Binding HasAction}" IsEnabled="{Binding CanAct}" />
+          </Grid>
+          <ProgressBar Classes="bar" IsIndeterminate="True" IsVisible="{Binding ShowsBar}" />
+        </StackPanel>
+      </c:GlassPanel>
+      <Border Classes="card">
+        <StackPanel>
+          <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="16" Margin="16,13">
+            <StackPanel Spacing="1"><TextBlock Classes="head" Text="Recipes" /><TextBlock Classes="soft" Text="{Binding RecipesText}" /></StackPanel>
+            <TextBlock Grid.Column="1" Classes="mono soft" Text="{Binding RecipesVersion}" VerticalAlignment="Center" />
+            <TextBlock Grid.Column="2" MinWidth="104" TextAlignment="Right" FontWeight="SemiBold" Text="{Binding RecipesState}" Foreground="{Binding Tone}" VerticalAlignment="Center" />
+          </Grid>
+          <Border Classes="line" Padding="16,13">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+              <StackPanel Spacing="1"><TextBlock Classes="head" Text="Gamey" /><TextBlock Classes="soft" Text="{Binding GameyText}" /></StackPanel>
+              <TextBlock Grid.Column="1" Classes="mono soft" Text="{Binding GameyVersion}" VerticalAlignment="Center" />
+            </Grid>
+          </Border>
+          <Border Classes="line" Padding="16,12" IsVisible="{Binding CanUpdate}">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+              <StackPanel><TextBlock Classes="name" Text="Update recipes by itself" /><TextBlock Classes="soft small" Text="Gamey gets new recipes when it starts. Installed games change only when you say so." /></StackPanel>
+              <ToggleButton Grid.Column="1" Classes="switch" IsChecked="{Binding Auto}" AutomationProperties.Name="Update recipes by itself" />
+            </Grid>
+          </Border>
+        </StackPanel>
+      </Border>
+      <StackPanel Spacing="9" IsVisible="{Binding HasNewer}">
+        <StackPanel Margin="4,0"><TextBlock Classes="head" Text="{Binding NewerTitle}" /><TextBlock Classes="soft" Text="They stay as they are until you take the newest yourself." /></StackPanel>
+        <Border Classes="card">
+          <ItemsControl Classes="lines" ItemsSource="{Binding NewerGames}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:NewerGame">
+                <Border Classes="line" Padding="14,8">
+                  <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+                    <c:Tile Width="34" Height="34" Icon="{Binding Item.Icon}" VerticalAlignment="Center" />
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center"><TextBlock Classes="name" Text="{Binding Item.Title}" /><TextBlock Classes="soft small" Text="{Binding Text}" /></StackPanel>
+                    <Button Grid.Column="2" Classes="pill" Content="See changes" Command="{Binding Go}" AutomationProperties.Name="{Binding Item.Title, StringFormat='See changes of {0}'}" />
+                  </Grid>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </Border>
+      </StackPanel>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>
