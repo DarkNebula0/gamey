@@ -4,6 +4,22 @@ Gamey makes Wine bottles for Windows games on Apple silicon Macs from **recipes*
 to build (with which patches), which graphics layer to use, what to install and what to start. Every bottle can switch
 features on for itself, and logging or comparison switches can be used for a single run.
 
+## Get Gamey
+
+With [Homebrew](https://brew.sh), on an Apple silicon Mac with macOS 15 or newer:
+
+```sh
+brew install --cask darknebula0/gamey/gamey
+```
+
+That installs **Gamey.app** and the `gamey` command. `brew upgrade --cask gamey` gets a new version, `brew uninstall --cask gamey`
+removes it (your games stay). Without Homebrew: download the zip from the
+[latest release](https://github.com/DarkNebula0/gamey/releases/latest) and move **Gamey.app** to Applications.
+
+Then open Gamey: it guides you through the rest ([For players](#for-players)).
+
+## What is in this repository
+
 - `src/Gamey.Core`: recipes, engine builder, bottles. `src/Gamey.Cli`: the `gamey` command. `src/Gamey.App`: the app.
 - `recipes/`: setups, features, patches, engines, runtimes, tests and games. They never contain other people's files,
   only links and checksums.
@@ -13,8 +29,7 @@ features on for itself, and logging or comparison switches can be used for a sin
 You need an Apple Silicon Mac with macOS 15 or newer, and a free Apple Developer account (for Apple's graphics
 translation layer, below).
 
-1. Download `Gamey-<version>.zip`, unzip it and move **Gamey.app** to Applications. At its first start it fetches the
-   list of games and their recipes, so it needs internet.
+1. [Get Gamey](#get-gamey) and open it. At its first start it fetches the list of games and their recipes, so it needs internet.
 2. **First start:** a short animated introduction, then four steps. "Look around first" skips them; a card at the left leads back
    to the step that is missing, also while the engine is built. A short tour shows the window. **Help** has all of it again.
    - **Storage:** games, their Wine engine and downloads are big (Arknights: Endfield is about 130 GB, the engine more than

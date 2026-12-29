@@ -21,13 +21,17 @@ checked ("notarized") it. `scripts/package-mac.sh` does both. It is not the App 
 
 1. The recipes this version needs are on `main` of the recipe repository. The app brings none: it fetches them at its first start.
    An older app reports recipes with a newer `protocol` instead of using them wrongly.
-2. Build, sign, let Apple check it (this uploads the app to Apple) and test the finished zip as if it was downloaded:
+2. Commit and push everything, then:
 
    ```sh
-   scripts/package-mac.sh 1.0.0 --notarize
+   scripts/release.sh 1.0.0
    ```
 
-3. Share `dist/Gamey-1.0.0.zip`, for example as a GitHub release. Don't change the app or zip it again with something else than `ditto`.
+   It builds and signs the app, lets Apple check it (this uploads the app to Apple), tests the finished zip as if it was downloaded,
+   asks once, makes the GitHub release and updates the cask in
+   [homebrew-gamey](https://github.com/DarkNebula0/homebrew-gamey). The cask's template is `scripts/homebrew/gamey.rb`: change it here, not there.
+
+Only build, without publishing: `scripts/package-mac.sh 1.0.0 --notarize`. Don't change the app or zip it again with something else than `ditto`.
 
 If Apple refuses, the script prints the reasons per file.
 
