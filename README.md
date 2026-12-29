@@ -4,7 +4,7 @@ Gamey makes Wine bottles for Windows games on Apple silicon Macs from **recipes*
 to build (with which patches), which graphics layer to use, what to install and what to start. Every bottle can switch
 features on for itself, and logging or comparison switches can be used for a single run.
 
-- `src/Gamey.Core`: recipes, engine builder, bottles. `src/Gamey.Cli`: the `gamey` command. `src/Gamey.App`: Recipe Studio.
+- `src/Gamey.Core`: recipes, engine builder, bottles. `src/Gamey.Cli`: the `gamey` command. `src/Gamey.App`: the app.
 - `recipes/`: setups, features, patches, engines, runtimes, tests and games. They never contain other people's files,
   only links and checksums.
 
@@ -13,29 +13,42 @@ features on for itself, and logging or comparison switches can be used for a sin
 You need an Apple Silicon Mac with macOS 15 or newer, and a free Apple Developer account (for Apple's graphics
 translation layer, below).
 
-1. Download `Gamey-<version>.zip`, unzip it and move **Gamey.app** to Applications. The first time, open it with
-   right-click › Open (the app isn't notarized yet).
-2. **First start:** Gamey asks where to keep the games. Games, their Wine engine and downloads are big (Arknights: Endfield
-   is about 130 GB, the engine more than 10 GB), so pick a drive with room; an external one formatted as APFS is fine.
-   Gamey makes a folder called Gamey there. Changing it later: Bottles tab.
-3. Pick your game in the Library and press **Install**. The button then walks you through what is missing, one step at a
-   time: **Get D3DMetal** (opens Apple's download page for the Game Porting Toolkit 4.0 beta 3; sign in, download, and
-   Gamey picks the file up from your Downloads folder), **Build engine** (for Apple's Command Line Tools and Rosetta it shows
-   a button that opens macOS's own installer; the rest Gamey does itself; the first build takes 20 to 40 minutes and can be
-   stopped and continued), then **Run installer** (the game's own installer or launcher opens in a window).
+1. Download `Gamey-<version>.zip`, unzip it and move **Gamey.app** to Applications. At its first start it fetches the
+   list of games and their recipes, so it needs internet.
+2. **First start:** a short animated introduction, then four steps. "Look around first" skips them; a card at the left leads back
+   to the step that is missing, also while the engine is built. A short tour shows the window. **Help** has all of it again.
+   - **Storage:** games, their Wine engine and downloads are big (Arknights: Endfield is about 130 GB, the engine more than
+     10 GB), so pick a drive with room; an external one formatted as APFS is fine. Gamey makes a folder called Gamey there.
+   - **Apple parts:** the Command Line Tools, Rosetta and the Game Porting Toolkit 4.0 beta 3. For the toolkit Gamey opens
+     Apple's download page and picks the file up from your Downloads folder.
+   - **Game engine:** Gamey builds it (20 to 40 minutes the first time); it can be stopped and continued, and you can look around meanwhile.
+   - **Steam:** installed once for all Steam games; you sign in once.
+3. **Add games**, pick yours and press **Install**. Gamey prepares it, then you download it in Steam or with its own
+   launcher: the big button always says what comes next.
 4. **Play.** For games with a shader warm-up (Arknights: Endfield, Petit Planet) the first start prepares the game's shaders first: a bar
    shows the progress, it takes about 10 minutes once and you can Skip it. See [docs/shader-warmup.md](docs/shader-warmup.md).
+
+On a game's page, **Overview** has the usual settings (also a switch for playing with a controller) and what to do when something doesn't work. **Versions** lists the newest recipe and every version that was play-tested and locked. A game stays on a
+tested version until you pick another; one this Gamey can't reproduce any more is greyed out. "Technical details"
+there shows the engine, patches, hashes and every change. **Programs and files** has the other programs in the game's Windows. The list of all bottles is in the
+settings.
+
+Recipes are edited in VS Code with the [Gamey extension](vscode-gamey/README.md).
 
 ## Make the app
 
 ```sh
-scripts/package-mac.sh [version]   # → dist/Gamey.app (app + `gamey` command line + recipe snapshot), dist/Gamey-<version>.zip
+scripts/package-mac.sh [version]               # → dist/Gamey.app (app + `gamey` command line), dist/Gamey-<version>.zip, for this Mac
+scripts/package-mac.sh <version> --notarize    # the same for everybody: opens without a warning
 ```
 
+What the second one needs is in [docs/release.md](docs/release.md).
+
 Recipes come from, in this order: `GAMEY_RECIPES`; a checkout next to the program (this repository); Gamey's own
-git copy in `~/Library/Application Support/Gamey/recipes-repo` (made by "Update recipes", source set with
-`gamey recipe source <git url>` or in the Bottles tab); the snapshot inside Gamey.app. Your own folders are never
-changed; in Gamey's copy your edits survive updates, and you can turn them into a pull request from that folder.
+copy in `~/Library/Application Support/Gamey/recipes-repo`. The app comes without recipes and fetches that copy from this repository
+(or another one, like your fork: Settings › **Where recipes come from**, or `gamey recipe source me/gamey`). On a Mac without git it is
+a plain download, which becomes a git clone once the Command Line Tools are installed. Your own folders are never
+changed; in Gamey's clone your edits survive updates, and you can turn them into a pull request from that folder.
 
 ## Build and test
 
