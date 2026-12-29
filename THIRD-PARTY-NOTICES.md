@@ -44,7 +44,7 @@ game's own data files on your Mac. It only reads the game's files; what it reads
 
 Built from https://github.com/Variante/AnimeStudio (branch `endfield`, commit a14566c4) by `scripts/shader-extract/build.sh`, with
 these changes: it is built for plain .NET 9 instead of Windows (macos.patch), it knows Petit Planet (petitplanet-pr147.patch), and its
-Windows libraries and its audio and script export are left out, so nothing of FMOD, Unity, Autodesk's FBX or CUETools is in it. Its license:
+Windows libraries and its audio and script export and its list of keys for other games are left out, so nothing of FMOD, Unity, Autodesk's FBX or CUETools is in it. Its license:
 
     MIT License
     

@@ -4,7 +4,8 @@
 # petitplanet-pr147.patch (Petit Planet 1.0.0, a local port of the open upstream PR Escartem/AnimeStudio#147;
 # check it from time to time, and once it is merged and Variante has it, move PIN and delete the patch),
 # and without the parts Gamey doesn't need and may not pass on: FMOD's and Unity's code, a FLAC encoder (LGPL), and libraries
-# for Windows, one of them with Autodesk's FBX SDK. left-out/ has the small classes that stand in for them.
+# for Windows, one of them with Autodesk's FBX SDK. Also without its list of keys for other games, which it writes into its own folder.
+# left-out/ has the small classes that stand in for them.
 # Self-contained, so people need no .NET install. Nothing of it is kept in this repository except these changes.
 #
 #   scripts/shader-extract/build.sh <output folder>
@@ -30,6 +31,7 @@ git -C "$SRC" apply "$PWD/scripts/shader-extract/petitplanet-pr147.patch"
 rm -rf "$SRC/AnimeStudio.Utility/Unity.CecilTools" "$SRC/AnimeStudio.Utility/Unity.SerializationLogic" "$SRC/AnimeStudio.Utility/FMOD Studio API"
 cp scripts/shader-extract/left-out/AudioClipConverter.cs scripts/shader-extract/left-out/TypeDefinitionConverter.cs "$SRC/AnimeStudio.Utility/"
 cp scripts/shader-extract/left-out/EndfieldVgmstreamConverter.cs "$SRC/AnimeStudio/Endfield/Audio/"
+cp scripts/shader-extract/left-out/UnityCNManager.cs "$SRC/AnimeStudio/"
 sed -i '' -e '/CUETools\.Codecs\.FLAKE/d' "$SRC/AnimeStudio/AnimeStudio.csproj"
 
 echo "▸ Building the shader extractor (osx-arm64, self-contained)…"
