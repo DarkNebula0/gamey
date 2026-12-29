@@ -299,6 +299,23 @@ public class ShellTests : AppTestBase
         await Until(() => shell.Queue.Jobs.Count == 0);
     });
 
+    [Fact]
+    public Task Steam_waits_for_the_engine_and_only_what_is_there_gets_a_tick() => HeadlessApp.Run(async () =>
+    {
+        var shell = Shell();
+        await shell.RefreshAsync();
+        shell.Setup.OpenSteam();                                // nobody looked yet
+        Assert.False(shell.Setup.Rail[2].Done);                 // being on a later page doesn't build an engine
+
+        var gate = new TaskCompletionSource();
+        shell.Queue.Add(new Job("engine", "The game engine", (j, ct) => gate.Task.WaitAsync(ct)));   // so opening the step starts no real build
+        await shell.Setup.LookAsync();
+        shell.Setup.OpenSteam();
+        Assert.Equal((SetupStep.Engine, false), (shell.Setup.Step, shell.Setup.Rail[2].Done));
+        gate.SetResult();
+        await Until(() => shell.Queue.Jobs.Count == 0);
+    });
+
     [Theory]
     [InlineData(500, 900, "mac")]      // plenty of room here: no reason to depend on a drive
     [InlineData(51, 234, "drive")]

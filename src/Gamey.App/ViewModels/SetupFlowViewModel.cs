@@ -73,7 +73,8 @@ public sealed partial class SetupFlowViewModel(ShellViewModel shell) : ViewModel
     public void Resume() => Open(Missing);
     public void ChangeStorage() { _picked = null; Open(SetupStep.Storage, onlyStorage: true); }
     public void OpenParts() => Open(SetupStep.Apple);
-    public void OpenSteam() => Open(SetupStep.Steam);
+    /// <summary>Steam needs the engine: while that is missing, its step comes first.</summary>
+    public void OpenSteam() => Open(_engine == false ? SetupStep.Engine : SetupStep.Steam);
 
     private void Open(SetupStep step, bool onlyStorage = false, bool replay = false) { (_onlyStorage, _replay) = (onlyStorage, replay); Go(step); }
 
@@ -156,11 +157,16 @@ public sealed partial class SetupFlowViewModel(ShellViewModel shell) : ViewModel
     public bool AtStep => !AtWelcome;
     public bool ShowsRail => !AtWelcome && !_onlyStorage;
     public IReadOnlyList<RailStep> Rail => RailAt(Step);
-    private static IReadOnlyList<RailStep> RailAt(SetupStep now) => new[]
+    private IReadOnlyList<RailStep> RailAt(SetupStep now) => new[]
         {
             (SetupStep.Storage, "A place for your games", "1 minute"), (SetupStep.Apple, "Free parts from Apple", "10 to 20 minutes"),
             (SetupStep.Engine, "The game engine", "20 to 40 minutes, by itself"), (SetupStep.Steam, "Steam", "A few minutes"),
-        }.Select((r, i) => new RailStep($"{i + 1}", r.Item2, r.Item3, r.Item1 < now, r.Item1 == now)).ToList();
+        }.Select((r, i) => new RailStep($"{i + 1}", r.Item2, r.Item3, r.Item1 != now && IsDone(r.Item1), r.Item1 == now)).ToList();
+    /// <summary>What the tick says: it is there on this Mac, not only that somebody was on its page.</summary>
+    private bool IsDone(SetupStep step) => step switch
+    {
+        SetupStep.Storage => !shell.Work.NeedsStorageChoice && !shell.NoRecipes, SetupStep.Apple => PartsSeen && PartsReady, SetupStep.Engine => EngineReady, SetupStep.Steam => shell.Steam.IsReady, _ => false,
+    };
 
     // ----- the introduction
     private static readonly IReadOnlyList<FilmPage> Film =
@@ -449,6 +455,8 @@ public sealed partial class SetupFlowViewModel(ShellViewModel shell) : ViewModel
 
     private async Task SetUpSteamAsync()
     {
+        await LookAsync();
+        if (_engine == false) { Go(SetupStep.Engine); return; }   // builds it, with its progress
         _steamDoing = "Getting Steam ready…";
         shell.ShowAll();
         var ok = await shell.TryAsync(() => shell.Steam.OpenAsync([], t => Avalonia.Threading.Dispatcher.UIThread.Post(() => { _steamDoing = t; Update(); })));
