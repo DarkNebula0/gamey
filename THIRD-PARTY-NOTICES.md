@@ -1,13 +1,50 @@
 # Third-party notices
 
-Gamey.app carries the following software that is not part of Gamey itself.
+Gamey itself is under the MIT license ([LICENSE](LICENSE)). This page is about what is not Gamey's own.
 
-## AnimeStudio (shader extractor)
+## In this repository
 
-Used by the shader warm-up to read the shader programs out of a game's own data files on your Mac. It is built from
-https://github.com/Variante/AnimeStudio (branch `endfield`, commit a14566c4) with one change, scripts/shader-extract/macos.patch
-(build for plain .NET 9 instead of Windows), and is placed in `Contents/Resources/tools/shader-extract`. It only reads the
-game's files; what it reads is kept on your Mac and is never uploaded or shared. Its license:
+- **Patches for Wine** (`recipes/patches/`, their `license:` line says it): changes to Wine's source, under Wine's license, the GNU
+  LGPL 2.1 or later ([licenses/LGPL-2.1.txt](licenses/LGPL-2.1.txt)). Where one comes from somebody else's work, its header names it
+  (Nokcandu, vakesz/TrackMania-MacOS, Endfield_FineWine).
+- **Patches for AnimeStudio** (`scripts/shader-extract/*.patch`): under AnimeStudio's MIT license, below.
+
+## Downloaded by Gamey, not part of it
+
+Recipes name addresses and checksums; Gamey downloads the files from their makers onto your Mac, and builds Wine there. They keep
+their own licenses: Wine (LGPL), FEX, mtld3d, SDL and the other libraries an engine lists, Apple's Game Porting Toolkit (Apple's
+license, which you accept at Apple), Steam, launchers and games.
+
+## Inside Gamey.app
+
+The full license texts are in `Gamey.app/Contents/Resources/Licenses`; `scripts/collect-licenses.py` puts them there and stops the
+build when it doesn't know one.
+
+| What | License |
+|---|---|
+| .NET runtime and libraries, CommunityToolkit.Mvvm (.NET Foundation, Microsoft) | MIT |
+| Avalonia (AvaloniaUI OÜ), MicroCom (Nikita Tsukanov), Tmds.DBus (Tom Deseyn and others) | MIT |
+| SkiaSharp, HarfBuzzSharp (Microsoft) with Skia (Google, BSD 3-Clause), HarfBuzz and what those contain | MIT and others, see their notices |
+| YamlDotNet (Antoine Aubry and contributors) | MIT |
+
+The shader extractor (`Contents/Resources/tools/shader-extract`), which the shader warm-up uses to read the shader programs out of a
+game's own data files on your Mac. It only reads the game's files; what it reads is kept on your Mac and is never uploaded or shared.
+
+| What | License |
+|---|---|
+| AnimeStudio (text below) | MIT |
+| in it: CSspv (Matthäus G. Chajdas) | BSD 2-Clause |
+| in it: Brotli decoder (Google) | MIT |
+| ImageSharp, ImageSharp.Drawing, Fonts (Six Labors), used in open source software | Apache 2.0 |
+| SQLitePCLRaw (SourceGear) with SQLite (public domain), SPIRV-Cross (Khronos Group and others) | Apache 2.0 |
+| Silk.NET (.NET Foundation) | MIT |
+| MessagePack, Mono.Cecil, Newtonsoft.Json, SharpGen, Vortice, ZstdSharp, K4os.Hash.xxHash, Texture2DDecoder, System.CommandLine, Microsoft.Data.Sqlite | MIT |
+
+## AnimeStudio
+
+Built from https://github.com/Variante/AnimeStudio (branch `endfield`, commit a14566c4) by `scripts/shader-extract/build.sh`, with
+these changes: it is built for plain .NET 9 instead of Windows (macos.patch), it knows Petit Planet (petitplanet-pr147.patch), and its
+Windows libraries and its audio and script export are left out, so nothing of FMOD, Unity, Autodesk's FBX or CUETools is in it. Its license:
 
     MIT License
     

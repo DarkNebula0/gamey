@@ -83,3 +83,9 @@ The texts are in `src/Gamey.Cli/Help/HelpCatalog.cs`; a new command or option go
 - [Shader warm-up](docs/shader-warmup.md): pipelines built before the game starts, from its own shader files
 - [Engines](docs/engines.md): build order, fingerprint, compiler cache, the Game Mode app
 - [D3DMetal logging](docs/d3dmetal-logging.md) and the [pipeline shim](docs/d3dmetal-pso-fix.md)
+
+## License
+
+Gamey is under the [MIT license](LICENSE). The patches for Wine in `recipes/patches/` are under Wine's own license, the
+LGPL 2.1 or later. What Gamey downloads (Wine, Apple's toolkit, Steam, games) keeps its makers' terms, and
+[THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) lists what is inside the app.

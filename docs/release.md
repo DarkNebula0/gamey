@@ -31,6 +31,10 @@ checked ("notarized") it. `scripts/package-mac.sh` does both. It is not the App 
 
 If Apple refuses, the script prints the reasons per file.
 
+The script builds with Microsoft's .NET (it fetches a pinned one into `dist/cache`), not with an installed one: Homebrew's needs
+libraries of Homebrew's. It stops when a part of the app needs something only this Mac has, or when it doesn't know the license of a
+package (`scripts/collect-licenses.py`).
+
 ## How it is signed
 
 Every program and library on its own, from the inside out, with the hardened runtime. The entitlements are `allow-jit`

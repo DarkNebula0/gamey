@@ -4,7 +4,7 @@
   "description": "Gamey in VS Code: a side bar with your games and bottles (start, stop, install, debug tags), and help writing recipes (completion, linked features, Gamey's own checks, compiled code blocks).",
   "version": "0.5.4",
   "publisher": "gamey",
-  "license": "UNLICENSED",
+  "license": "MIT",
   "private": true,
   "engines": {
     "vscode": "^1.91.0"
@@ -692,7 +692,7 @@
     "build": "esbuild src/extension.ts --bundle --platform=node --format=cjs --external:vscode --outfile=dist/extension.js --sourcemap",
     "watch": "npm run build -- --watch",
     "typecheck": "tsc --noEmit",
-    "package": "npm run typecheck && npm run build -- --minify && vsce package --no-dependencies --allow-missing-repository --skip-license --out gamey-recipes.vsix",
+    "package": "npm run typecheck && npm run build -- --minify && vsce package --no-dependencies --allow-missing-repository --out gamey-recipes.vsix",
     "vscode:prepublish": "npm run build -- --minify"
   },
   "dependencies": {
