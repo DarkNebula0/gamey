@@ -15,7 +15,7 @@ public sealed class GameySettings
     public string? RecipeSource { get; set; }
     /// <summary>The branch of that repository (empty: main).</summary>
     public string? RecipeBranch { get; set; }
-    /// <summary>The app gets recipe updates by itself when it starts.</summary>
+    /// <summary>The app gets recipe updates by itself when it starts (empty: yes; a new Mac must not keep asking for files that are gone).</summary>
     public bool? AutoUpdate { get; set; }
     /// <summary>The Apple signing identity ARM64 engines are signed with (e.g. "Apple Development: …"). Yours, never in a recipe.</summary>
     public string? CodesignIdentity { get; set; }

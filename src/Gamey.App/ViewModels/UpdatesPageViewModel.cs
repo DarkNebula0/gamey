@@ -68,11 +68,11 @@ public sealed partial class UpdatesPageViewModel(ShellViewModel shell) : ViewMod
     public bool CanUpdate => _step != Step.OwnFolder;
     public bool Auto
     {
-        get => shell.Work.Settings.Load().AutoUpdate == true;
+        get => shell.Work.Settings.Load().AutoUpdate != false;
         set
         {
             var s = shell.Work.Settings.Load();
-            if ((s.AutoUpdate == true) == value) return;
+            if ((s.AutoUpdate != false) == value) return;
             s.AutoUpdate = value;
             shell.Work.Settings.Save(s);
             if (value && _step == Step.Found) _ = UpdateRecipes();
@@ -106,8 +106,8 @@ public sealed partial class UpdatesPageViewModel(ShellViewModel shell) : ViewMod
         shell.ShowAll();
         await GetHistoryAsync();
         if (!Auto || _step != Step.Current) return;
-        await Check();
-        if (_step == Step.Found) await UpdateRecipes();
+        await Check(quiet: true);
+        if (_step == Step.Found) await UpdateRecipes(quiet: true);
     }
 
     // ---------------------------------------------------------------- the first copy: Gamey comes without recipes
@@ -195,7 +195,6 @@ public sealed partial class UpdatesPageViewModel(ShellViewModel shell) : ViewMod
         shell.Work.SetRecipesRoot(Find().Path);
         await ReadCommitAsync();
         await shell.RefreshAsync();
-        if (!result.Cloned) return result;
         shell.Work.Memory.RecipesChecked = DateTime.UtcNow;
         shell.Work.Memory.Save();
         await shell.Setup.LookAsync();   // these recipes may need other parts or another engine
@@ -212,7 +211,8 @@ public sealed partial class UpdatesPageViewModel(ShellViewModel shell) : ViewMod
         }
     }
 
-    private async Task Check()
+    /// <param name="quiet">Nobody asked for it: without internet everything stays as it was.</param>
+    private async Task Check(bool quiet = false)
     {
         _step = Step.Checking;
         shell.ShowAll();
@@ -224,6 +224,7 @@ public sealed partial class UpdatesPageViewModel(ShellViewModel shell) : ViewMod
             shell.Work.Memory.Save();
             _step = _news is null ? Step.Current : Step.Found;
         }
+        catch (Exception) when (quiet) { _step = Step.Current; }
         catch (Exception ex) { (_step, _error) = (Step.Failed, ex.Message); }
         shell.ShowAll();
     }

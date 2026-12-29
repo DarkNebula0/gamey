@@ -117,18 +117,65 @@ public class ClickTests : AppTestBase
         window.Close();
     });
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData(false)]
+    public Task Newer_recipes_come_by_themselves_and_the_setup_asks_for_what_they_need(bool? auto) => HeadlessApp.Run(async () =>
+    {
+        var repo = Path.Combine(Home, "data", "recipes-repo");
+        var web = new NoInternet { Online = true, Toolkit = "Old.dmg" };
+        Core.Recipes.RecipeUpdater Updater() => new(repo, () => null, web);
+        await Updater().UpdateAsync(null);                         // what an earlier Gamey left here
+        var store = Store(Home);
+        var saved = store.Load(); saved.AutoUpdate = auto; store.Save(saved);
+        async Task<ShellViewModel> Start()
+        {
+            var shell = new ShellViewModel(new Services.Workspace(Path.Combine(repo, "recipes"), store, (h, root) => new BottleService(h, root, Wine, new WineLocator(h, _ => FakeWineProgram)))
+            {
+                FindRecipes = () => new(Path.Combine(repo, "recipes"), Core.Recipes.RecipeOrigin.Managed),
+                MakeUpdater = Updater,
+            });
+            await shell.Setup.LookAsync();                         // the setup looks before the update is there
+            await shell.StartAsync();
+            return shell;
+        }
+
+        (web.Online, web.Commit, web.Toolkit) = (false, 'd', "New.dmg");
+        var offline = await Start();
+        Assert.Contains("Old.dmg", offline.Setup.ToolkitHelp);
+        Assert.Equal(("", true), (offline.Problem, offline.Updates.CanAct));
+        Assert.NotEqual("The update stopped", offline.Updates.State);   // nobody asked for it
+        offline.Close();
+
+        web.Online = true;
+        var shell = await Start();
+        Assert.Contains(auto == false ? "Old.dmg" : "New.dmg", shell.Setup.ToolkitHelp);
+        Assert.Equal(auto == false ? "ccccccc" : "ddddddd", shell.Updates.RecipesVersion);
+        shell.Close();
+    });
+
     private sealed class NoInternet : HttpMessageHandler
     {
         public bool Online;
+        public char Commit = 'c';
+        public string? Toolkit;
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {
             if (!Online) throw new HttpRequestException("offline");
+            if (request.RequestUri!.AbsolutePath.EndsWith("/info/refs", StringComparison.Ordinal)) return new(System.Net.HttpStatusCode.OK) { Content = new StringContent($"003f{new string(Commit, 40)} refs/heads/main\n") };
             var bytes = new MemoryStream();
             await using (var zip = new System.IO.Compression.GZipStream(bytes, System.IO.Compression.CompressionMode.Compress, leaveOpen: true))
             await using (var tar = new System.Formats.Tar.TarWriter(zip))
             {
-                await tar.WriteEntryAsync(new System.Formats.Tar.PaxGlobalExtendedAttributesTarEntry(new Dictionary<string, string> { ["comment"] = new('c', 40) }), ct);
+                await tar.WriteEntryAsync(new System.Formats.Tar.PaxGlobalExtendedAttributesTarEntry(new Dictionary<string, string> { ["comment"] = new(Commit, 40) }), ct);
                 await tar.WriteEntryAsync(new System.Formats.Tar.PaxTarEntry(System.Formats.Tar.TarEntryType.RegularFile, "gamey-main/recipes/games/one.yml") { DataStream = new MemoryStream(System.Text.Encoding.UTF8.GetBytes($"name: One\nkind: game\ndescription: From {request.RequestUri!.Segments[1]}\n")) }, ct);
+                if (Toolkit is not null)
+                    foreach (var (name, text) in new[]
+                    {
+                        ("steam.yml", "name: Steam\nkind: recipe\nprotocol: 1\nuses:\n  - runtime: d3dmetal\n    version: \"1\"\n"),
+                        ("runtimes/d3dmetal.yml", $"name: Toolkit\nkind: runtime\nprotocol: 1\nversions:\n  \"1\":\n    download:\n      type: login\n      url: https://example.com/\n      file: {Toolkit}\n      sha256: {new string('0', 64)}\n"),
+                    })
+                        await tar.WriteEntryAsync(new System.Formats.Tar.PaxTarEntry(System.Formats.Tar.TarEntryType.RegularFile, "gamey-main/recipes/" + name) { DataStream = new MemoryStream(System.Text.Encoding.UTF8.GetBytes(text)) }, ct);
             }
             return new(System.Net.HttpStatusCode.OK) { Content = new ByteArrayContent(bytes.ToArray()) };
         }
