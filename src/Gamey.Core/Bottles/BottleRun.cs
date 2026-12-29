@@ -62,6 +62,7 @@ public sealed partial class BottleService
         Dictionary<string, string> env;
         try { env = WineInitializer.Environment(bottle.Layout, settings, wine, forInit: false, Home); }
         catch (ArgumentException ex) { throw new BottleException(ex.Message); }
+        if (!options.TryOptions.Any(o => o.EndsWith(":hud", StringComparison.Ordinal))) ApplyPerformanceDisplay(env, bottle.Config.PerformanceDisplay);
         foreach (var key in options.RemoveEnvironment) env.Remove(key);
         foreach (var (k, v) in options.ExtraEnvironment) env[k] = Placeholders.Expand(v, bottle.Layout, wine, Home, settings.Runtimes, settings.Native);
         if (options.PrefixOverride is not null)

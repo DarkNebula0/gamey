@@ -22,8 +22,6 @@ wine:
 
 uses:
   - feature: metal
-    options:
-      - hud
   # Since 1.7 the game has only DirectX 11 and Vulkan (no D3D12 renderer in UnityPlayer.dll); pick DirectX 11 in the
   # launcher. The shim's DirectX 12 options (fix, timestamps) only hook D3D12 and did nothing here, so they are left out.
   - feature: d3dmetal-pso-fix

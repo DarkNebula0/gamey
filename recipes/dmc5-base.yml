@@ -20,8 +20,6 @@ wine:
 
 uses:
   - feature: metal
-    options:
-      - hud
   - feature: d3dmetal-pso-fix
     options:
       - timestamps   # real GPU timer, so Dynamic Render Scale works

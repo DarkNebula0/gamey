@@ -101,6 +101,6 @@ Gamey makes the bundle when a bottle starts and `WINE_GAME_MODE` names a program
 - signed **ad hoc without the hardened runtime**: the loader itself is unsigned, and the hardened runtime would drop
   the `DYLD_*` variables that D3DMetal and Gamey's shims need.
 
-It is made once per engine folder, including the copy with runtimes merged in (`…+d3dmetal-4.0-beta3`). Check it works:
+It is made once per engine folder, including the copy with runtimes merged in (`…+d3dmetal-4.0-beta4`). Check it works:
 `lsof -p <pid of Overwatch.exe> | grep game-mode` shows the bundle's executable, and macOS shows its Game Mode notice.
 `gamey start <bottle> --debug game-mode-off` starts without it, for comparing.

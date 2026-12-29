@@ -120,5 +120,5 @@ public sealed partial class GameItem : ObservableObject
 
     /// <summary>Everything about a game that decides how it is shown; when it is the same, nothing has to be drawn again.</summary>
     public static string Signature(IReadOnlyList<SetupState> setups) =>
-        string.Join("|", setups.Select(s => $"{s.Recipe}:{s.Stage}:{s.Slug}:{s.Bottles.Count}:{s.Bottle?.Config.RecipeCommit}:{s.Bottle?.Config.Status}:{s.SteamApp?.SizeOnDisk}:{s.NewerRecipe}:{s.Controller}"));
+        string.Join("|", setups.Select(s => $"{s.Recipe}:{s.Stage}:{s.Slug}:{s.Bottles.Count}:{s.Bottle?.Config.RecipeCommit}:{s.Bottle?.Config.Status}:{s.SteamApp?.SizeOnDisk}:{s.NewerRecipe}:{s.Controller}:{s.Bottle?.Config.PerformanceDisplay}"));
 }

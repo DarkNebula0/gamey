@@ -21,8 +21,6 @@ wine:
 
 uses:
   - feature: metal
-    options:
-      - hud
   - feature: d3dmetal-pso-fix
     options:
       - frame-latency   # DirectX 11 only: the DirectX 12 options of the shim do nothing here

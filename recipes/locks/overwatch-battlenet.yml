@@ -8,12 +8,12 @@ author: Gamey
 kind: lock
 protocol: 1
 recipe: overwatch-battlenet
-tested: "bumped (untested)"
-note: "Bumped: metal 1.0 → 1.1. Play-test, then: gamey recipe lock overwatch-battlenet"
+tested: "2026-12-29"
+note: "Played with D3DMetal 4.0 beta 4 (DirectX 12): no issues, no failed pipelines"
 engine: "cx-wine-26.3 f469a386"
 
 runtimes:
-  d3dmetal: "4.0-beta3 slim"
+  d3dmetal: "4.0-beta4 slim"
 
 features:
   - feature: battlenet-client
@@ -33,8 +33,7 @@ features:
     hash: 9899fa847789
   - feature: metal
     version: 1.1
-    hash: dc66a92f2972
-    options: [hud]
+    hash: 45c232daa210
   - feature: object-directory-fix
     version: 1.0
     hash: b5e8e883b1ca

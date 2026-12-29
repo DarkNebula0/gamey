@@ -25,8 +25,6 @@ wine:
 
 uses:
   - feature: metal
-    options:
-      - hud
   - feature: d3dmetal-pso-fix   # the pipeline shim; the shader warm-up records through it
   - feature: metalfx-dlss
     options:

@@ -12,5 +12,8 @@ protocol: 1
 
 uses:
   - recipe: overwatch-base
+  - feature: metal
+    options:
+      - hud   # the check looks for the overlay
   - feature: retina
   - feature: battlenet-dpi  

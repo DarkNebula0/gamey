@@ -21,8 +21,6 @@ wine:
 
 uses:
   - feature: metal
-    options:
-      - hud
   - feature: rosetta-compat
   - feature: raw-mouse
   - feature: game-mode

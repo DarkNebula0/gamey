@@ -215,15 +215,40 @@ public class BottleFeatureTests : BottleTestBase
         var before = (Hash(b.Layout.ConfigFile), Hash(b.Layout.LockFile));
 
         var on = await svc.PlanAsync("mine", new RunOptions { TryOptions = ["tryable:fast"] });
-        var off = await svc.PlanAsync("mine", new RunOptions { TryOptions = ["-metal:hud"] });   // an option the recipe itself switches on
+        var hud = await svc.PlanAsync("mine", new RunOptions { TryOptions = ["metal:hud"] });
 
         Assert.Equal("1", on.Env["TRY_FAST"]);
-        Assert.Equal("1", on.Env["MTL_HUD_ENABLED"]);
-        Assert.False(off.Env.ContainsKey("MTL_HUD_ENABLED"));
+        Assert.False(on.Env.ContainsKey("MTL_HUD_ENABLED"));
+        Assert.Equal("1", hud.Env["MTL_HUD_ENABLED"]);
         Assert.Equal(before, (Hash(b.Layout.ConfigFile), Hash(b.Layout.LockFile)));
         var normal = await svc.PlanAsync("mine");
         Assert.False(normal.Env.ContainsKey("TRY_FAST"));
-        Assert.Equal("1", normal.Env["MTL_HUD_ENABLED"]);
+        Assert.False(normal.Env.ContainsKey("MTL_HUD_ENABLED"));
+    }
+
+    [Fact]
+    public async Task The_performance_display_is_a_choice_that_stays_with_the_bottle()
+    {
+        var svc = Service();
+        await svc.CreateAsync("mine", "overwatch-steam");
+        Assert.False(BottleService.ShowsPerformance(svc.Get("mine").Config));   // the recipe leaves it off
+
+        svc.SetPerformanceDisplay("mine", true);
+        await svc.RefreshAsync("mine");
+        Assert.True(BottleService.ShowsPerformance(svc.Get("mine").Config));
+        Assert.Equal("1", (await svc.PlanAsync("mine")).Env["MTL_HUD_ENABLED"]);
+        Assert.Empty(svc.PendingChanges("mine"));   // a choice, not something an update takes back
+    }
+
+    [Fact]
+    public async Task The_performance_display_can_be_off_where_the_recipe_has_it_on()
+    {
+        var svc = Service();
+        await svc.CreateAsync("mine", "debug-metal");
+        Assert.True(BottleService.ShowsPerformance(svc.Get("mine").Config));
+        svc.SetPerformanceDisplay("mine", false);
+        var env = (await svc.PlanAsync("mine")).Env;
+        Assert.False(env.ContainsKey("MTL_HUD_ENABLED") || env.ContainsKey("MTL_HUD_DISABLE_MENU_BAR"));
     }
 
     [Theory]

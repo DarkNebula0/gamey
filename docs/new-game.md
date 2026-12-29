@@ -31,8 +31,6 @@ wine:
 
 uses:
   - feature: metal
-    options:
-      - hud
   - feature: rosetta-compat
   - feature: raw-mouse
   - feature: game-mode
@@ -121,7 +119,7 @@ gamey start mygame
 gamey bottle feature add mygame command-q --option on   # ⌘Q quits (add --option not-in-game for a shooter)
 gamey bottle feature add mygame precise-mouse          # this bottle only (then: gamey engine build --bottle mygame)
 gamey start mygame --try precise-mouse:faster-keys     # an option for one run
-gamey start mygame --try -metal:hud                    # one run without an option
+gamey start mygame --try metal:hud                     # the frame rate display (in the app: "Performance display")
 gamey start mygame --debug input-stats                 # logging for one run
 gamey bottle debug on mygame input-stats               # keep a debug tag on
 ```

@@ -74,20 +74,22 @@ Programs Gamey can't legally ship (like Apple's D3DMetal) are *brought by the us
 
 ```yaml
 versions:
-  "4.0-beta3":
+  "4.0-beta4":
     download:
       type: login             # the link needs a signed-in account; or "manual" when there is no direct link
-      url: https://…/Game_Porting_Toolkit_4.0_beta_3.dmg
-      file: Game_Porting_Toolkit_4.0_beta_3.dmg   # the name it has in your Downloads folder
+      url: https://…/Game_Porting_Toolkit_4.0_beta_4.dmg
+      file: Game_Porting_Toolkit_4.0_beta_4.dmg   # the name it has in your Downloads folder
       sha256: 32ce…           # Gamey refuses any other file
       steps: [ plain-English steps for the person ]
     open:                     # disk images inside the disk image, opened in order
-      - Evaluation environment for Windows games 4.0 beta 3.dmg
+      - Evaluation environment for Windows games 4.0 beta 4.dmg
     copy:                     # what to take out of it, and where it goes in Gamey's runtime store
       - from: redist/lib/external/libd3dshared.dylib
         to: lib/external/
     into: engine              # "engine": Wine only finds these inside its own folder, so bottles that use this runtime run on a copy of the built engine with the files merged in (free on APFS). Without it the DLLs go into the bottle's system32.
 ```
+
+A `login` version without a `url` was taken down by its owner: Gamey no longer offers tested versions that need it, except to people who already have it imported. Take the `url` out when that happens, and keep the rest.
 
 Open-source runtimes that may be passed on (DXVK) say `type: direct`: Gamey downloads the pinned `url` itself, checks the `sha256` and unpacks it (`.tar`, `.tar.gz`, `.tar.xz`, `.tar.zst` or `.dmg`). DLLs copied to `lib/wine/i386-windows/` go into the bottle's `syswow64` (32-bit programs), those in `x86_64-windows`/`aarch64-windows` into `system32`.
 

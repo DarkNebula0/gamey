@@ -8,12 +8,12 @@ author: Gamey
 kind: lock
 protocol: 1
 recipe: endfield-gryphlink
-tested: "bumped (untested)"
-note: "Bumped: d3dmetal-pso-fix 1.0 → 2.1, metal 1.0 → 1.1, metalfx-dlss 1.0 → 2.0. Play-test, then: gamey recipe lock endfield-gryphlink"
-engine: "cx-wine-26.3 35efbf45"
+tested: "2026-12-29"
+note: "Moved to D3DMetal 4.0 beta 4, not played itself: Overwatch 2 (DirectX 12) and Petit Planet (DirectX 11) were, without issues"
+engine: "cx-wine-26.3 f469a386"
 
 runtimes:
-  d3dmetal: "4.0-beta3 slim"
+  d3dmetal: "4.0-beta4 slim"
 
 features:
   - feature: ace-anticheat
@@ -37,8 +37,7 @@ features:
     hash: 3a412e543f9a
   - feature: metal
     version: 1.1
-    hash: dc66a92f2972
-    options: [hud]
+    hash: 45c232daa210
   - feature: metalfx-dlss
     version: 2.0
     hash: 413200464a71

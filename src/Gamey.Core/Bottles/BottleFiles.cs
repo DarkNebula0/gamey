@@ -40,6 +40,8 @@ public sealed class BottleConfig
     public List<FeatureUse> ExtraFeatures { get; set; } = new();
     /// <summary>Debug tags switched on for this bottle (gamey bottle debug on), as written ("feature:tag" or "tag"). Bottle state like ExtraFeatures.</summary>
     public List<string> DebugTags { get; set; } = new();
+    /// <summary>Apple's performance display over the game, as the user switched it; empty: as the recipe says. Bottle state like ExtraFeatures.</summary>
+    public bool? PerformanceDisplay { get; set; }
 }
 
 /// <summary>A start entry the user chose (a program inside the bottle, with optional arguments).</summary>

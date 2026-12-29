@@ -157,6 +157,24 @@ public class ClickTests : AppTestBase
     });
 
     [Fact]
+    public Task The_performance_display_is_one_switch() => HeadlessApp.Run(async () =>
+    {
+        SignIntoSteam();
+        await Service().CreateAsync("Mine", "pragmata-steam", game: "pragmata");
+        var (window, shell) = await OpenAsync();
+        OpenPage(shell, "pragmata");
+        Assert.False(shell.Game.ShowsPerformance);
+        window.Click("Performance display");
+        await Until(() => shell.Game.ShowsPerformance && shell.Game.Doing.Length == 0, () => shell.Problem);
+        Assert.True(Service().Get("mine").Config.PerformanceDisplay);
+        Look.Check(window, "performance display on");
+        window.Click("Performance display");
+        await Until(() => !shell.Game.ShowsPerformance && shell.Game.Doing.Length == 0, () => shell.Problem);
+        Assert.False(Service().Get("mine").Config.PerformanceDisplay);
+        window.Close();
+    });
+
+    [Fact]
     public Task A_controller_that_needs_another_engine_asks_first() => HeadlessApp.Run(async () =>
     {
         SignIntoSteam();

@@ -18,6 +18,7 @@ public sealed partial class HelpPageViewModel(ShellViewModel shell) : ViewModelB
         new("Why does the first start take so long?", "Some games prepare their graphics before the first start, so that they run smoothly later. You see a bar while it happens. After that the game starts faster."),
         new("Steam closes when I start a game", "That’s normal. Steam opens again together with the game."),
         new("Can I play with a controller?", "Yes, in most games. Open the game’s page and switch on “Controller”. The first time, Gamey may have to build another game engine for it. Then connect the controller by cable or Bluetooth and start the game. The game treats it as an Xbox controller."),
+        new("Can I see how fast a game runs?", "Yes. Open the game’s page and switch on “Performance display”. The next time you start the game, it shows the frames per second in a corner."),
         new("Can I unplug the drive with my games?", "Not while you play or while Gamey is working. Otherwise yes: your games wait, and they are back when you plug it in again."),
         new("My Mac is full", "Open “All games” and sort by size. With “Select” you can remove several games at once. For Steam games, tick the box about the download too; that’s the big part."),
     ];

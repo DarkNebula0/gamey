@@ -14,7 +14,7 @@ namespace Gamey.App.ViewModels;
 /// <summary>One of a few choices next to each other.</summary>
 public sealed record Choice(string Name, bool On, ICommand Pick) { public IBrush Tone => On ? Ink.Plain : Ink.Quiet; }
 
-public sealed record VersionRow(string Title, string Sub, string Commit, bool Newest, bool On, bool Used, bool Blocked, ICommand Pick) { public bool Tested => !Newest; public double Fade => Blocked ? .6 : 1; }
+public sealed record VersionRow(string Title, string Sub, string Commit, bool Newest, bool On, bool Used, bool Blocked, bool Update, ICommand Pick) { public string State => Update ? "Update ready" : "In use"; public IBrush StateTone => Update ? Ink.New : Ink.Good; public bool Tested => !Newest; public double Fade => Blocked ? .6 : 1; }
 /// <summary>Something a game needs before it can be installed.</summary>
 public sealed record NeedRow(string Title, string Text, bool? Ok) { public string Mark => Ok switch { true => "✓", false => "!", _ => "•" }; public IBrush Dot => Ok switch { true => Ink.Good, false => Ink.Wait, _ => Ink.Faint }; public IBrush MarkTone => Ok is null ? Ink.Plain : Ink.Dark; }
 public enum GamePane { Overview, Versions, Bottle }
@@ -145,7 +145,7 @@ public sealed partial class GamePageViewModel(ShellViewModel shell) : ViewModelB
         : Job is { } job ? job.Running ? "Being prepared" : "Waiting its turn"
         : Stage switch { Stage.Ready => "Ready to play", Stage.Prepared => "Prepared", Stage.Unfinished => "Not finished yet", _ => "Not installed" };
     public IBrush StateTone => Away || Doing.Length > 0 || Job is not null || Stage is Stage.Prepared or Stage.Unfinished ? Ink.Wait : Running || Stage == Stage.Ready ? Ink.Good : Ink.Quiet;
-    public string VersionLine => Setup is not { } s ? "" : _versions is null ? s.Store : $"{s.Store} · {(Used is { IsNewest: false } v ? $"tested version from {v.Name}" : "newest version")}";
+    public string VersionLine => Setup is not { } s ? "" : _versions is null ? s.Store : $"{s.Store} · {(Used is { IsNewest: false } v ? $"tested version from {v.Name}" : s.NewerRecipe ? "an update is ready" : "newest version")}";
 
     public string Action => Setup is not { } s ? ""
         : Away ? shell.IsInLibrary(Item!) ? "Play" : "Install"
@@ -209,7 +209,7 @@ public sealed partial class GamePageViewModel(ShellViewModel shell) : ViewModelB
     ];
     /// <summary>The recipe has better settings than the ones this game was set up with.</summary>
     public bool OffersUpdate => ShowsOptions && Setup is { NewerRecipe: true } && _versions is not null;
-    public string VersionName => Used is { IsNewest: false } v ? $"The tested version from {v.Name}" : "The newest settings for this game";
+    public string VersionName => Used is { IsNewest: false } v ? $"The tested version from {v.Name}" : Setup?.NewerRecipe == true ? "There are newer settings than the ones in use" : "The newest settings for this game";
     [RelayCommand] private void SeeVersions() { if (OffersUpdate) OpenNewest(); else _pane = GamePane.Versions; shell.ShowAll(); }
 
     /// <summary>Engines, hashes and settings, remembered for every game.</summary>
@@ -243,6 +243,12 @@ public sealed partial class GamePageViewModel(ShellViewModel shell) : ViewModelB
     public IReadOnlyList<FixRow> Fixes { get; private set; } = [];
     public IReadOnlyList<Choice> BottleChoices { get; private set; } = [];
     public bool ManyBottles => BottleChoices.Count > 1;
+    public bool ShowsPerformance
+    {
+        get => Setup?.Bottle is { } b && BottleService.ShowsPerformance(b.Config);
+        set { if (value != ShowsPerformance) _ = SetPerformance(value); }
+    }
+    public string PerformanceText => (Setup?.Steam == true ? "Frames per second and more, over every Steam game." : "Frames per second and more, over the game.") + " Applies from the next start";
     private Core.Recipes.FeatureUse? CommandQ => Setup?.Bottle?.Config.Settings.Features.FirstOrDefault(f => f.Name == "command-q");
     public bool HasCommandQ => CommandQ is not null;
     public bool QuitsWithCommandQ { get => CommandQ?.Options.Contains("on") == true; set { if (value != QuitsWithCommandQ) _ = SetCommandQ(value, false); } }
@@ -311,7 +317,7 @@ public sealed partial class GamePageViewModel(ShellViewModel shell) : ViewModelB
         Versions = list.Versions.Select(v => new VersionRow(v.Title,
             v.IsNewest ? !list.HasTested ? "No tested version yet" : changed ? "Changed since the last test" : "The same as the last test"
                 : v.Blocked is not null ? "Can’t be used with this Gamey any more" : $"Engine {v.Snapshot.Engine}",
-            v.Commit, v.IsNewest, v.Id == sel.Id, s.Bottle is not null && v.Id == used.Id, v.Blocked is not null,
+            v.Commit, v.IsNewest, v.Id == sel.Id, s.Bottle is not null && v.Id == used.Id, v.Blocked is not null, v.IsNewest && list.Pending.Count > 0,
             new RelayCommand(() => { _selected = v.Id; shell.ShowAll(); }))).ToList();
 
         var engineChanges = false;
@@ -521,6 +527,13 @@ public sealed partial class GamePageViewModel(ShellViewModel shell) : ViewModelB
         var dir = Directory.Exists(b.Layout.DriveC) ? b.Layout.DriveC : b.Layout.Root;
         System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("/usr/bin/open") { ArgumentList = { dir } });
     }
+
+    private Task SetPerformance(bool on) => Do("Saving…", async () =>
+    {
+        if (Setup?.Slug is not { } slug) return;
+        await Task.Run(() => shell.Work.Service.SetPerformanceDisplay(slug, on));
+        shell.Say($"The performance display is {(on ? "on" : "off")} from the next start.");
+    });
 
     /// <summary>Kept in the bottle as its own feature, so it survives recipe updates. Applies from the next start.</summary>
     private Task SetCommandQ(bool on, bool notInGame) => Do("Saving…", async () =>

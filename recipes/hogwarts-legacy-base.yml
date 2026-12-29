@@ -23,8 +23,6 @@ wine:
 
 uses:
   - feature: metal
-    options:
-      - hud
   - feature: d3dmetal-pso-fix
     options:
       - timestamps   # real GPU timer (the HUD shows GPU time); the game itself has no dynamic render scale

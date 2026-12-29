@@ -30,7 +30,7 @@ public class SampleRecipeTests
         var file = Path.Combine(root, "overwatch-steam.yml");
         var r = new RecipeResolver(root).Resolve(File.ReadAllText(file), file);
 
-        Assert.Equal("1", r.Get("environment.MTL_HUD_ENABLED"));                    // metal [hud]
+        Assert.Null(r.Get("environment.MTL_HUD_ENABLED"));                           // the player switches it on
         Assert.Equal("d3dmetal", r.Get("environment.CX_GRAPHICS_BACKEND"));          // metal
         Assert.Equal("Overwatch.exe", r.Get("environment.WINEMAC_MOUSELOOK"));       // raw-mouse
         Assert.Equal(@"C:\Program Files (x86)\Steam\steam.exe", r.Get("launch.program"));

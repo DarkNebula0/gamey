@@ -24,8 +24,6 @@ uses:
   - feature: metal-d3d-host
   - feature: retina
   - feature: mtld3d
-    options:
-      - hud
   - feature: fex-hw-tso
   - feature: fex-tuning
     options:

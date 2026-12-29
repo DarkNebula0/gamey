@@ -34,7 +34,7 @@ public sealed class BottleCheckHost(BottleService service, ProbeTools tools) : I
         c.WineProgram = plan.Wine;
         c.BaseWineProgram = baseWine;
         c.Environment = plan.Env;
-        c.HudRequested = settings.Features.Any(f => f.Name == "metal" && f.Options.Contains("hud"));
+        c.HudRequested = plan.Bottle.Config.PerformanceDisplay ?? settings.Features.Any(f => f.Name == "metal" && f.Options.Contains("hud"));
         var use = settings.Runtimes.FirstOrDefault(r => r.Name == c.RuntimeName);
         c.RuntimeOptions = use?.Options ?? [];
 

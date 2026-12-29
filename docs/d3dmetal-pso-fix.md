@@ -5,7 +5,7 @@ front of Apple's D3DMetal. This page holds the background that used to sit in th
 
 ```
 D3DMetal pipeline shim
-Apple's D3DMetal (GPTK 4.0b3) refuses some DirectX 12 pipelines that
+Apple's D3DMetal (GPTK 4.0b3 and b4) refuses some DirectX 12 pipelines that
 Windows accepts ("Unable to force-enable dual-source blending") and
 then draws nothing with them. In Overwatch 2 these are light/fog passes
 whose blend reads a second pixel-shader output (SRC1) that the shader

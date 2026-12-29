@@ -39,7 +39,7 @@ public class BottleInitializationTests : BottleTestBase
         Assert.Equal("Windows 10", s.Wine.WindowsVersion);
         Assert.Equal(@"C:\Program Files (x86)\Steam\steam.exe", s.Launch.Program);
         Assert.Equal("-applaunch 2357570", s.Launch.Arguments);
-        Assert.Equal("1", s.Environment["MTL_HUD_ENABLED"]);
+        Assert.False(s.Environment.ContainsKey("MTL_HUD_ENABLED"));
         Assert.Empty(s.DllOverrides);                                      // D3DMetal is chosen by the engine, not by DLL overrides
         Assert.Equal("cx-wine-26.3", s.Engine);
         Assert.Matches("^[a-f0-9]{64}$", s.EngineFingerprint);
@@ -142,7 +142,6 @@ public class BottleInitializationTests : BottleTestBase
         var bottle = await Service().CreateAsync("ow", "overwatch-steam");
         var env = Wine.Commands[0].Env;
         Assert.Equal("d3dmetal", env["CX_GRAPHICS_BACKEND"]);              // feature: metal
-        Assert.Equal("1", env["MTL_HUD_ENABLED"]);                          // feature: metal, option hud
         Assert.Equal("1", env["ROSETTA_ADVERTISE_AVX"]);                    // feature: rosetta-compat
         Assert.Equal("Overwatch.exe", env["WINEMAC_MOUSELOOK"]);            // feature: raw-mouse
         Assert.Equal("Overwatch.exe", env["WINE_GAME_MODE"]);               // feature: game-mode
@@ -209,7 +208,6 @@ public class BottleInitializationTests : BottleTestBase
         Assert.Equal(bottle.Layout.Prefix, boot.Env["WINEPREFIX"]);          // the bottle's own prefix
         Assert.Equal("win64", boot.Env["WINEARCH"]);                          // architecture: 64-bit
         Assert.Equal("1", boot.Env["WINEMSYNC"]);                             // sync: msync
-        Assert.Equal("1", boot.Env["MTL_HUD_ENABLED"]);                       // environment from the d3dmetal "debug" option
         Assert.Equal(new[] { "winecfg", "-v", "win10" }, Wine.Commands[1].Args); // windows_version: Windows 10
 
         var log = File.ReadAllText(bottle.Layout.InitLog);
