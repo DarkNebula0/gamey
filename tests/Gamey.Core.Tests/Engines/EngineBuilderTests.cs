@@ -385,6 +385,36 @@ public class EngineBuilderTests : IDisposable
         Assert.Equal($"{result.EngineDir}/lib:/usr/lib", fake.Commands[0].Env["DYLD_FALLBACK_LIBRARY_PATH"]);
         Assert.Equal($"{result.EngineDir}/lib:/usr/lib", bottle.Config.Settings.EngineEnvironment["DYLD_FALLBACK_LIBRARY_PATH"].Replace("{engine}", result.EngineDir));
     }
+
+    [Fact]
+    public async Task A_folder_with_a_space_keeps_the_engine_but_nothing_is_built_in_it()
+    {
+        var home = Path.Combine(_dir, "Application Support", "Gamey");
+        var build = Directory.CreateDirectory(Path.Combine(_dir, "safe")).FullName;
+        File.WriteAllText(Path.Combine(build, "allow-compile"), "");
+        Directory.CreateDirectory(Path.Combine(home, "toolchains", "half-built"));   // from a Gamey that tried it there
+        var resolved = Resolve();
+
+        var r = await new EngineBuilder(home, () => "/fake/sdk", folder: build).BuildAsync(resolved);
+
+        Assert.StartsWith(home, r.EngineDir);
+        Assert.Equal("wine-mini", Proc.Run(Path.Combine(r.EngineDir, "bin", "wine"), []).Stdout.Trim());
+        Assert.True(new EngineStore(home).IsBuilt(resolved.Engine!, resolved.EngineFingerprint!));
+        Assert.True(Directory.Exists(Path.Combine(build, "toolchains")));
+        Assert.Equal(["engines"], Directory.GetDirectories(home).Select(Path.GetFileName));
+        Assert.Empty(Directory.GetDirectories(Path.Combine(build, "engines")));       // moved, not copied
+        Assert.Empty(Directory.GetDirectories(Path.Combine(home, "engines"), "*.building"));
+    }
+
+    [Theory]
+    [InlineData("/Volumes/CoveBuild/Gamey", "/Volumes/CoveBuild/Gamey")]
+    [InlineData("/Users/me/Library/Application Support/Gamey", "/Users/me/Library/Gamey")]
+    [InlineData("/Volumes/T7 Shield/Gamey", "/Users/me/Library/Gamey")]
+    [InlineData("/Volumes/Spiele (neu)/Gamey", "/Users/me/Library/Gamey")]
+    public void Builds_happen_where_no_path_can_be_taken_apart(string home, string build) => Assert.Equal(build, BuildFolder.For(home, "/Users/me"));
+
+    [Fact]
+    public void A_user_folder_that_is_no_good_either_is_not_used() => Assert.StartsWith("/Users/Shared/Gamey-", BuildFolder.For("/Users/a b/x", "/Users/a b"));
 }
 
 public class EngineDefinitionTests

@@ -46,24 +46,28 @@ public sealed record BuildStatus(bool Built, string EngineDir, bool HasWorkDir, 
 public sealed class EngineBuilder
 {
     private readonly string _home;
+    /// <summary>Everything a build needs and leaves behind, except the finished engine (see <see cref="BuildFolder"/>).</summary>
+    private readonly string _folder;
     private readonly EngineStore _store;
     private readonly Func<string> _sdkPath;
     private readonly Func<CodeSigning> _signing;
     private string? _sdkCache;
 
-    public EngineBuilder(string home, Func<string>? sdkPath = null, Func<CodeSigning>? signing = null)
+    /// <param name="folder">Where to build; null: <see cref="BuildFolder"/> decides.</param>
+    public EngineBuilder(string home, Func<string>? sdkPath = null, Func<CodeSigning>? signing = null, string? folder = null)
     {
         _home = home;
+        _folder = folder ?? BuildFolder.For(home);
         _store = new EngineStore(home);
         _sdkPath = sdkPath ?? DefaultSdkPath;
         _signing = signing ?? (() => CodeSigning.Current());
     }
 
-    public string ToolsDir => Path.Combine(_home, "toolchains");
+    public string ToolsDir => Path.Combine(_folder, "toolchains");
     // Keyed by the engine's name, not its fingerprint: editing a build step changes the fingerprint, but work already
     // done before that step (a 20-minute library build, say) must survive. Units are matched by a hash chain instead.
-    public string WorkDir(string engineName) => Path.Combine(_home, "work", engineName);
-    public string DepsDir(string engineName) => Path.Combine(_home, "deps", engineName);
+    public string WorkDir(string engineName) => Path.Combine(_folder, "work", engineName);
+    public string DepsDir(string engineName) => Path.Combine(_folder, "deps", engineName);
 
     private static string DefaultSdkPath()
     {
@@ -106,7 +110,7 @@ public sealed class EngineBuilder
     {
         options ??= new BuildOptions();
         var installed = new List<string>();
-        var work = Path.Combine(_home, "work", "_tools");
+        var work = Path.Combine(_folder, "work", "_tools");
         Directory.CreateDirectory(Path.Combine(work, "logs"));
         foreach (var d in engine.Dependencies.Where(d => d.Role == "tool"))
         {
@@ -142,7 +146,8 @@ public sealed class EngineBuilder
             throw new EngineBuildException("The engine's source isn't pinned yet. Run  gamey engine fetch " + engine.Id + "  and add the printed sha256 to the engine file.");
 
         var work = WorkDir(id);
-        var building = finalDir + ".building";
+        var elsewhere = _folder != _home;
+        var building = elsewhere ? new EngineStore(_folder).DirFor(name, fingerprint) + ".building" : finalDir + ".building";
         if (options.Clean || options.Force)
         {
             foreach (var d in new[] { work, DepsDir(id), building }) if (Directory.Exists(d)) Directory.Delete(d, true);
@@ -153,13 +158,18 @@ public sealed class EngineBuilder
         foreach (var d in new[] { stamps, logs, Path.Combine(work, "src"), Path.Combine(work, "build"), Path.Combine(work, "install"), DepsDir(id), ToolsDir })
             Directory.CreateDirectory(d);
 
+        // What an older Gamey tried to build in a folder where that can't work.
+        if (elsewhere)
+            foreach (var d in new[] { Path.Combine(_home, "work", id), Path.Combine(_home, "deps", id), Path.Combine(_home, "toolchains") })
+                if (Directory.Exists(d)) Directory.Delete(d, true);
+
         // One build of an engine at a time.
         FileStream lockFile;
         try { lockFile = new FileStream(Path.Combine(work, ".lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None); }
         catch (IOException) { throw new EngineBuildException($"Another build of {id} is already running."); }
         using var _ = lockFile;
 
-        var tools = new PatchTools(_home);
+        var tools = new PatchTools(_folder);
         progress?.Report(new BuildProgress("download wine source", "start"));
         var (archive, archiveSha) = await tools.FetchBaseAsync(engine, (got, total) =>
             progress?.Report(new BuildProgress("download wine source", "line", total is > 0 ? $"{got / 1048576} of {total / 1048576} MB" : $"{got / 1048576} MB")), ct);
@@ -259,6 +269,16 @@ public sealed class EngineBuilder
             $"name: {name}\nfingerprint: {fingerprint}\nbuilt: {DateTimeOffset.UtcNow:yyyy-MM-dd'T'HH:mm:ss'Z'}\nbase: {engine.Base.Id}\nbase_sha256: {archiveSha}\n" +
             "patches:\n" + string.Concat(resolved.Patches.Select(p => $"  - {p.Name}  # {p.Def.Source!.Sha256}\n")), ct);
         Directory.CreateDirectory(Path.GetDirectoryName(finalDir)!);
+        if (elsewhere)
+        {
+            // Maybe another drive, where a move is a copy: only a complete one gets the final name.
+            var arriving = finalDir + ".building";
+            if (Directory.Exists(arriving)) Directory.Delete(arriving, true);
+            var copy = await Proc.RunAsync("/usr/bin/ditto", [building, arriving], ct: ct);
+            if (!copy.Ok) throw new EngineBuildException($"The engine is built, but couldn't be moved to {finalDir}: {copy.Tail(2)}");
+            Directory.Delete(building, true);
+            building = arriving;
+        }
         if (Directory.Exists(finalDir)) Directory.Delete(finalDir, true);
         Directory.Move(building, finalDir);
         return new BuildResult(finalDir, false, DateTime.UtcNow - started, ran, skipped);
@@ -285,7 +305,7 @@ public sealed class EngineBuilder
     private async Task<string> FetchDependencyAsync(EngineDependency d, string baseArchive, CancellationToken ct)
     {
         if (!string.IsNullOrWhiteSpace(d.FromBase)) return baseArchive;
-        var dest = Path.Combine(_home, "downloads", Path.GetFileName(new Uri(d.Url!).LocalPath));
+        var dest = Path.Combine(_folder, "downloads", Path.GetFileName(new Uri(d.Url!).LocalPath));
         await Downloader.DownloadAsync(d.Url!, dest, d.Sha256, null, ct);
         return dest;
     }
@@ -299,7 +319,7 @@ public sealed class EngineBuilder
     private Dictionary<string, string> Vars(EngineDefinition engine, string id, string component, EngineDependency? dep, string source,
         BuildOptions options, string engineDir)
     {
-        var work = Path.Combine(_home, "work", id);
+        var work = Path.Combine(_folder, "work", id);
         var build = Path.Combine(work, "build", component);
         Directory.CreateDirectory(build);
         Directory.CreateDirectory(source);
@@ -307,7 +327,7 @@ public sealed class EngineBuilder
         var signing = _signing();
         return new Dictionary<string, string>
         {
-            ["home"] = _home, ["work"] = work, ["downloads"] = Path.Combine(_home, "downloads"),
+            ["home"] = _folder, ["work"] = work, ["downloads"] = Path.Combine(_folder, "downloads"),
             ["tools"] = ToolsDir, ["deps"] = DepsDir(id), ["install"] = Path.Combine(work, "install"),
             ["engine"] = engineDir, ["jobs"] = options.Jobs.ToString(), ["sdk"] = Sdk,
             ["source"] = source, ["build"] = build, ["prefix"] = prefix,
@@ -358,7 +378,7 @@ public sealed class EngineBuilder
         "aarch64-w64-mingw32-clang", "aarch64-w64-mingw32-clang++", "arm64ec-w64-mingw32-clang", "arm64ec-w64-mingw32-clang++",
     ];
 
-    public string CompilerCacheDir => Path.Combine(_home, "cache", "ccache");
+    public string CompilerCacheDir => Path.Combine(_folder, "cache", "ccache");
 
     /// <summary>Sets up the compiler links, or null when the cache is switched off or ccache isn't installed.</summary>
     public CompilerCacheSetup? CompilerCache(BuildOptions options)
@@ -366,7 +386,7 @@ public sealed class EngineBuilder
         if (!options.CompilerCache) return null;
         var program = options.CcacheProgram ?? FindCcache();
         if (program is null || !File.Exists(program)) return null;
-        var links = Path.Combine(_home, "cache", "ccache-bin");
+        var links = Path.Combine(_folder, "cache", "ccache-bin");
         Directory.CreateDirectory(links);
         Directory.CreateDirectory(CompilerCacheDir);
         // The size limit also goes into the cache's own config, so `ccache --dir … -s` outside a build shows it too.

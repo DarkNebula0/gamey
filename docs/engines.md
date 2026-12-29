@@ -62,7 +62,7 @@ didn't change since the last build:
 4. **Wine** build steps (configure, make, install).
 
 Because the libraries come before the patches, changing a patch keeps them. Logs of every step:
-`<storage>/work/<engine>/logs/`. `--from <step>`, `--clean`, `--force` and Ctrl+C (continue later) work as before.
+`<storage>/work/<engine>/logs/`. `--from <step>`, `--clean`, `--force` and Ctrl+C (continue later) work as before. When the storage folder has a space or another special character in its path (the default one does), engines are built in `~/Library/Gamey` instead and only the finished engine is moved over: make and autotools can't handle such paths.
 
 ## Compiler cache (ccache)
 

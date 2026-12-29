@@ -11,7 +11,7 @@ public sealed class ProbeTools(string home)
 
     public string? FindMingw()
     {
-        var toolchains = Path.Combine(home, "toolchains");
+        var toolchains = Path.Combine(Engines.BuildFolder.For(home), "toolchains");
         if (Directory.Exists(toolchains))
             foreach (var d in Directory.GetDirectories(toolchains, "llvm-mingw-*"))
             {

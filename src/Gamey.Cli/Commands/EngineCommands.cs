@@ -50,7 +50,7 @@ internal static class EngineCommands
             }
             case "clean":
             {
-                var h = c.Home();
+                var h = BuildFolder.For(c.Home());
                 foreach (var d in new[] { Path.Combine(h, "work", engine.Id), Path.Combine(h, "deps", engine.Id) })
                     if (Directory.Exists(d)) { Directory.Delete(d, true); Console.WriteLine($"Removed {d}"); }
                 return 0;

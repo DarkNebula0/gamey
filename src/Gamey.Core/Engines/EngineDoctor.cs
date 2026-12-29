@@ -22,7 +22,7 @@ public sealed class SystemToolProbe : IToolProbe
     [
         "/opt/homebrew/bin", "/opt/homebrew/opt/bison/bin", "/opt/homebrew/opt/flex/bin",
         "/usr/local/bin", "/usr/local/opt/bison/bin", "/usr/local/opt/flex/bin",
-        .. Directory.Exists(Path.Combine(home, "toolchains")) ? Directory.GetDirectories(Path.Combine(home, "toolchains")).Select(d => Path.Combine(d, "bin")) : [],
+        .. Directory.Exists(Path.Combine(BuildFolder.For(home), "toolchains")) ? Directory.GetDirectories(Path.Combine(BuildFolder.For(home), "toolchains")).Select(d => Path.Combine(d, "bin")) : [],
     ];
 
     public string? Find(string tool)
