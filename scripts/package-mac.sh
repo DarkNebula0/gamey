@@ -55,6 +55,22 @@ fi
 rm -rf "$APP" "$PUBLISH"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 
+# Microsoft's own .NET, whatever is installed here: Homebrew's is compiled for Macs that have Homebrew, and an app made with
+# it can't even unpack an archive on others. A new version: number and SHA-512 from https://dotnet.microsoft.com/download
+SDK_VERSION=11.0.101
+SDK_SHA512=17157f56307df0688f6c9fc0d1ef7904288b7c61b61a05c7cd046056aa22ba6421ab4b2f8dd9ad5baba7a4292e80f4a92e0f028c6c57b62d6853d285b5fdfbd1
+SDK="$PWD/$OUT/cache/dotnet-$SDK_VERSION"
+if [ ! -x "$SDK/dotnet" ]; then
+  echo "▸ Fetching .NET ${SDK_VERSION}…"
+  mkdir -p "$OUT/cache"
+  curl -fsSL -o "$SDK.tar.gz" "https://builds.dotnet.microsoft.com/dotnet/Sdk/$SDK_VERSION/dotnet-sdk-$SDK_VERSION-osx-arm64.tar.gz"
+  echo "$SDK_SHA512  $SDK.tar.gz" | shasum -a 512 -c - > /dev/null || { rm -f "$SDK.tar.gz"; echo "✖ .NET has another checksum than expected"; exit 1; }
+  rm -rf "$SDK.new"; mkdir "$SDK.new"
+  tar -xzf "$SDK.tar.gz" -C "$SDK.new"
+  mv "$SDK.new" "$SDK"; rm "$SDK.tar.gz"
+fi
+export DOTNET_ROOT="$SDK" DOTNET_MULTILEVEL_LOOKUP=0 DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1 PATH="$SDK:$PATH"
+
 echo "▸ Publishing the app and the command line ($RID, self-contained)…"
 for project in src/Gamey.App src/Gamey.Cli; do
   dotnet publish "$project" -c Release -r "$RID" --self-contained -p:Version="$NUMERIC" -p:DebugType=None -p:DebugSymbols=false -o "$PUBLISH" > "$OUT/publish.log" 2>&1 \
@@ -73,6 +89,9 @@ if [ "${GAMEY_SKIP_EXTRACTOR:-}" = "1" ]; then
 else
   scripts/shader-extract/build.sh "$APP/Contents/Resources/tools/shader-extract"
 fi
+
+echo "▸ Collecting the licenses of what is inside…"
+python3 scripts/collect-licenses.py "$APP" "$APP/Contents/Resources/Licenses"
 
 cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
@@ -128,6 +147,15 @@ while IFS= read -r -d '' f; do
     *) case "$f" in "$APP/Contents/MacOS/"*) PARTS+=("$f") ;; esac ;;   # macOS counts everything next to the program as code
   esac
 done < <(find "$APP/Contents/MacOS" "$APP/Contents/Resources" -type f -print0)
+# Nothing may need a library that only this Mac has, or a newer macOS than Info.plist promises.
+FOREIGN=""
+for f in "${PARTS[@]}" "${PROGRAMS[@]}" "$APP/Contents/MacOS/Gamey.App"; do
+  needs="$(otool -L "$f" 2>/dev/null | tail -n +2 | awk '{print $1}' | grep -vxF "$(otool -D "$f" 2>/dev/null | tail -n +2)" | grep -E '^/(opt|usr/local|Users)/' || true)"
+  least="$(vtool -show-build "$f" 2>/dev/null | awk '/minos/ {print int($2); exit}' || true)"
+  [ -z "$needs" ] || FOREIGN+="  ${f#"$APP"/} needs $needs"$'\n'
+  [ "${least:-0}" -le 15 ] || FOREIGN+="  ${f#"$APP"/} needs macOS $least"$'\n'
+done
+[ -z "$FOREIGN" ] || { echo "✖ this app would only work on this Mac:"; printf "%s" "$FOREIGN"; exit 1; }
 sign "${PARTS[@]}"
 sign --entitlements "$ENTITLEMENTS" "${PROGRAMS[@]}"
 sign --entitlements "$ENTITLEMENTS" "$APP"
@@ -159,6 +187,7 @@ ditto -x -k "$ZIP" "$CHECKED"
 codesign --verify --deep --strict "$CHECKED/Gamey.app"
 [ ! -e "$CHECKED/Gamey.app/Contents/Resources/recipes" ]
 "$CHECKED/Gamey.app/Contents/MacOS/gamey" help > /dev/null
+[ -s "$CHECKED/Gamey.app/Contents/Resources/Licenses/Gamey.txt" ]
 if [ -n "$NOTARIZE" ]; then
   xcrun stapler validate -q "$CHECKED/Gamey.app"
   xattr -w com.apple.quarantine "0081;00000000;Safari;" "$CHECKED/Gamey.app"   # as if it came from the internet
