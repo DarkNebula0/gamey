@@ -1,0 +1,36 @@
+# ─────────────────────────────────────────────────────────────
+#  Monster Hunter Rise - shared setup
+#  Capcom's RE Engine game, DirectX 12 on D3DMetal, DLSS on MetalFX (as in PRAGMATA).
+#  Not solved: online lobbies may freeze with msync; Mac players got in with sync set to none.
+# ─────────────────────────────────────────────────────────────
+name: Monster Hunter Rise – shared setup
+description: DirectX 12 on Metal, DLSS through MetalFX, raw mouse input and Game Mode for Monster Hunter Rise.
+author: Gamey
+kind: recipe
+protocol: 1
+
+engine: cx-wine-26.3
+
+game_program: MonsterHunterRise.exe
+graphics_api: dx12
+
+wine:
+  sync: msync
+  architecture: 64-bit
+  windows_version: Windows 10
+
+uses:
+  - feature: metal
+  - feature: d3dmetal-pso-fix
+  - feature: metalfx-dlss
+    options:
+      - nvidia
+  - feature: raw-mouse
+  - feature: game-mode
+  - feature: smooth-registry-save
+  - feature: object-directory-fix
+  - feature: msync-fixes
+  - feature: command-q
+  - feature: direct-display
+    options:
+      - bgr10

@@ -1,0 +1,21 @@
+# ─────────────────────────────────────────────────────────────
+#  Monster Hunter Rise - via Steam
+#  Use:  gamey install mhrise
+# ─────────────────────────────────────────────────────────────
+name: Monster Hunter Rise (Steam)
+description: Monster Hunter Rise installed and started through Steam.
+author: Gamey
+kind: recipe
+protocol: 1
+
+uses:
+  - feature: steam-client
+  - feature: retina
+  - feature: steam-dpi
+  - recipe: mhrise-base
+
+launch:
+  program: C:\Program Files (x86)\Steam\steam.exe
+  arguments:
+    - -applaunch
+    - "1446780"

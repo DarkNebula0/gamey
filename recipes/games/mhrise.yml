@@ -1,0 +1,13 @@
+# ─────────────────────────────────────────────────────────────
+#  Monster Hunter Rise
+# ─────────────────────────────────────────────────────────────
+name: Monster Hunter Rise
+description: Capcom's co-op monster hunting game. Needs a Steam account that owns it.
+author: Gamey
+kind: game
+protocol: 1
+
+installs:
+  - name: Steam
+    recipe: mhrise-steam
+    description: Through the one Steam all Steam games share.
