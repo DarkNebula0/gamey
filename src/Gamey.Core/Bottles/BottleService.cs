@@ -477,6 +477,23 @@ public sealed partial class BottleService
         return DescribeChanges(c.Settings, ResolveRecipe(RootFor(c), c.Recipe, c.ExtraFeatures, c.DebugTags).Item2);
     }
 
+    /// <summary>
+    /// The recipe as it is now changes the bottle, and all it needs is on this Mac: its engine is built, Apple's files are
+    /// imported. False too when the recipe doesn't resolve; the bottle can go on as it is.
+    /// </summary>
+    public bool CanApplyRecipeNow(string slug)
+    {
+        var c = Get(slug).Config;
+        BottleSettings now;
+        try { now = ResolveRecipe(RootFor(c), c.Recipe, c.ExtraFeatures, c.DebugTags).Item2; }
+        catch (BottleException) { return false; }
+        if (DescribeChanges(c.Settings, now).Count == 0) return false;
+        var usesEngine = now.Engine is not null && now.EngineFingerprint is not null;
+        var built = usesEngine ? new EngineStore(Home).WineFor(now.Engine!, now.EngineFingerprint!) : null;
+        return _locator.Locate(now.Wine.Program, now.Wine.Version, built, usesEngine) is not null
+            && new Engines.RuntimeFetcher(Home, RootFor(c)).Missing(now.Runtimes).Count == 0;
+    }
+
     // ---------------------------------------------------------------- helpers
 
     /// <summary>The recipes folder a bottle is made from: the newest recipes, or its tested version's own copy.</summary>

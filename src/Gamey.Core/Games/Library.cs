@@ -122,10 +122,12 @@ public static class Library
 
     /// <summary>
     /// Takes a new or unfinished bottle all the way to ready: gets Apple's files, builds the engine, sets Wine up, whichever
-    /// of these it still waits for. Safe to repeat; a cancelled run continues where it stopped.
+    /// of these it still waits for. Safe to repeat; a cancelled run continues where it stopped. It takes the recipe as it is now:
+    /// what the bottle was made with may ask for files that can't be had any more (Apple takes old versions down).
     /// </summary>
     public static async Task<Bottle> FinishAsync(BottleService service, Bottle bottle, IProgress<EngineBuildUpdate>? progress = null, Action<string>? status = null, CancellationToken ct = default)
     {
+        if (bottle.Status != BottleStatus.Ready) bottle = (await service.RefreshAsync(bottle.Slug, ct).ConfigureAwait(false)).Bottle;
         for (var round = 0; round < 4 && bottle.Status != BottleStatus.Ready; round++)
         {
             ct.ThrowIfCancellationRequested();

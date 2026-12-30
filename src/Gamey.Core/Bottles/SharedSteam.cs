@@ -249,10 +249,18 @@ public static partial class SharedSteam
         catch (IOException) { return false; }
     }
 
-    /// <summary>The bottle for Steam itself, made on first use and ready to run.</summary>
+    /// <summary>
+    /// The bottle for Steam itself, made on first use and ready to run. It has no page with updates like a game, so it takes
+    /// newer recipes in here, unless it is running or they need something that isn't on this Mac yet: then it opens as it is.
+    /// </summary>
     public static async Task<Bottle> EnsureManagementAsync(BottleService service, IProgress<Games.EngineBuildUpdate>? progress = null, Action<string>? say = null, CancellationToken ct = default)
     {
         var bottle = service.List().FirstOrDefault(b => IsManagement(b.Slug)) ?? await service.CreateAsync("Steam", ManagementRecipe, ct).ConfigureAwait(false);
+        if (bottle.Status == BottleStatus.Ready && Holder(service.Home) is null && service.CanApplyRecipeNow(bottle.Slug))
+        {
+            say?.Invoke("Updating Steam’s settings…");
+            bottle = await service.ApplyRecipeAsync(bottle.Slug, ct).ConfigureAwait(false);
+        }
         return bottle.Status == BottleStatus.Ready ? bottle : await Games.Library.FinishAsync(service, bottle, progress, say, ct).ConfigureAwait(false);
     }
 

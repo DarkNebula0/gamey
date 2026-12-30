@@ -29,13 +29,8 @@ internal static class SteamCommands
         Bottle b;
         if (bottle is null)
         {
-            if (!service.List().Any(x => SharedSteam.IsManagement(x.Slug)))
-            {
-                Console.WriteLine("Making the bottle for Steam itself ('steam')…");
-                var created = await service.CreateAsync("Steam", SharedSteam.ManagementRecipe, c.Cancel);
-                if (created.Status != BottleStatus.Ready) throw new BottleException($"The Steam bottle is {created.Status}, not ready. See:  gamey bottle show {created.Slug}");
-            }
-            b = service.Get(SharedSteam.ManagementBottle);
+            if (!service.List().Any(x => SharedSteam.IsManagement(x.Slug))) Console.WriteLine("Making the bottle for Steam itself ('steam')…");
+            b = await SharedSteam.EnsureManagementAsync(service, null, Console.WriteLine, c.Cancel);
         }
         else b = SharedSteam.BottleToOpen(h, service.List(), bottle)!;
         if (SharedSteam.NeedsInstall(h))

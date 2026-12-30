@@ -102,6 +102,60 @@ public sealed class SteamManagementBottleTests : IDisposable
     }
 }
 
+public sealed class SteamBottleFollowsTheRecipesTests : BottleTestBase
+{
+    private const string Old = "4.0-beta3", New = "4.0-beta4";
+    private string RuntimeOf(string slug) => Service().Get(slug).Config.Settings.Runtimes.Single(r => r.Name == "d3dmetal").Version;
+
+    /// <summary>The Steam bottle as a Mac has it that made it while the recipes still used beta 3.</summary>
+    private async Task MakeWithTheOldVersion(bool imported)
+    {
+        var metal = Path.Combine(Recipes, "features", "metal.yml");
+        var now = File.ReadAllText(metal);
+        Assert.Contains(New, now);
+        File.WriteAllText(metal, now.Replace(New, Old));
+        if (imported) ImportRuntime("d3dmetal", Old);
+        var b = await Service().CreateAsync("Steam", SharedSteam.ManagementRecipe);
+        Assert.Equal((imported ? BottleStatus.Ready : BottleStatus.NeedsRuntime, Old), (b.Status, RuntimeOf("steam")));
+        File.WriteAllText(metal, now);   // the recipes were updated
+    }
+
+    [Fact]
+    public async Task An_unfinished_Steam_bottle_does_not_go_on_asking_for_a_version_Apple_took_down()
+    {
+        await MakeWithTheOldVersion(imported: false);
+        var b = await SharedSteam.EnsureManagementAsync(Service());
+        Assert.Equal((BottleStatus.Ready, New), (b.Status, RuntimeOf("steam")));
+    }
+
+    [Fact]
+    public async Task A_ready_Steam_bottle_takes_newer_recipes_in_when_it_is_opened()
+    {
+        await MakeWithTheOldVersion(imported: true);
+        var b = await SharedSteam.EnsureManagementAsync(Service());
+        Assert.Equal((BottleStatus.Ready, New), (b.Status, RuntimeOf("steam")));
+        Assert.False(Service().CanApplyRecipeNow("steam"));   // once
+    }
+
+    [Fact]
+    public async Task A_ready_Steam_bottle_stays_as_it_is_while_the_new_files_are_missing()
+    {
+        await MakeWithTheOldVersion(imported: true);
+        RemoveRuntime("d3dmetal", New);
+        var b = await SharedSteam.EnsureManagementAsync(Service());
+        Assert.Equal((BottleStatus.Ready, Old), (b.Status, RuntimeOf("steam")));
+    }
+
+    [Fact]
+    public async Task A_running_Steam_is_not_changed()
+    {
+        await MakeWithTheOldVersion(imported: true);
+        SharedSteam.Acquire(Home, "steam");
+        await SharedSteam.EnsureManagementAsync(Service());
+        Assert.Equal(Old, RuntimeOf("steam"));
+    }
+}
+
 public sealed class SteamLoginStateTests
 {
     private const string UserReg = """
