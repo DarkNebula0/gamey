@@ -1,0 +1,14 @@
+# ─────────────────────────────────────────────────────────────
+#  Strinova
+# ─────────────────────────────────────────────────────────────
+name: Strinova
+description: Free anime third-person team shooter. Needs a Steam account.
+author: Gamey
+kind: game
+protocol: 1
+wip: "the tutorial runs, but DLSS through MetalFX and full matches are not play-tested yet."
+
+installs:
+  - name: Steam
+    recipe: strinova-steam
+    description: Through the one Steam all Steam games share.
