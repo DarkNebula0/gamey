@@ -6,7 +6,6 @@ description: Capcom's sci-fi action game. Needs a Steam account that owns it.
 author: Gamey
 kind: game
 protocol: 1
-wip: "it runs, but is still being tuned."
 
 installs:
   - name: Steam

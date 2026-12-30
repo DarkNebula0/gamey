@@ -8,8 +8,8 @@ author: Gamey
 kind: lock
 protocol: 1
 recipe: hogwarts-legacy-steam
-tested: "2026-12-29"
-note: "Tested on D3DMetal 4.0 beta 4 through Overwatch 2 (DirectX 12), Petit Planet and Arknights: Endfield (DirectX 11), all played without issues"
+tested: "2026-12-30"
+note: "Started on an M3 Max with D3DMetal 4.0 beta 4, Metal HUD says Direct (direct-display bgr10); short test, Steam overlay on"
 engine: "cx-wine-26.3 f469a386"
 
 runtimes:
@@ -26,6 +26,10 @@ features:
   - feature: dbghelp-dwarf-fix
     version: 1.0
     hash: 01b1ee2f4853
+  - feature: direct-display
+    version: 1.0
+    hash: be89a7382376
+    options: [bgr10]
   - feature: game-arguments
     version: 1.0
     hash: 0a66fa921073

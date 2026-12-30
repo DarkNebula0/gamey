@@ -32,3 +32,6 @@ uses:
   - feature: object-directory-fix
   - feature: msync-fixes
   - feature: command-q
+  - feature: direct-display
+    options:
+      - bgr10
