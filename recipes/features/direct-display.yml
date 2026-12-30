@@ -1,0 +1,294 @@
+# ─────────────────────────────────────────────────────────────
+#  Direct display
+#  Lets macOS show a full-screen game without the compositor ("Direct" instead of "Composited" in the Metal HUD).
+#  Leave it out of games with anti-cheat (Counter-Strike 2): it loads a library into the game. Why a game stays composited: debug tag direct-display-log.
+# ─────────────────────────────────────────────────────────────
+name: Direct display
+description: Helps macOS show a full-screen game directly instead of through the compositor, for less delay.
+author: Gamey
+kind: feature
+protocol: 1
+version: 1
+scope: generic
+
+native:
+  - name: direct-display
+    arch: x86_64
+    source: |
+      // Gamey: direct display (feature direct-display).
+      // macOS sends a full-screen game's Metal layer straight to the screen ("Direct" in the Metal HUD) only under some
+      // conditions. While a Metal view covers a window that covers its screen, this meets the ones Wine or the game miss:
+      //   the layer must be marked opaque (measured on an M3 Max: status 0x...0002 without it);
+      //   parent layers must not paint: the frame's background and Wine's old window image (needed on an M1 Max, not on an
+      //   M3 or M5 Max; invisible under the opaque game, and given back when the game no longer covers the window);
+      //   a 16-bit float (HDR) layer must be framebufferOnly under Rosetta (0xc0017 without it), only if asked for.
+      //   the pixel format must not be RGB10A2 (0x900070017 on an M3 Max, also in Monster Hunter Rise); BGR10A2 has the
+      //   same precision and goes direct, so the layer gets that one from the start, only if asked for.
+      // Everything but the pixel format runs on the main thread, twice a second.
+      // GAMEY_DIRECT_DISPLAY: "clear", or "watch" = change nothing. Unset = do nothing.
+      // GAMEY_DIRECT_DISPLAY_FRAMEBUFFER_ONLY: "1" = also set framebufferOnly; wrong for a game that copies into its picture.
+      // GAMEY_DIRECT_DISPLAY_BGR10: "1" = layers that ask for RGB10A2 get BGR10A2; whoever draws must follow the layer's format.
+      // GAMEY_DIRECT_DISPLAY_LOG: path prefix of a log; the process id and ".log" are appended.
+      // GAMEY_DIRECT_DISPLAY_HOLD: seconds to only watch before clearing, so one log shows before and after.
+      #include <dispatch/dispatch.h>
+      #include <dlfcn.h>
+      #include <mach-o/dyld.h>
+      #include <stdarg.h>
+      #include <stdio.h>
+      #include <stdlib.h>
+      #include <string.h>
+      #include <time.h>
+      #include <unistd.h>
+
+      typedef void *id;
+      typedef void *SEL;
+      typedef struct { double x, y, w, h; } Rect;      // CGRect
+
+      // Libraries are built without extra linker flags, so the Objective-C runtime is looked up.
+      static id (*getClass)(const char *);
+      static SEL (*sel)(const char *);
+      static const char *(*className)(id);
+      static void *(*poolPush)(void);
+      static void (*poolPop)(void *);
+      static void *msg, *msgStret;
+
+      static int clearing, framebufferOnly, bgr10;
+      static double hold;
+      static char logpath[1024];
+      static FILE *logfile;
+
+      static id get(id o, const char *s) { return o ? ((id (*)(id, SEL))msg)(o, sel(s)) : 0; }
+      static id at(id o, long i) { return ((id (*)(id, SEL, long))msg)(o, sel("objectAtIndex:"), i); }
+      static long num(id o, const char *s) { return o ? ((long (*)(id, SEL))msg)(o, sel(s)) : 0; }
+      static int yes(id o, const char *s) { return o ? ((signed char (*)(id, SEL))msg)(o, sel(s)) != 0 : 0; }
+      static void set(id o, const char *s, id v) { ((void (*)(id, SEL, id))msg)(o, sel(s), v); }
+      static void setFlag(id o, const char *s, int v) { ((void (*)(id, SEL, signed char))msg)(o, sel(s), (signed char)v); }
+      static int isA(id o, const char *c)
+      {
+          id cls = getClass(c);
+          return o && cls && ((signed char (*)(id, SEL, id))msg)(o, sel("isKindOfClass:"), cls);
+      }
+      static int responds(id o, const char *s) { return o && ((signed char (*)(id, SEL, SEL))msg)(o, sel("respondsToSelector:"), sel(s)); }
+      #if defined(__x86_64__)
+      static Rect rect(id o, const char *s) { return ((Rect (*)(id, SEL))msgStret)(o, sel(s)); }
+      static Rect inWindow(id v, Rect r) { return ((Rect (*)(id, SEL, Rect, id))msgStret)(v, sel("convertRect:toView:"), r, 0); }
+      #else
+      static Rect rect(id o, const char *s) { return ((Rect (*)(id, SEL))msg)(o, sel(s)); }
+      static Rect inWindow(id v, Rect r) { return ((Rect (*)(id, SEL, Rect, id))msg)(v, sel("convertRect:toView:"), r, 0); }
+      #endif
+
+      static double now(void) { return clock_gettime_nsec_np(CLOCK_UPTIME_RAW) / 1e9; }
+
+      __attribute__((format(printf, 1, 2))) static void say(const char *f, ...)
+      {
+          if (!*logpath) return;
+          if (!logfile && !(logfile = fopen(logpath, "a"))) { *logpath = 0; return; }
+          char t[16]; time_t s = time(0); struct tm tm;
+          strftime(t, sizeof t, "%H:%M:%S", localtime_r(&s, &tm));
+          fprintf(logfile, "%s ", t);
+          va_list a; va_start(a, f); vfprintf(logfile, f, a); va_end(a);
+          fputc('\n', logfile); fflush(logfile);
+      }
+
+      // The slack only absorbs rounding: far less than a pixel, so no visible strip counts as covered.
+      static int covers(Rect in, Rect out)
+      {
+          const double e = 1.0 / 64;
+          return out.w > 0 && out.h > 0 && in.x <= out.x + e && in.y <= out.y + e
+              && in.x + in.w >= out.x + out.w - e && in.y + in.h >= out.y + out.h - e;
+      }
+
+      // The visible Metal view that covers the whole window, or 0.
+      static id coveringView(id view, Rect whole, int depth)
+      {
+          if (!view || depth > 12 || yes(view, "isHidden")) return 0;
+          id layer = get(view, "layer");
+          if (isA(layer, "CAMetalLayer") && covers(inWindow(view, rect(view, "visibleRect")), whole)) return view;
+          id subs = get(view, "subviews");
+          for (long i = num(subs, "count") - 1; i >= 0; i--)
+          {
+              id found = coveringView(at(subs, i), whole, depth + 1);
+              if (found) return found;
+          }
+          return 0;
+      }
+
+      static void logTree(id layer, int depth)
+      {
+          if (!layer || depth > 12) return;
+          Rect f = rect(layer, "frame");
+          say("  %*s%s %.0fx%.0f at %.0f,%.0f%s%s%s%s%s", depth * 2, "", className(layer), f.w, f.h, f.x, f.y,
+              yes(layer, "isOpaque") ? " opaque" : "", yes(layer, "isHidden") ? " hidden" : "",
+              get(layer, "backgroundColor") ? " BACKGROUND" : "", !isA(layer, "CAMetalLayer") && get(layer, "contents") ? " IMAGE" : "",
+              get(layer, "mask") ? " MASK" : "");
+          id subs = get(layer, "sublayers");
+          for (long i = 0, n = num(subs, "count"); i < n; i++) logTree(at(subs, i), depth + 1);
+      }
+
+      static id cleared;                // the window whose layers were cleared; compared, only used while it is in the list
+      static long lastStatus = -2;
+      static int lastActive = -1, loggedWindow, loggedClear, uncovered;
+      static double since;
+
+      static void giveBack(id window)
+      {
+          set(window, "setBackgroundColor:", get(window, "backgroundColor"));
+          setFlag(get(window, "contentView"), "setNeedsDisplay:", 1);      // Wine puts its window image back
+          say("window no longer covered: its background and image are back");
+      }
+
+      static void check(id app)
+      {
+          id windows = get(app, "windows"), game = 0, metal = 0, old = 0, bare = 0;
+          for (long i = 0, n = num(windows, "count"); i < n; i++)
+          {
+              id w = at(windows, i), content, frame, screen;
+              if (w == cleared) old = w;
+              if (game || !yes(w, "isVisible") || !(screen = get(w, "screen"))) continue;
+              if (!covers(rect(w, "frame"), rect(screen, "frame"))) continue;
+              if (!isA(content = get(w, "contentView"), "WineContentView") || !(frame = get(content, "superview"))) continue;
+              if ((metal = coveringView(content, inWindow(frame, rect(frame, "bounds")), 0))) game = w;
+              else bare = frame;
+          }
+          if (cleared && cleared != game) { if (old) giveBack(old); cleared = 0; }
+          if (!game)
+          {
+              // a full-screen window whose picture isn't a Metal view that fills it (letterboxed, or drawn by another process)
+              if (bare && ++uncovered == 20) { say("full-screen window without a Metal view that fills it:"); logTree(get(bare, "layer"), 0); }
+              since = 0; lastStatus = -2; return;
+          }
+          if (!since) since = now();
+
+          id content = get(game, "contentView"), contentLayer = get(content, "layer");
+          id frameLayer = get(get(content, "superview"), "layer"), layer = get(metal, "layer");
+          if (*logpath)
+          {
+              long st = responds(layer, "displayCompositingInternalStatus") ? num(layer, "displayCompositingInternalStatus") : -1;
+              int active = yes(app, "isActive");
+              if (!loggedWindow)
+              {
+                  loggedWindow = 1;
+                  say("game window: level %ld, opaque %d, style 0x%lx; Metal layer: pixel format %ld, framebufferOnly %d, displaySync %d, opaque %d, HDR %d",
+                      num(game, "level"), yes(game, "isOpaque"), num(game, "styleMask"), num(layer, "pixelFormat"),
+                      yes(layer, "framebufferOnly"), yes(layer, "displaySyncEnabled"),
+                      yes(layer, "isOpaque"), yes(layer, "wantsExtendedDynamicRangeContent"));
+                  logTree(frameLayer, 0);
+              }
+              if (st != lastStatus || active != lastActive)
+                  say("%s (status 0x%lx), game %s; frame background %s, window image %s", st == 0 ? "DIRECT" : st == -1 ? "unknown" : "COMPOSITED",
+                      st, active ? "in front" : "in the background", get(frameLayer, "backgroundColor") ? "painted" : "clear",
+                      get(contentLayer, "contents") ? "painted" : "clear");
+              lastStatus = st; lastActive = active;
+          }
+          if (!clearing || now() - since < hold) return;
+          if (!yes(layer, "isOpaque")) { setFlag(layer, "setOpaque:", 1); say("Metal layer marked opaque"); }
+          if (framebufferOnly && !yes(layer, "framebufferOnly")) { setFlag(layer, "setFramebufferOnly:", 1); say("Metal layer set to framebufferOnly"); }
+          int bg = get(frameLayer, "backgroundColor") != 0, image = get(contentLayer, "contents") != 0;
+          if (!bg && !image) return;
+          if (bg) set(frameLayer, "setBackgroundColor:", 0);
+          if (image) set(contentLayer, "setContents:", 0);
+          cleared = game;
+          if (loggedClear++ < 20) say("cleared%s%s", bg ? " [frame background]" : "", image ? " [window image]" : "");
+      }
+
+      static void tick(void *unused)
+      {
+          id *app = dlsym(RTLD_DEFAULT, "NSApp");
+          if (!app || !*app) return;
+          void *pool = poolPush();
+          check(*app);
+          poolPop(pool);
+      }
+
+      enum { RGB10A2 = 90, BGR10A2 = 94 };             // MTLPixelFormat
+      static void (*setPixelFormat)(id, SEL, unsigned long);
+      static void bgrPixelFormat(id layer, SEL s, unsigned long format)
+      {
+          if (format == RGB10A2) { format = BGR10A2; say("Metal layer asked for RGB10A2, gets BGR10A2"); }
+          setPixelFormat(layer, s, format);
+      }
+
+      static void swapFormat(void)
+      {
+          id cls = getClass("CAMetalLayer");
+          if (!bgr10 || setPixelFormat || !cls) return;
+          id (*method)(id, SEL) = dlsym(RTLD_DEFAULT, "class_getInstanceMethod");
+          void *(*imp)(id) = dlsym(RTLD_DEFAULT, "method_getImplementation");
+          void *(*replace)(id, void *) = dlsym(RTLD_DEFAULT, "method_setImplementation");
+          id m = method && imp && replace ? method(cls, sel("setPixelFormat:")) : 0;
+          if (!m) return;
+          setPixelFormat = (void (*)(id, SEL, unsigned long))imp(m);   // first: another thread may call it right away
+          replace(m, (void *)bgrPixelFormat);
+      }
+
+      static void start(void *unused)
+      {
+          static dispatch_source_t timer;
+          swapFormat();
+          if (timer) return;
+          timer = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, dispatch_get_main_queue());
+          dispatch_source_set_timer(timer, dispatch_time(DISPATCH_TIME_NOW, 0), NSEC_PER_SEC / 2, NSEC_PER_SEC / 10);
+          dispatch_source_set_event_handler_f(timer, tick);
+          dispatch_resume(timer);
+      }
+
+      // Only processes that load Wine's Mac driver have windows.
+      static void on_image(const struct mach_header *mh, intptr_t slide)
+      {
+          Dl_info i;
+          if (dladdr(mh, &i) && i.dli_fname && strstr(i.dli_fname, "/winemac.so"))
+          {
+              swapFormat();       // now, before the game makes its layer
+              dispatch_async_f(dispatch_get_main_queue(), 0, start);
+          }
+      }
+
+      __attribute__((constructor)) static void init(void)
+      {
+          const char *mode = getenv("GAMEY_DIRECT_DISPLAY"), *log = getenv("GAMEY_DIRECT_DISPLAY_LOG"), *h = getenv("GAMEY_DIRECT_DISPLAY_HOLD");
+          if (!mode || !*mode) return;
+          void *objc = dlopen("/usr/lib/libobjc.A.dylib", RTLD_LAZY);
+          if (!objc) return;
+          getClass = dlsym(objc, "objc_getClass"); sel = dlsym(objc, "sel_registerName"); className = dlsym(objc, "object_getClassName");
+          poolPush = dlsym(objc, "objc_autoreleasePoolPush"); poolPop = dlsym(objc, "objc_autoreleasePoolPop");
+          msg = dlsym(objc, "objc_msgSend"); msgStret = dlsym(objc, "objc_msgSend_stret");
+          if (!getClass || !sel || !className || !poolPush || !poolPop || !msg) return;
+      #if defined(__x86_64__)
+          if (!msgStret) return;
+      #endif
+          clearing = !strcmp(mode, "clear");
+          hold = h ? atof(h) : 0;
+          const char *f = getenv("GAMEY_DIRECT_DISPLAY_FRAMEBUFFER_ONLY");
+          framebufferOnly = f && !strcmp(f, "1");
+          const char *b = getenv("GAMEY_DIRECT_DISPLAY_BGR10");
+          bgr10 = clearing && b && !strcmp(b, "1");
+          if (log && *log) snprintf(logpath, sizeof logpath, "%s-%d.log", log, (int)getpid());
+          _dyld_register_func_for_add_image(on_image);
+      }
+
+environment:
+  DYLD_INSERT_LIBRARIES: "{native:direct-display}"
+  GAMEY_DIRECT_DISPLAY: "clear"
+
+options:
+  framebuffer-only:
+    description: Also marks the game's Metal layer as only drawn into (GAMEY_DIRECT_DISPLAY_FRAMEBUFFER_ONLY=1), which HDR games need under Rosetta. Can break the picture of a game that copies into it.
+    environment:
+      GAMEY_DIRECT_DISPLAY_FRAMEBUFFER_ONLY: "1"
+  bgr10:
+    description: Gives a game that shows its picture as RGB10A2 the equal BGR10A2 instead (GAMEY_DIRECT_DISPLAY_BGR10=1), because macOS always composites the first (Monster Hunter Rise). Wrong colours or no picture mean the game can't use it.
+    environment:
+      GAMEY_DIRECT_DISPLAY_BGR10: "1"
+
+debug:
+  direct-display-log:
+    description: Logs whether macOS shows the game directly or composited (with its status code) and the window's layers; changes nothing for the first 20 seconds, to compare.
+    kind: log
+    environment:
+      GAMEY_DIRECT_DISPLAY_LOG: "{bottle}/logs/direct-display"
+      GAMEY_DIRECT_DISPLAY_HOLD: "20"
+  direct-display-watch:
+    description: For one run, the feature changes nothing (GAMEY_DIRECT_DISPLAY=watch), to compare.
+    kind: flag
+    environment:
+      GAMEY_DIRECT_DISPLAY: "watch"
