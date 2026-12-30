@@ -77,11 +77,11 @@ public class SampleRecipeTests
     {
         var file = Path.Combine(RecipesRoot(), "dmc5-steam.yml");
         var resolver = new RecipeResolver(RecipesRoot());
-        Assert.Equal("{native:d3dm-pso-shim}:{native:direct-display}", resolver.Resolve(File.ReadAllText(file), file).Get("environment.DYLD_INSERT_LIBRARIES"));
+        Assert.Equal("{native:d3dm-pso-shim}:/{native:direct-display}", resolver.Resolve(File.ReadAllText(file), file).Get("environment.DYLD_INSERT_LIBRARIES"));
 
         var r = resolver.Resolve(File.ReadAllText(file), file, [new FeatureUse { Name = "controller", Options = ["ds4"] }]);
         Assert.False(r.HasErrors);
-        const string both = "{native:d3dm-pso-shim}:{native:direct-display}:{bottle}/nokcandu/nokcandu-rawmouse.dylib";
+        const string both = "{native:d3dm-pso-shim}:/{native:direct-display}:{bottle}/nokcandu/nokcandu-rawmouse.dylib";
         var s = Gamey.Core.Bottles.BottleSettings.From(r);
         Assert.Equal(both, s.Environment["DYLD_INSERT_LIBRARIES"]);
         Assert.Equal(both, s.Registry[@"HKCU\Environment"]["DYLD_INSERT_LIBRARIES"].Data);

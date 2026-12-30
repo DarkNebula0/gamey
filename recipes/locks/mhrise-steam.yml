@@ -27,7 +27,7 @@ features:
     hash: 01b1ee2f4853
   - feature: direct-display
     version: 1.0
-    hash: be89a7382376
+    hash: d3de2030bf46
     options: [bgr10]
   - feature: game-arguments
     version: 1.0

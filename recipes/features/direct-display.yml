@@ -267,7 +267,8 @@ native:
       }
 
 environment:
-  DYLD_INSERT_LIBRARIES: "{native:direct-display}"
+  # The slash is for Gamey 1.0.5 and older: they drop the second of two values that start with "{native" (//path is the same path).
+  DYLD_INSERT_LIBRARIES: "/{native:direct-display}"
   GAMEY_DIRECT_DISPLAY: "clear"
 
 options:
