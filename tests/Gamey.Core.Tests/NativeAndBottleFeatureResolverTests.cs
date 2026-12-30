@@ -68,6 +68,16 @@ public class NativeAndBottleFeatureResolverTests : IDisposable
     }
 
     [Fact]
+    public void Two_built_libraries_both_stay_whole()
+    {
+        Write("features/one.yml", "name: one\nkind: feature\nnative:\n  - name: one-lib\n    source: int a;\nenvironment:\n  DYLD_INSERT_LIBRARIES: \"{native:one-lib}\"\n");
+        Write("features/two.yml", "name: two\nkind: feature\nnative:\n  - name: two-lib\n    source: int b;\nenvironment:\n  DYLD_INSERT_LIBRARIES: \"{native:two-lib}\"\n");
+        Write("game.yml", "name: game\nuses:\n  - feature: one\n  - feature: two\n");
+        var r = Run("game.yml");
+        Assert.Equal("{native:one-lib}:{native:two-lib}", r.Get("environment.DYLD_INSERT_LIBRARIES"));
+    }
+
+    [Fact]
     public void A_windows_program_is_collected_under_the_file_name_it_asks_for()
     {
         Write("features/stub.yml", "name: stub\nkind: feature\nnative:\n  - name: steam\n    output: exe\n    file: steam.exe\n    source: |\n      int main(void) { return 0; }\n");

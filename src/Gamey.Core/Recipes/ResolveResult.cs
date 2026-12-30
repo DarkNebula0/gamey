@@ -17,9 +17,9 @@ public sealed record EffectiveEntry(string Path, IReadOnlyList<SourcedValue> Val
     public static readonly IReadOnlySet<string> JoinedPaths = new HashSet<string> { "environment.DYLD_INSERT_LIBRARIES" };
 
     public SourcedValue Last => Values[^1];
-    /// <summary>The value that counts: the last one, or all of them (first come, first loaded, no repeats) for <see cref="JoinedPaths"/>.</summary>
+    /// <summary>The value that counts: the last one, or all of them (first come, first loaded, no repeats) for <see cref="JoinedPaths"/>. The colon inside {native:name} doesn't separate.</summary>
     public string Text => JoinedPaths.Contains(Path)
-        ? string.Join(':', Values.SelectMany(v => v.Text.Split(':', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)).Distinct())
+        ? string.Join(':', Values.SelectMany(v => System.Text.RegularExpressions.Regex.Split(v.Text, @":(?![^{}]*\})").Select(p => p.Trim()).Where(p => p.Length > 0)).Distinct())
         : Last.Text;
 }
 
