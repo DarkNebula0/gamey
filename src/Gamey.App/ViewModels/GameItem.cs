@@ -25,8 +25,9 @@ public enum Stage
 public sealed record SetupState(string Store, string Recipe, string Description, IReadOnlyList<Bottle> Bottles, Bottle? Bottle, bool Steam, string? SteamAppId, SteamApp? SteamApp, Stage Stage, bool NewerRecipe, ControllerState? Controller = null,
     bool Mac = false, string? StoreAppId = null, string? MacAppId = null)
 {
-    /// <summary>A Mac game from the App Store: the person installs it there, Gamey notices.</summary>
-    public bool FromAppStore { get; init; }
+    /// <summary>A Mac game's store, "App Store" or "Steam": the person installs it there, Gamey notices. Null for all others.</summary>
+    public string? MacStore { get; init; }
+    public bool FromMacSteam => MacStore == "Steam";
     public string? Slug => Bottle?.Slug;
     /// <summary>What is still missing in this way to get the game, or "" when it is finished.</summary>
     public string Wip { get; init; } = "";
@@ -51,7 +52,7 @@ public sealed record SetupState(string Store, string Recipe, string Description,
             : BottleSetup.NeedsInstaller(bottle) ? Stage.Prepared : Stage.Ready;
         return new SetupState(s.Install.Name ?? recipe, recipe, s.Install.Description ?? "", mine, bottle, s.UsesSharedSteam, s.SteamAppId, s.SteamApp, stage, bottle is not null && Newer(ws, bottle),
             bottle is { Status: BottleStatus.Ready } && !s.IsMacOS ? ControllerOf(ws, bottle) : null,
-            s.IsMacOS, s.Store?.AppId, s.MacAppId) { FromAppStore = s.IsMacOS && s.Store?.Name == Stores.AppStore };
+            s.IsMacOS, s.Store?.AppId, s.MacAppId) { MacStore = !s.IsMacOS ? null : s.Store?.Name switch { Stores.AppStore => "App Store", Stores.Steam => "Steam", _ => null } };
     }
 
     /// <summary>The controller switch; null where there is no way to have one, also not with a newer version.</summary>
@@ -126,7 +127,7 @@ public sealed partial class GameItem : ObservableObject
     {
         Icon.Reset();
         if (pictures.Find(Id, "icon") is { } own) Icon.Use(own);
-        else Icon.Load(async () => await new IconCache(home).LoadAsync(Game.Icon, Game.IconSha256, Game.FilePath).ConfigureAwait(false) ?? pictures.OwnIcon(this, home));
+        else Icon.Load(async () => await new IconCache(home).LoadAsync(Game.Icon, Game.IconSha256, Game.FilePath).ConfigureAwait(false) ?? await pictures.OwnIconAsync(this, home).ConfigureAwait(false));
     }
 
     /// <summary>The setup the lists speak about: the furthest one.</summary>

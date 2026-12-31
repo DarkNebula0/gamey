@@ -17,7 +17,7 @@ public static class Library
     /// How one way of getting a game stands: its bottle (if any) and, for a setup on the shared Steam, the Steam app it
     /// starts (-applaunch) and whether Steam already has it downloaded.
     /// </summary>
-    /// <param name="MacAppId">The bundle id of a Mac game (platform macos); null for a Windows game.</param>
+    /// <param name="MacAppId">What a Mac game is looked for by (NativeApps.KeyOf): its bundle id or "steam:number"; null for a Windows game.</param>
     /// <param name="MacApp">That app, when it is installed.</param>
     public sealed record InstallState(GameInstall Install, Bottle? Bottle, bool UsesSharedSteam, string? SteamAppId, SteamApp? SteamApp,
         Recipes.StoreUse? Store = null, bool IsMacOS = false, string? MacAppId = null, Native.NativeApp? MacApp = null)
@@ -41,7 +41,7 @@ public static class Library
                 var r = resolver.Resolve(File.ReadAllText(file), file);
                 mac = r.IsMacOS;
                 store = r.Store;
-                macId = mac ? r.Get("launch.app") : null;
+                macId = mac ? Native.NativeApps.KeyOf(store?.Name, store?.AppId, r.Get("launch.app")) : null;
                 if (macId is not null) macApp = (macApps ?? Native.NativeApps.Shared).FindAsync(macId).GetAwaiter().GetResult();
                 steam = r.Features.Any(f => f.Name == SharedSteam.Feature);
                 var args = r.Effective.FirstOrDefault(e => e.Path == "launch.arguments")?.Values.Select(v => v.Text).ToList() ?? [];

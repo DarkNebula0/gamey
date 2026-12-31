@@ -59,7 +59,7 @@ public class MacGameTests : BottleTestBase
     [InlineData("6475033368", "abc", "isn't an id")]
     [InlineData("  app_id: \"6475033368\"\n", "", "needs its 'app_id'")]
     [InlineData("platform: macos\n", "", "has no games for platform: windows")]
-    [InlineData("name: app-store", "name: steam", "can't install a Mac app from Steam for Mac yet")]
+    [InlineData("name: app-store\n  app_id: \"6475033368\"", "name: battlenet", "can't install a Mac app from Battle.net yet")]
     [InlineData("  app: com.example.game\n", "  arguments: [-x]\n", "needs the app it starts")]
     [InlineData("com.example.game", "Game.app/x", "isn't a bundle id")]
     public void Mistakes_say_what_is_wrong(string from, string to, string message) =>
@@ -86,6 +86,56 @@ public class MacGameTests : BottleTestBase
 
     // ---------------------------------------------------------------- the app
 
+    [Fact]
+    public async Task A_steam_game_is_found_by_its_number_and_started_with_steam_open()
+    {
+        WriteRecipe("s", Good.Replace("name: app-store\n  app_id: \"6475033368\"", "name: steam\n  app_id: \"1289310\"").Replace("launch:\n  app: com.example.game\n", ""));
+        Assert.Empty(Resolve(File.ReadAllText(Path.Combine(Recipes, "s.yml"))).Diagnostics);
+        var service = Service(wineAvailable: false);
+        service.Apps = Fake();
+        await service.CreateAsync("s", "s");
+        Assert.Contains("page is open in your browser", await service.OpenStoreAsync("s"));      // no Steam for Mac here
+        Assert.Contains("open https://store.steampowered.com/about/", _ran);
+
+        // The game lies in a library on another drive and still has the bundle id its engine starts with.
+        var library = Path.Combine(Home, "other-drive");
+        var common = Path.Combine(library, "steamapps", "common", "Game Folder");
+        Directory.CreateDirectory(Path.Combine(SteamDir, "steamapps"));
+        Directory.CreateDirectory(Path.Combine(common, "g.app", "Contents", "MacOS"));
+        File.WriteAllText(Path.Combine(SteamDir, "steamapps", "libraryfolders.vdf"), $"\"libraryfolders\"\n{{\n\t\"1\"\n\t{{\n\t\t\"path\"\t\t\"{library}\"\n\t}}\n}}\n");
+        File.WriteAllText(Path.Combine(common, "g.app", "Contents", "Info.plist"), Plist("com.Company.ProductName"));
+        File.WriteAllText(Path.Combine(common, "g.app", "Contents", "MacOS", "Game"), "");
+        void Manifest(int flags) => File.WriteAllText(Path.Combine(library, "steamapps", "appmanifest_1289310.acf"), $"\"AppState\"\n{{\n\t\"appid\"\t\t\"1289310\"\n\t\"StateFlags\"\t\t\"{flags}\"\n\t\"installdir\"\t\t\"Game Folder\"\n}}\n");
+        Manifest(1026);
+        await Assert.ThrowsAsync<BottleException>(() => service.StartAsync("s"));                 // still downloading
+        Manifest(4);
+
+        _ps = "/Users/x/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/steam_osx\n";
+        await service.StartAsync("s");
+        Assert.Contains($"open -a {common}/g.app --env SteamAppId=1289310 --env SteamGameId=1289310", _ran);
+        Assert.DoesNotContain(_ran, r => r.StartsWith("open -g"));                                // Steam was open already
+
+        Assert.True(await service.RemoveAppAsync("s"));
+        Assert.Contains("open steam://uninstall/1289310", _ran);
+        Assert.True(Directory.Exists(common));                                                    // that is Steam's work
+    }
+
+    [Fact]
+    public async Task A_closed_steam_is_opened_first_and_waited_for()
+    {
+        Directory.CreateDirectory(Path.Combine(SteamDir, "logs"));
+        var log = Path.Combine(SteamDir, "logs", "connection_log.txt");
+        const string In = "[2026-12-31 16:16:59] [Logged On, 4, 7] [U:1:1] RecvMsgClientLogOnResponse() : processing complete\n";
+        File.WriteAllText(log, In);
+        var waiting = Fake().WithSteamAsync(TimeSpan.FromSeconds(20));
+        await Task.Delay(700);
+        Assert.Contains("open -g -b com.valvesoftware.steam", _ran);
+        Assert.False(waiting.IsCompleted);          // the old sign-in in the log doesn't count
+        File.AppendAllText(log, In);
+        await waiting.WaitAsync(TimeSpan.FromSeconds(5));
+    }
+
+    private string SteamDir => Path.Combine(Home, "mac-steam");
     private readonly List<string> _ran = [];
     private string _ps = "";
     private string Apps => Path.Combine(Home, "Applications");
@@ -93,6 +143,7 @@ public class MacGameTests : BottleTestBase
     private NativeApps Fake() => new()
     {
         Folders = [Apps],
+        Steam = new MacSteam { Dir = SteamDir },
         Run = (file, args, _) =>
         {
             _ran.Add(Path.GetFileName(file) + " " + string.Join(' ', args));
@@ -214,5 +265,14 @@ public class MacGameTests : BottleTestBase
         Assert.Equal("Waiting for its store", State());
         MakeApp();
         Assert.Equal("Ready", State());
+    }
+
+    [Fact]
+    public async Task Only_the_app_that_was_asked_for_goes_to_the_trash()
+    {
+        var app = (await Fake().FindAsync(Id)) ?? NativeApps.Read(MakeApp(), Id)!;
+        File.WriteAllText(Path.Combine(app.Path, "Contents", "Info.plist"), Plist("com.example.other"));   // another app took its place
+        await Assert.ThrowsAsync<BottleException>(() => Fake().TrashAsync(app));
+        Assert.DoesNotContain(_ran, r => r.StartsWith("osascript"));
     }
 }

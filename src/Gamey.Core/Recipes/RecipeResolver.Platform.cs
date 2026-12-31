@@ -59,7 +59,7 @@ public sealed partial class RecipeResolver
             if (!store.Platforms.Contains(res.Platform))
                 Error($"{store.Title} has no games for platform: {res.Platform}.", s.File, s.Line, $"It is for: {string.Join(", ", store.Platforms)}.");
             else if (!store.Ready.Contains(res.Platform))
-                Error($"This Gamey can't install {on} from {(store.Name == Stores.Steam ? "Steam for Mac" : store.Title)} yet.", s.File, s.Line, "It may come with an update of Gamey.");
+                Error($"This Gamey can't install {on} from {store.Title} yet.", s.File, s.Line, "It may come with an update of Gamey.");
             else if (store.Name == Stores.Steam && ctx.Merged.TryGetValue("launch.arguments", out var args)
                      && Bottles.SteamApps.AppIdOf(args.Values.Select(v => v.Text).ToList()) is { } started && started != s.Use.AppId)
                 Report(ctx, res.Tree, Severity.Warning, $"The store says Steam game {s.Use.AppId}, but {started} is started.", s.File, s.Line, "Both should be the same number.");
@@ -76,7 +76,8 @@ public sealed partial class RecipeResolver
             if (app is not null) Error("'launch.app' starts a Mac app, but this recipe is for a Windows game.", app.Last.File, app.Last.Line, "Use  program:  or add  platform: macos.");
             return;
         }
-        if (app is null) Error("A Mac game needs the app it starts.", ctx.Platform?.File ?? rootPath, ctx.Platform?.Line ?? 1, "Write it as:\n    launch:\n      app: com.example.game");
+        if (app is null && ctx.Store?.Use is { Name: Stores.Steam, AppId: not null }) { }   // Steam's number finds it
+        else if (app is null) Error("A Mac game needs the app it starts.", ctx.Platform?.File ?? rootPath, ctx.Platform?.Line ?? 1, "Write it as:\n    launch:\n      app: com.example.game");
         else if (!Native.NativeApps.IsBundleId(app.Last.Text)) Error($"'{app.Last.Text}' isn't a bundle id.", app.Last.File, app.Last.Line, "It looks like com.example.game  (mdls -name kMDItemCFBundleIdentifier /Applications/Game.app).");
 
         void No(string key, string file, int line) => Error($"'{key}' is for Windows games in Wine; this game is a Mac app.", file, line, "Remove it.");

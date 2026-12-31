@@ -31,14 +31,24 @@ public sealed partial class BottleService
 
     /// <summary>The bottle's Mac app, or null while it isn't installed (or for a Windows game).</summary>
     public async Task<NativeApp?> MacAppAsync(Bottle bottle, CancellationToken ct = default) =>
-        bottle.Config.Settings is { IsMacOS: true, Launch.App: { } id } ? await Apps.FindAsync(id, ct).ConfigureAwait(false) : null;
+        bottle.Config.Settings is { IsMacOS: true, MacAppKey: { } key } ? await Apps.FindAsync(key, ct).ConfigureAwait(false) : null;
 
-    /// <summary>Opens the page of the bottle's game in its store, where the person installs it.</summary>
-    public Task OpenStoreAsync(string slug, CancellationToken ct = default)
+    private static bool FromSteam(Bottle b) => b.Config.Settings is { IsMacOS: true, Store: Recipes.Stores.Steam, StoreAppId: not null };
+
+    /// <summary>Opens the bottle's game in its store, where the person installs it. Returns what to do now, in one sentence.</summary>
+    public async Task<string> OpenStoreAsync(string slug, CancellationToken ct = default)
     {
         var bottle = Get(slug);
-        return bottle.Config.Settings is { Store: Recipes.Stores.AppStore, StoreAppId: { } id } ? Apps.OpenAppStoreAsync(id, ct)
-            : throw new BottleException($"Gamey doesn't know where {bottle.Config.Name} is installed from.");
+        switch (bottle.Config.Settings)
+        {
+            case { Store: Recipes.Stores.AppStore, StoreAppId: { } id }:
+                await Apps.OpenAppStoreAsync(id, ct).ConfigureAwait(false);
+                return "The App Store shows the game. Click Get there.";
+            case { IsMacOS: true, Store: Recipes.Stores.Steam, StoreAppId: { } id }:
+                return await Apps.OpenSteamInstallAsync(id, ct).ConfigureAwait(false) ? "Steam asks to install the game. Click Install there."
+                    : "Steam for Mac isn't installed yet. Its page is open in your browser: install Steam, sign in, then try again.";
+            default: throw new BottleException($"Gamey doesn't know where {bottle.Config.Name} is installed from.");
+        }
     }
 
     private async Task<StartResult> StartMacAsync(Bottle bottle, string? program, IReadOnlyList<string>? arguments, RunOptions options, CancellationToken ct)
@@ -54,6 +64,12 @@ public sealed partial class BottleService
         if (!options.TryOptions.Any(o => o.EndsWith(":hud", StringComparison.Ordinal))) ApplyPerformanceDisplay(env, bottle.Config.PerformanceDisplay);
         foreach (var key in options.RemoveEnvironment) env.Remove(key);
         foreach (var (k, v) in options.ExtraEnvironment) env[k] = v;
+        if (FromSteam(bottle))
+        {
+            // Without its number a Steam game may close itself and have Steam start it again, without these settings.
+            env["SteamAppId"] = env["SteamGameId"] = settings.StoreAppId!;
+            await Apps.WithSteamAsync(ct: ct).ConfigureAwait(false);
+        }
         arguments ??= settings.Launch.ArgumentList;
 
         Directory.CreateDirectory(bottle.Layout.Logs);
@@ -63,8 +79,21 @@ public sealed partial class BottleService
         return new StartResult((await Apps.PidsAsync(app, ct).ConfigureAwait(false)).FirstOrDefault(), logFile, app.Path, arguments);
     }
 
-    private static string NotInstalled(Bottle b) => b.Config.Settings.Store == Recipes.Stores.AppStore
-        ? $"{b.Config.Name} isn't installed yet, or the App Store is still downloading it. Open its page with:  gamey store {b.Slug}"
+    /// <summary>
+    /// Gets rid of the bottle's Mac app: Steam asks to uninstall its games, any other app goes to the Trash. False: it wasn't installed.
+    /// </summary>
+    public async Task<bool> RemoveAppAsync(string slug, CancellationToken ct = default)
+    {
+        var bottle = Get(slug);
+        if (await MacAppAsync(bottle, ct).ConfigureAwait(false) is not { } app) return false;
+        await StopMacAsync(bottle, ct).ConfigureAwait(false);
+        if (FromSteam(bottle)) await Apps.OpenSteamUninstallAsync(bottle.Config.Settings.StoreAppId!, ct).ConfigureAwait(false);
+        else await Apps.TrashAsync(app, ct).ConfigureAwait(false);
+        return true;
+    }
+
+    private static string NotInstalled(Bottle b) => b.Config.Settings.Store is Recipes.Stores.AppStore or Recipes.Stores.Steam
+        ? $"{b.Config.Name} isn't installed yet, or {(FromSteam(b) ? "Steam" : "the App Store")} is still downloading it. Open its page with:  gamey store {b.Slug}"
         : $"{b.Config.Name} isn't installed on this Mac.";
 
     private async Task StopMacAsync(Bottle bottle, CancellationToken ct)

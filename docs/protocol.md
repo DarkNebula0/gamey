@@ -73,7 +73,7 @@ Child beats what it `uses`; maps merge per key; scalars are replaced. `setup`, `
 | `platform` | `store.name` | Meaning | `app_id` | This Gamey installs it |
 |---|---|---|---|---|
 | `windows` | `steam` | the shared Windows Steam in Wine | the Steam number, required | yes |
-| `macos` | `steam` | Steam for Mac | the Steam number, required | not yet (an error says so) |
+| `macos` | `steam` | Steam for Mac | the Steam number, required | yes: Steam asks, the person clicks Install |
 | `macos` | `app-store` | the Mac App Store | the number in the store address, required | yes: opens the page, the person clicks Get |
 | `windows` | `battlenet`, `hoyoplay`, `gryphlink` | that launcher in Wine | none | yes |
 | `macos` | `battlenet` | Battle.net for Mac | none | not yet |
@@ -82,8 +82,8 @@ Child beats what it `uses`; maps merge per key; scalars are replaced. `setup`, `
 - The stores are the rows of `Stores.All` (`src/Gamey.Core/Recipes/Stores.cs`). A new launcher starts with a row there; checks and editor follow. Names are the ones `scope: launcher:` uses.
 - `store` is optional. Without it, Steam is recognised by the `steam-client` feature and `-applaunch <id>`, as before.
 - `store` describes; it brings no feature. A Windows Steam recipe still uses `steam-client` and starts Steam with `-applaunch`. If the two numbers differ, that is a warning.
-- **`platform: macos`** needs `launch.app`: the app's bundle id (`com.example.game`). Errors there, because they belong to Wine: `engine`, `game_program`, `wine`, `registry`, `dll_overrides`, `files`, `processes`, `shader_warmup`, `setup`, `launch.program`, runtimes and `DYLD_…` settings (Gamey loads nothing into a Mac app). `environment` and `launch.arguments` work.
-- A Mac game's bottle holds only settings and logs. The app belongs to its store: Gamey never moves, changes or deletes it, and Stop asks it to quit.
+- **`platform: macos`** needs `launch.app`: the app's bundle id (`com.example.game`). Games with `store: steam` leave it out: Gamey finds them by `app_id` in Steam's library, because many still have the placeholder id of their game engine. With it, `launch.app` picks one app when a game has several. Errors there, because they belong to Wine: `engine`, `game_program`, `wine`, `registry`, `dll_overrides`, `files`, `processes`, `shader_warmup`, `setup`, `launch.program`, runtimes and `DYLD_…` settings (Gamey loads nothing into a Mac app). `environment` and `launch.arguments` work.
+- A Mac game's bottle holds only settings and logs. The app belongs to its store: Gamey never changes it, and Stop asks it to quit. Removing the game leaves the app alone, unless the person ticks the box that moves it to the Trash (for Steam games: that has Steam uninstall it).
 
 ## 4. Kind `feature`
 

@@ -125,7 +125,7 @@ public static class KeyHints
         ["store"] = "Where the game comes from: name (steam, app-store, battlenet, …) and, where the store has one, the game's app_id there. With platform it is exact: steam on windows is the shared Steam in Wine, steam on macos is Steam for Mac.",
         ["store.name"] = "The store or launcher the game comes from.",
         ["store.app_id"] = "The game's id in that store, in quotes: the number in its Steam or App Store address.",
-        ["launch.app"] = "For platform: macos: the bundle id of the Mac app to start, e.g. com.example.game.",
+        ["launch.app"] = "For platform: macos: the bundle id of the Mac app to start, e.g. com.example.game. Leave it out for Steam games: Gamey finds them by their app_id.",
         ["game_program"] = "The file name of the game's own program (e.g. Overwatch.exe). Features that treat the game specially (Game Mode, mouselook) use it as {game_program}.",
         ["shader_warmup"] = "Lets Gamey compile the game's shaders before it starts, so the first time something new appears on screen it doesn't stutter. Says where the game keeps its shader assets (data), how its version is told (version) and how many threads to use (jobs). Needs the shader-warmup feature.",
         ["game_engine"] = "The game engine the game is made with (unity, unreal, …). Features whose scope names another engine get a warning.",

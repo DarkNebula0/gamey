@@ -51,6 +51,8 @@ public sealed class BottleSettings
     /// <summary>The store the game comes from and its id there (`store:`).</summary>
     public string? Store { get; set; }
     public string? StoreAppId { get; set; }
+    /// <summary>How the Mac app is looked for (see NativeApps.KeyOf).</summary>
+    [YamlDotNet.Serialization.YamlIgnore] public string? MacAppKey => IsMacOS ? Gamey.Core.Native.NativeApps.KeyOf(Store, StoreAppId, Launch.App) : null;
     public WineSettings Wine { get; set; } = new();
     public Dictionary<string, string> Environment { get; set; } = new();
     /// <summary>Destination path (placeholders allowed, inside the bottle) → text, written before each start. See <see cref="RecipeFiles"/>.</summary>

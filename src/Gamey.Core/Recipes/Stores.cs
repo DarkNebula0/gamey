@@ -34,7 +34,7 @@ public static class Stores
 
     public static readonly IReadOnlyList<Store> All =
     [
-        new(Steam, "Steam", "Steam: the shared Windows Steam, or Steam for Mac with platform: macos", [Platforms.Windows, Platforms.MacOS], Win, "^[0-9]{1,12}$", NeedsId: true),
+        new(Steam, "Steam", "Steam: the shared Windows Steam, or Steam for Mac with platform: macos", [Platforms.Windows, Platforms.MacOS], [Platforms.Windows, Platforms.MacOS], "^[0-9]{1,12}$", NeedsId: true),
         new(AppStore, "Mac App Store", "Apple's Mac App Store (platform: macos)", Mac, Mac, "^[0-9]{6,12}$", NeedsId: true),
         new("battlenet", "Battle.net", "Blizzard's launcher", [Platforms.Windows, Platforms.MacOS], Win),
         new("hoyoplay", "HoYoPlay", "HoYoverse's launcher", Win, Win),

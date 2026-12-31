@@ -26,7 +26,7 @@ public static class RunningBottles
     {
         var on = new List<string>();
         foreach (var b in bottles)
-            if (b.Config.Settings.Launch.App is { } id && await apps.FindAsync(id, ct).ConfigureAwait(false) is { } app
+            if (b.Config.Settings.MacAppKey is { } id && await apps.FindAsync(id, ct).ConfigureAwait(false) is { } app
                 && (await apps.PidsAsync(app, ct).ConfigureAwait(false)).Count > 0) on.Add(b.Slug);
         return on;
     }

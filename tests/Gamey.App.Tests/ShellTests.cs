@@ -81,10 +81,11 @@ public class ShellTests : AppTestBase
         var before = NativeApps.Shared;
         var ran = new List<string>();
         var apps = Path.Combine(Home, "Applications");
+        var finderWorks = false;
         NativeApps.Shared = new NativeApps
         {
             Folders = [apps],
-            Run = (file, args, _) => { lock (ran) ran.Add(Path.GetFileName(file) + " " + string.Join(' ', args)); return Task.FromResult(new ProcResult(0, "", "")); },
+            Run = (file, args, _) => { if (finderWorks && file.EndsWith("osascript")) Directory.Delete(args[^1], true); lock (ran) ran.Add(Path.GetFileName(file) + " " + string.Join(' ', args)); return Task.FromResult(new ProcResult(0, file.EndsWith("du") ? "24117248\t" : "", "")); },
         };
         try
         {
@@ -112,6 +113,27 @@ public class ShellTests : AppTestBase
             Assert.Empty(Wine.Commands);
             shell.AskRemove([Game(shell, "wuthering-waves")]);
             Assert.Contains("only Gamey’s settings", shell.Removing!.Text);
+            Assert.Equal((true, false), (shell.Removing.HasApps, shell.Removing.RemoveApps));   // the app goes only when asked
+            var window = new MainWindow { DataContext = shell, Width = 900, Height = 600 };
+            window.Show();
+            Dispatcher.UIThread.RunJobs();
+            using (var frame = window.CaptureRenderedFrame()!) if (Environment.GetEnvironmentVariable("GAMEY_SHOTS") is { Length: > 0 } dir) frame.Save(Path.Combine(dir, "remove-mac.png"), new Avalonia.Media.Imaging.PngBitmapEncoderOptions());
+            Look.Check(window, "remove a Mac game");
+            window.Close();
+            shell.Removing.RemoveApps = true;
+            shell.Removing.RemoveCommand.Execute(null);      // this Finder does nothing: the game stays and Finder shows the app
+            await Until(() => shell.Removing is null && shell.Problem.Length > 0);
+            Assert.Contains("drag it to the Trash", shell.Problem);
+            lock (ran) Assert.Contains(ran, r => r.StartsWith("open -R ") && r.EndsWith("W.app"));
+            Assert.Single(Service().List());
+
+            finderWorks = true;
+            shell.AskRemove([Game(shell, "wuthering-waves")]);
+            shell.Removing!.RemoveApps = true;
+            shell.Removing.RemoveCommand.Execute(null);
+            await Until(() => shell.Removing is null && shell.Notice.Contains("Empty the Trash"));
+            Assert.Empty(Service().List());
+            Assert.False(Directory.Exists(Path.Combine(apps, "W.app")));
         }
         finally { NativeApps.Shared = before; }
     });
@@ -453,6 +475,45 @@ public class ShellTests : AppTestBase
         Assert.StartsWith("NOT REALLY PLAYABLE", shell.Game.Wip);
     });
 
+    [Fact]
+    public Task The_steam_page_shows_both_steams_and_every_download_can_go() => HeadlessApp.Run(async () =>
+    {
+        SignIntoSteam();
+        Download("504230", "Celeste", 1_164_000_000);
+        MacDownload("1289310", "Helltaker", 349_000_000);
+        MacDownload("999", "Another", 5_000_000);
+        await Service().CreateAsync("Hell", "helltaker-steam-mac", game: "helltaker");
+        var shell = Shell();
+        await shell.RefreshAsync();
+        shell.Open(Page.Steam);
+
+        // a Windows game without a recipe: Gamey asks, then deletes
+        Assert.Equal("Celeste", Assert.Single(shell.Steam.Games).Name);
+        shell.Steam.Games[0].Remove.Execute(null);
+        Assert.Equal(("Delete Celeste?", true, "Delete"), (shell.Removing!.Title, shell.Removing.CanRemove, shell.Removing.Yes));
+        shell.Removing.RemoveCommand.Execute(null);
+        await Until(() => shell.Removing is null && shell.Steam.Games.Count == 0);
+        Assert.False(Directory.Exists(Path.Combine(SharedSteam.Dir(Home), "steamapps", "common", "Celeste")));
+
+        shell.Steam.Which[1].Pick.Execute(null);
+        Assert.Equal(("Steam for Mac", "Signed in", "Open Steam"), (shell.Steam.Title, shell.Steam.State, shell.Steam.Action));
+        Assert.Equal(["Helltaker", "Another"], shell.Steam.Games.Select(g => g.Name));
+        Assert.Equal(["Play", ""], shell.Steam.Games.Select(g => g.Label));
+        shell.Steam.Games[1].Remove.Execute(null);        // Steam asks itself
+        await Until(() => shell.Notice.Contains("asks to uninstall Another"));
+        Assert.Contains("open steam://uninstall/999", Ran);
+        Assert.True(Directory.Exists(Path.Combine(MacSteamDir, "steamapps", "common", "Another")));
+        shell.Steam.Games[0].Remove.Execute(null);
+        Assert.Contains("uninstall it in Steam", shell.Removing!.AppText);
+        shell.Removing = null;
+        MacSteamOpen = true;
+        await shell.TickAsync();
+        Assert.Equal("Signed in, open", shell.Steam.State);
+
+        OpenPage(shell, "helltaker");
+        Assert.Equal(["Set it up again", "Repair the game"], shell.Game.Fixes.Select(f => f.Title));
+    });
+
     /// <summary>Every page can be drawn, in a wide and in the narrowest window. Set GAMEY_SHOTS to a folder to keep the pictures.</summary>
     [Fact]
     public Task Every_page_draws() => HeadlessApp.Run(async () =>
@@ -461,6 +522,8 @@ public class ShellTests : AppTestBase
         Download("730", "Counter-Strike 2", 71_700_000_000);
         await Service().CreateAsync("Mine", "cs2-steam", game: "cs2");
         await Service().CreateAsync("Two", "overwatch-battlenet", game: "overwatch");
+        await Service().CreateAsync("Hell", "helltaker-steam-mac", game: "helltaker");
+        MacDownload("1289310", "Helltaker", 349_000_000);
         var shell = Shell();
         await shell.RefreshAsync();
         var window = new MainWindow { DataContext = shell };
@@ -470,7 +533,7 @@ public class ShellTests : AppTestBase
         foreach (var (width, height) in new[] { (1280, 820), (900, 600) })
         {
             (window.Width, window.Height) = (width, height);
-            Draw("ready");
+            OpenPage(shell, "cs2"); Draw("ready");
             shell.Game.Fixes[2].GoCommand.Execute(null); Draw("start-over");
             shell.Game.Fixes[2].KeepCommand.Execute(null);
             shell.Game.Panes[1].Pick.Execute(null); Draw("versions");
@@ -482,6 +545,8 @@ public class ShellTests : AppTestBase
             shell.Open(Page.Games); Draw("games");
             shell.AddGames(); Draw("add");
             shell.Open(Page.Steam); Draw("steam");
+            shell.Steam.Which[1].Pick.Execute(null); Draw("steam-mac"); shell.Steam.Which[0].Pick.Execute(null);
+            OpenPage(shell, "helltaker"); Draw("mac-game");
             shell.Open(Page.Updates); Draw("updates");
             shell.Open(Page.Settings); Draw("settings");
             shell.AskRemove([Game(shell, "cs2")]); Draw("remove"); shell.Removing = null;

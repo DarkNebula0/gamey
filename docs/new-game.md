@@ -168,9 +168,20 @@ The bundle id of an installed app: `mdls -name kMDItemCFBundleIdentifier /Applic
 
 ```sh
 gamey install <game>              # makes the bottle (settings and logs only)
-gamey store <bottle>              # opens the App Store page; click Get there
+gamey store <bottle>              # opens the App Store page (or Steam); click Get (Install) there
 gamey start <bottle> --try metal-native:hud
 ```
+
+A game from Steam for Mac needs no `launch:`, its Steam number is enough (example: `helltaker-steam-mac.yml`):
+
+```yaml
+platform: macos
+store:
+  name: steam
+  app_id: "1289310"
+```
+
+Gamey starts it directly, not through Steam, so that the Metal settings reach the game, and opens Steam first when it is closed.
 
 Gamey can't install from the App Store by itself; it opens the page and notices when the app is complete. Such games are
 installed on the Mac's own disk, often much larger than the store says (Wuthering Waves: 3.4 GB in the store, 23 GB installed).
