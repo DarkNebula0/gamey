@@ -339,7 +339,7 @@ On the command line: `gamey games` lists games, `gamey install overwatch --via S
 
 ### Work in progress
 
-A game or setup recipe that runs but isn't finished can say so with `wip: true`, or `wip: "what is missing"`, right after `protocol:`. The CLI prints a warning (`gamey install`, `gamey start`, `gamey recipe inspect`) and the app says so on the game's page. Remove the line once the setup is play-tested and locked.
+A game or setup recipe that runs but isn't finished can say so with `wip: true`, or `wip: "what is missing"`, right after `protocol:`. The CLI prints a warning (`gamey install`, `gamey start`, `gamey recipe inspect`) and the app shows a big warning on the game's page. When a game can be installed in several ways, put `wip` into the setup recipe that isn't finished: the warning then belongs to that way only. Remove the line once the setup is play-tested and locked.
 
 ### Icons
 

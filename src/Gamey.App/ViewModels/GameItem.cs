@@ -28,6 +28,8 @@ public sealed record SetupState(string Store, string Recipe, string Description,
     /// <summary>A Mac game from the App Store: the person installs it there, Gamey notices.</summary>
     public bool FromAppStore { get; init; }
     public string? Slug => Bottle?.Slug;
+    /// <summary>What is still missing in this way to get the game, or "" when it is finished.</summary>
+    public string Wip { get; init; } = "";
 
     /// <summary>
     /// The bottle Play uses: the one picked, else a ready one made from the library, else any ready one. A setup can have

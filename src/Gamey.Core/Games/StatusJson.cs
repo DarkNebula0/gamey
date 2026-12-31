@@ -49,7 +49,7 @@ public static class StatusJson
                 })),
                 ["bottles"] = Arr(mine.Select(b => JsonValue.Create(b.Slug))),
             };
-            if (g.Wip is not null) o["wip"] = g.WipWarning(recipesRoot) ?? g.Wip;
+            if (g.WipWarning(recipesRoot) is { } wip) o["wip"] = wip;
             if (g.Icon is not null) o["icon"] = g.Icon;
             return o;
         }));

@@ -133,7 +133,8 @@ public sealed partial class GamePageViewModel(ShellViewModel shell) : ViewModelB
     public string Title => Item?.Title ?? "";
     public string Description => Item?.Description ?? "";
     public IconViewModel? Icon => Item?.Icon;
-    public string Wip => Item?.Wip ?? "";
+    /// <summary>The warning of the store that is picked: one version of a game can be finished while another hardly runs.</summary>
+    public string Wip => Setup?.Wip ?? Item?.Wip ?? "";
     public IReadOnlyList<GameTag> Kinds => Item?.Kinds ?? [];
     public bool IsWip => Wip.Length > 0;
 

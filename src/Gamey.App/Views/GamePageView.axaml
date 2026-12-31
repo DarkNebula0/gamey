@@ -87,8 +87,11 @@
           </Grid>
         </StackPanel>
       </Border>
-      <Border Classes="card" CornerRadius="16" IsVisible="{Binding IsWip}">
-        <TextBlock Classes="wrap" Margin="16,11"><Run Text="Still being worked on:" Foreground="#FFCF87" FontWeight="SemiBold" FontVariations="wght=600, opsz=17" /><Run Text=" " /><Run Text="{Binding Wip, Mode=OneWay}" /></TextBlock>
+      <Border Classes="card" CornerRadius="16" BorderBrush="#FFCF87" BorderThickness="2" IsVisible="{Binding IsWip}">
+        <StackPanel Margin="16,10" Spacing="2">
+          <TextBlock Text="⚠ Work in progress" Foreground="#FFCF87" FontSize="18" LineHeight="23" FontWeight="SemiBold" FontVariations="wght=600, opsz=18" />
+          <TextBlock Classes="wrap" Text="{Binding Wip}" />
+        </StackPanel>
       </Border>
 
       <c:AutoGrid MinColumn="380" Gap="18">

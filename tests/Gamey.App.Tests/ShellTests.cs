@@ -434,11 +434,23 @@ public class ShellTests : AppTestBase
         Assert.Equal(shell.All.Count(g => g.Free), shell.Games.Tiles.Count);
         Assert.All(shell.Games.Tiles, t => Assert.True(t.Item.Free));
         Assert.EndsWith("you can play for free", shell.Games.Text);
-        Assert.Equal(["Native", "Free", "Mac App Store"], Game(shell, "wuthering-waves").Tags.Select(t => t.Name));
+        Assert.Equal(["Native", "Free", "Mac App Store", "Steam"], Game(shell, "wuthering-waves").Tags.Select(t => t.Name));
         Assert.Equal(["Free", "GRYPHLINK", "Steam"], Game(shell, "endfield").Tags.Select(t => t.Name));
         Assert.Equal(["Steam"], Game(shell, "dmc5").Tags.Select(t => t.Name));
         shell.Games.Which[0].Pick.Execute(null);
         Assert.False(shell.Games.ShowsPrice);     // the installed games aren't filtered by it
+    });
+
+    [Fact]
+    public Task The_warning_is_the_one_of_the_store_that_is_picked() => HeadlessApp.Run(async () =>
+    {
+        var shell = Shell();
+        await shell.RefreshAsync();
+        OpenPage(shell, "wuthering-waves");
+        Assert.False(shell.Game.IsWip);
+        shell.Game.Stores.Single(s => s.Name == "Steam").Pick.Execute(null);
+        Assert.True(shell.Game.IsWip);
+        Assert.StartsWith("NOT REALLY PLAYABLE", shell.Game.Wip);
     });
 
     /// <summary>Every page can be drawn, in a wide and in the narrowest window. Set GAMEY_SHOTS to a folder to keep the pictures.</summary>
@@ -466,6 +478,7 @@ public class ShellTests : AppTestBase
             shell.Game.Panes[2].Pick.Execute(null); Draw("bottle"); shell.Game.Panes[0].Pick.Execute(null);
             OpenPage(shell, "overwatch"); Draw("prepared");
             OpenPage(shell, "tmnf"); Draw("not-installed");
+            OpenPage(shell, "wuthering-waves"); shell.Game.Stores[1].Pick.Execute(null); Draw("warning");
             shell.Open(Page.Games); Draw("games");
             shell.AddGames(); Draw("add");
             shell.Open(Page.Steam); Draw("steam");

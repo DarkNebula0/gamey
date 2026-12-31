@@ -46,7 +46,7 @@ internal static class GamesCommands
         var def = all.FirstOrDefault(g => string.Equals(g.Id, game, StringComparison.OrdinalIgnoreCase) || string.Equals(g.Title, game, StringComparison.OrdinalIgnoreCase))
             ?? throw new BottleException($"There is no game called '{game}'. Games: {(all.Count == 0 ? "none" : string.Join(", ", all.Select(g => g.Id)))}");
         var service = c.Service();
-        Terminal.Wip(def.WipWarning(c.Recipes, via));
+        Terminal.Wip(def.WipWarning(c.Recipes, via ?? def.Pick(null)?.Name));
         Console.WriteLine($"Installing {def.Title} ({(def.Pick(via)?.Name ?? via)}) in {service.Home}…");
         var b = await Library.InstallAsync(service, def, via);
         BottleCommands.Print(b);

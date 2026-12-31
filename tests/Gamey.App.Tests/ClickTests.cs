@@ -36,6 +36,7 @@ public class ClickTests : AppTestBase
 
         window.Click("Install");
         await Until(() => shell.Queue.Jobs.Count == 0 && window.Shows("Step 2 of 3"));
+        await Until(() => shell.Notice.Length == 0);     // it floats over the page for a moment
         Look.Check(window, "prepared");
         Download("730", "Counter-Strike 2", 71_700_000_000);
         await shell.TickAsync();

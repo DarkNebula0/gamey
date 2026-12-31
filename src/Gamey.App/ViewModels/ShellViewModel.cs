@@ -166,7 +166,8 @@ public sealed partial class ShellViewModel : ViewModelBase
         var off = Work.IsDriveMissing();
         var bottles = off ? [] : service.List();
         var games = GameDefinition.LoadAll(Work.RecipesRoot).Select(g => (g,
-            (IReadOnlyList<SetupState>)Core.Games.Library.InstallStates(g, bottles, Work.RecipesRoot, off ? null : Work.Home).Select(s => SetupState.Read(s, bottles, Work)).ToList(),
+            (IReadOnlyList<SetupState>)Core.Games.Library.InstallStates(g, bottles, Work.RecipesRoot, off ? null : Work.Home)
+                .Select(s => SetupState.Read(s, bottles, Work) with { Wip = GameItem.WipText(g.WipWarning(Work.RecipesRoot, s.Install.Name)) }).ToList(),
             GameItem.WipText(g.WipWarning(Work.RecipesRoot)))).ToList();
         var running = off ? new HashSet<string>() : await RunningBottles.FindAsync(bottles).ConfigureAwait(false);
         return new Snapshot(games, bottles, running, off, !off && !SharedSteam.NeedsInstall(Work.Home) && SharedSteam.SignedIn(Work.Home));

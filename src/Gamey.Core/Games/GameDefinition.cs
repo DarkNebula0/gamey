@@ -55,9 +55,10 @@ public sealed class GameDefinition
         return list.OrderBy(g => g.Name ?? g.Id, StringComparer.OrdinalIgnoreCase).ToList();
     }
 
-    /// <summary>The warning to show for this game: its own flag, else the one of the install asked for (or of every install).</summary>
+    /// <summary>The warning to show: that of the install asked for, else the game's own flag, else the first one when no install is finished.</summary>
     public string? WipWarning(string recipesRoot, string? via = null)
     {
+        if (via is not null && Pick(via)?.Recipe is { } asked && WorkInProgress.ForRecipe(recipesRoot, asked) is { } its) return its;
         if (WorkInProgress.FromValue(Wip) is { } own) return own;
         var picked = via is null ? Installs : Installs.Where(i => string.Equals(i.Name, via, StringComparison.OrdinalIgnoreCase)).ToList();
         return picked.Count > 0 && picked.All(i => i.Recipe is not null && WorkInProgress.ForRecipe(recipesRoot, i.Recipe) is not null)

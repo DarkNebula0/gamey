@@ -2,7 +2,7 @@
 #  Wuthering Waves
 # ─────────────────────────────────────────────────────────────
 name: Wuthering Waves
-description: Kuro Games' free open-world action RPG. The Mac version from the App Store.
+description: Kuro Games' free open-world action RPG. Play the Mac version from the App Store; the Windows version from Steam is only there for testing.
 author: Gamey
 kind: game
 protocol: 1
@@ -12,3 +12,6 @@ installs:
   - name: Mac App Store
     recipe: wuthering-waves-appstore
     description: The Mac version. Free, with your Apple account. The App Store puts it on this Mac's own disk.
+  - name: Steam
+    recipe: wuthering-waves-steam
+    description: The Windows version, for testing only. It isn't really playable yet; better take the Mac version.
