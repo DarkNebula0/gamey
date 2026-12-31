@@ -18,7 +18,7 @@ public class RecipeStyleTests
         ["recipe"] = ["name", "description", "author", "kind", "protocol", "wip", "icon", "icon_sha256", "platform", "store", "engine", "game_program", "game_engine", "graphics_api", "wine", "uses", "shader_warmup", "environment", "registry", "dll_overrides", "setup", "launch"],
         ["feature"] = ["name", "description", "author", "kind", "protocol", "version", "scope", "icon", "icon_sha256", "extends", "uses", "needs_engine", "swaps_engine", "conflicts", "patches", "native", "wine_dlls", "wine", "environment", "registry", "dll_overrides", "setup", "launch", "tests", "options", "debug"],
         ["patch"] = ["name", "description", "author", "kind", "protocol", "version", "scope", "target", "base", "license", "source", "after", "provides"],
-        ["game"] = ["name", "description", "author", "kind", "protocol", "wip", "icon", "icon_sha256", "installs"],
+        ["game"] = ["name", "description", "author", "kind", "protocol", "wip", "free", "icon", "icon_sha256", "installs"],
         ["lock"] = ["name", "description", "author", "kind", "protocol", "recipe", "tested", "note", "engine", "runtimes", "features", "patches"],
     };
 

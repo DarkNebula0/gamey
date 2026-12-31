@@ -48,7 +48,7 @@ public static class KeyHints
         ["@patch"] = ["name", "description", "author", "kind", "version", "scope", "target", "base", "license", "source", "after", "provides"],
         ["@engine"] = ["name", "description", "author", "kind", "base", "architecture", "needs", "dependencies", "build", "environment", "provides"],
         ["@test"] = ["name", "description", "author", "kind", "type", "checks", "program", "libraries", "driver", "input", "runs", "arms", "metrics"],
-        ["@game"] = ["name", "description", "author", "kind", "wip", "installs"],
+        ["@game"] = ["name", "description", "author", "kind", "wip", "free", "installs"],
         ["@lock"] = ["name", "description", "author", "kind", "recipe", "tested", "note", "engine", "runtimes", "features", "patches"],
         ["game-install"] = ["name", "recipe", "description"],
         ["test-check"] = ["id", "level"],
@@ -120,6 +120,7 @@ public static class KeyHints
     {
         ["protocol"] = "Which version of the recipe format this file is written in (1; 2 for platform: macos). Leave it out and Gamey reads it as 1. A number higher than Gamey knows means the file needs a newer Gamey.",
         ["uses"] = "Other recipes, features and runtimes this one builds on.",
+        ["free"] = "true when the game costs nothing to get and play, in every install listed (in-game purchases don't count, a demo or trial does not make it free). The app marks it and can show only free games.",
         ["platform"] = "What the game runs on: windows (in Wine, the default) or macos (a Mac app, started without Wine; needs protocol: 2).",
         ["store"] = "Where the game comes from: name (steam, app-store, battlenet, …) and, where the store has one, the game's app_id there. With platform it is exact: steam on windows is the shared Steam in Wine, steam on macos is Steam for Mac.",
         ["store.name"] = "The store or launcher the game comes from.",

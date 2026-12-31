@@ -26,7 +26,7 @@ internal static class GamesCommands
         foreach (var g in games)
         {
             Console.WriteLine($"{g.Id,-16} {g.Title,-24} {Library.StateOf(g, bottles, Library.InstallStates(g, bottles, c.Recipes, where))}");
-            Console.WriteLine($"{"",-16} installs: {string.Join(", ", g.Installs.Select(i => i.Name))}");
+            Console.WriteLine($"{"",-16} installs: {string.Join(", ", g.Installs.Select(i => i.Name))}{(g.Free ? "  (free)" : "")}");
         }
         Console.WriteLine("\nSet one up:  gamey install <game>     Play one you have:  gamey start <bottle>  (names: gamey bottle list)");
         return 0;

@@ -333,6 +333,10 @@ Everything else stays where it was: **setups** (`recipes/*.yml`, how a bottle is
 
 On the command line: `gamey games` lists games, `gamey install overwatch --via Steam` makes the bottle.
 
+### Free games
+
+`free: true` marks a game that costs nothing to get and play, whichever install is picked. The app shows a “Free” label (next to “Native” for Mac games and the store) and can list only free games under **Not installed**. Leave it out for games that must be bought and for demos and trials; in-game purchases don't matter.
+
 ### Work in progress
 
 A game or setup recipe that runs but isn't finished can say so with `wip: true`, or `wip: "what is missing"`, right after `protocol:`. The CLI prints a warning (`gamey install`, `gamey start`, `gamey recipe inspect`) and the app says so on the game's page. Remove the line once the setup is play-tested and locked.

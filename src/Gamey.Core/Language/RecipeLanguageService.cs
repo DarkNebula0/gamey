@@ -256,6 +256,8 @@ public sealed class RecipeLanguageService(RecipeWorkspace workspace)
                 return [V("engine", "Merge the files into a copy of the built engine (Wine only finds them there).")];
             case "target":
                 return [V("wine")];
+            case "free" when ctx.Parents.Count == 0:
+                return [V("true", "Costs nothing to get and play.")];
             case "wip" when ctx.Parents.Count == 0:
                 return [V("true", "Runs, but isn't finished."), new CompletionEntry("\"what is missing\"", ItemKind.Snippet, null, "Say what is missing.", "\"${1:what is missing}\"", true, start, column)];
             case "language" when place == "native":

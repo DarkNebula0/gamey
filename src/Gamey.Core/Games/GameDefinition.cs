@@ -25,6 +25,8 @@ public sealed class GameDefinition
     public string? IconSha256 { get; set; }
     /// <summary>`wip: true` or `wip: "what is missing"`: the game runs but isn't finished (see WorkInProgress).</summary>
     public string? Wip { get; set; }
+    /// <summary>`free: true`: costs nothing to get and play. False also means "the file doesn't say".</summary>
+    public bool Free { get; set; }
     public List<GameInstall> Installs { get; set; } = new();
 
     [YamlIgnore] public string Id { get; set; } = "";

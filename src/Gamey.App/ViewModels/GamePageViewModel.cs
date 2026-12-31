@@ -134,6 +134,7 @@ public sealed partial class GamePageViewModel(ShellViewModel shell) : ViewModelB
     public string Description => Item?.Description ?? "";
     public IconViewModel? Icon => Item?.Icon;
     public string Wip => Item?.Wip ?? "";
+    public IReadOnlyList<GameTag> Kinds => Item?.Kinds ?? [];
     public bool IsWip => Wip.Length > 0;
 
     private Stage Stage => Setup?.Stage ?? Stage.None;

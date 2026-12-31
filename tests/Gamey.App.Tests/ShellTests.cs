@@ -421,6 +421,26 @@ public class ShellTests : AppTestBase
         Assert.True(AppMemory.Load(Settings).Details);
     });
 
+    [Fact]
+    public Task Free_games_are_marked_and_can_be_listed_alone() => HeadlessApp.Run(async () =>
+    {
+        var shell = Shell();
+        await shell.RefreshAsync();
+        shell.AddGames();
+        Assert.Equal(["Any price", "Free"], shell.Games.Price.Select(p => p.Name));
+        Assert.True(shell.Games.Tiles.Single(t => t.Item.Id == "cs2").Item.Free);
+        Assert.False(shell.Games.Tiles.Single(t => t.Item.Id == "dmc5").Item.Free);
+        shell.Games.Price[1].Pick.Execute(null);
+        Assert.Equal(shell.All.Count(g => g.Free), shell.Games.Tiles.Count);
+        Assert.All(shell.Games.Tiles, t => Assert.True(t.Item.Free));
+        Assert.EndsWith("you can play for free", shell.Games.Text);
+        Assert.Equal(["Native", "Free", "Mac App Store"], Game(shell, "wuthering-waves").Tags.Select(t => t.Name));
+        Assert.Equal(["Free", "GRYPHLINK", "Steam"], Game(shell, "endfield").Tags.Select(t => t.Name));
+        Assert.Equal(["Steam"], Game(shell, "dmc5").Tags.Select(t => t.Name));
+        shell.Games.Which[0].Pick.Execute(null);
+        Assert.False(shell.Games.ShowsPrice);     // the installed games aren't filtered by it
+    });
+
     /// <summary>Every page can be drawn, in a wide and in the narrowest window. Set GAMEY_SHOTS to a folder to keep the pictures.</summary>
     [Fact]
     public Task Every_page_draws() => HeadlessApp.Run(async () =>

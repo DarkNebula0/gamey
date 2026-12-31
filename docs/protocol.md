@@ -130,7 +130,7 @@ Compared with the recipe: `game` ↔ `game_program`, `game_engine`, `graphics_ap
 
 `program:`/`driver:` pointing at a file is an error: sources are text in the YAML.
 
-**game** (`recipes/games/`): `installs` list of `{ name, recipe, description? }` (first is the default; the recipe must exist and be `kind: recipe`), plus `icon`, `wip`. A game only points at setups.
+**game** (`recipes/games/`): `installs` list of `{ name, recipe, description? }` (first is the default; the recipe must exist and be `kind: recipe`), plus `icon`, `wip` and `free` (`true`: costs nothing to get and play in every install listed; in-game purchases don't count, a demo or trial isn't free; left out means it has to be bought or isn't known). A game only points at setups.
 
 **lock** (`recipes/locks/`, written by `gamey recipe lock` and `gamey recipe bump`, never by hand; it decides which feature versions the setup gets): `recipe`, `tested` (date), `note`, `engine` (`"<id> <hash8>"`), `runtimes`, `features`, `patches` (lists of `feature:` / `patch:` items with `version`, `hash` (12 hex digits of what it does) and `options`, like `uses`). `protocol`, `name`, `author`, `kind`, `icon*`, `version`, `scope`, `debug` and `options` do **not** change a feature's hash.
 

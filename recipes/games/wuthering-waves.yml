@@ -6,6 +6,7 @@ description: Kuro Games' free open-world action RPG. The Mac version from the Ap
 author: Gamey
 kind: game
 protocol: 1
+free: true
 
 installs:
   - name: Mac App Store

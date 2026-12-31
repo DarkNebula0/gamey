@@ -183,7 +183,7 @@ public sealed partial class ShellViewModel : ViewModelBase
 
         var old = _recipes == Updates.Generation ? All.ToDictionary(g => g.Id) : [];   // other recipes: other texts and icons too
         _recipes = Updates.Generation;
-        All = s.Games.Select(g => old.TryGetValue(g.Game.Id, out var was) && GameItem.Signature(was.Setups) == GameItem.Signature(g.Setups) && was.Wip == g.Wip && was.Title == g.Game.Title
+        All = s.Games.Select(g => old.TryGetValue(g.Game.Id, out var was) && GameItem.Signature(was.Setups) == GameItem.Signature(g.Setups) && was.Wip == g.Wip && was.Title == g.Game.Title && was.Free == g.Game.Free
             ? was : new GameItem(g.Game, g.Setups, g.Wip, Work.Home, Pictures)).ToList();
         (Bottles, Running, DriveOff, Steam.IsReady) = (s.Bottles, s.Running, s.DriveOff, s.SteamReady);
         Loaded = true;

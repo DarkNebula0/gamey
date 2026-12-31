@@ -73,12 +73,28 @@ public sealed record SetupState(string Store, string Recipe, string Description,
     }
 }
 
+/// <summary>A small label of a game in the lists.</summary>
+public sealed record GameTag(string Name, string Tip)
+{
+    public static readonly GameTag Native = new("Native", "Runs on macOS itself, without Windows"), Free = new("Free", "Costs nothing to get and play");
+    public bool IsFree => this == Free;
+    public bool IsNative => this == Native;
+}
+
 /// <summary>A game in the lists: its name, picture and colours, and the state of each way to get it.</summary>
 public sealed partial class GameItem : ObservableObject
 {
     public GameDefinition Game { get; }
     public string Id => Game.Id;
     public string Title => Game.Title;
+    public bool Free => Game.Free;
+    /// <summary>The ways to get it that count: those on this Mac, or all of them while there is none.</summary>
+    private IEnumerable<SetupState> Ways => InLibrary ? Setups.Where(s => s.Stage != Stage.None) : Setups;
+    public bool Native => Ways.Any(s => s.Mac);
+    /// <summary>What kind of game it is, without its stores.</summary>
+    public IReadOnlyList<GameTag> Kinds => [.. Native ? [GameTag.Native] : Array.Empty<GameTag>(), .. Free ? [GameTag.Free] : Array.Empty<GameTag>()];
+    /// <summary>The kinds, then the stores it was installed from, or every store that has it.</summary>
+    public IReadOnlyList<GameTag> Tags => [.. Kinds, .. Ways.Select(s => s.Store).Select(s => new GameTag(s, "From " + s))];
     public string Wip { get; }
     public string Description { get; }
     public Palette Palette { get; }

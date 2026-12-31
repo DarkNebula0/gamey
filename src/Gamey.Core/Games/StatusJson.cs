@@ -25,6 +25,7 @@ public static class StatusJson
                 ["description"] = g.Description,
                 ["state"] = Library.StateOf(g, bottles, states),
                 ["installed"] = mine.Count > 0,
+                ["free"] = g.Free,
                 ["file"] = g.FilePath,
                 ["installs"] = Arr(states.Select(s =>
                 {
