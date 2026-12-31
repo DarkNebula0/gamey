@@ -30,6 +30,13 @@ public static class StatusJson
                 {
                     var i = new JsonObject { ["name"] = s.Install.Name, ["recipe"] = s.Install.Recipe, ["description"] = s.Install.Description, ["bottle"] = s.Bottle?.Slug };
                     if (s.Install.Recipe is { } setup && playtest.TryGetValue(setup, out var pt)) i["playtest"] = Playtest(pt);
+                    i["platform"] = s.IsMacOS ? Platforms.MacOS : Platforms.Windows;
+                    if (s.Store is { } store) i["store"] = new JsonObject { ["name"] = store.Name, ["app_id"] = store.AppId };
+                    if (s.IsMacOS)
+                    {
+                        i["app"] = s.MacAppId;
+                        i["app_installed"] = s.MacApp is not null;
+                    }
                     if (s.UsesSharedSteam)
                     {
                         i["shared_steam"] = true;
@@ -92,6 +99,7 @@ public static class StatusJson
                 ["running"] = running.Contains(b.Slug),
                 ["folder"] = b.Layout.Root,
                 ["created"] = b.Config.Created,
+                ["platform"] = s.IsMacOS ? Platforms.MacOS : Platforms.Windows,
                 ["game_program"] = s.GameProgram,
                 ["features"] = Arr(s.Features.Select(Feature)),
                 ["extra_features"] = Arr(b.Config.ExtraFeatures.Select(Feature)),

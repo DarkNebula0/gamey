@@ -209,10 +209,11 @@ public sealed partial class ShellViewModel : ViewModelBase
         {
             var bottles = Bottles;
             var home = Work.Home;
+            var macApps = All.SelectMany(g => g.Setups).Select(s => s.MacAppId).OfType<string>().Distinct().ToList();
             var (off, running, apps, signedIn) = await Task.Run(async () =>
             {
                 var gone = Work.IsDriveMissing();
-                return (gone, gone ? new HashSet<string>() : await RunningBottles.FindAsync(bottles), gone ? "" : AppsSignature(home), !gone && !SharedSteam.NeedsInstall(home) && SharedSteam.SignedIn(home));
+                return (gone, gone ? new HashSet<string>() : await RunningBottles.FindAsync(bottles), gone ? "" : AppsSignature(home) + await MacAppsSignature(macApps), !gone && !SharedSteam.NeedsInstall(home) && SharedSteam.SignedIn(home));
             });
             await Game.LookForControllerAsync();
             if (off != DriveOff || apps != _apps) { _apps = apps; await RefreshAsync(); return; }
@@ -228,6 +229,14 @@ public sealed partial class ShellViewModel : ViewModelBase
 
     private static string AppsSignature(string home) => string.Join(",", SteamApps.Installed(home).Select(a => $"{a.AppId}{(a.Installed ? "+" : "-")}"));
 
+    /// <summary>Which Mac games are installed: the App Store tells nobody when it is done.</summary>
+    private static async Task<string> MacAppsSignature(IEnumerable<string> ids)
+    {
+        var there = new List<string>();
+        foreach (var id in ids) if (await Core.Native.NativeApps.Shared.FindAsync(id) is not null) there.Add("|" + id);
+        return string.Concat(there);
+    }
+
     /// <summary>Counts how big games outside Steam are: once per bottle, one after another, and never while something runs.</summary>
     private async Task MeasureAsync()
     {
@@ -235,7 +244,7 @@ public sealed partial class ShellViewModel : ViewModelBase
         _measuring = true;
         try
         {
-            foreach (var b in All.SelectMany(g => g.Setups).Where(s => s is { Stage: Stage.Ready, Steam: false }).Select(s => s.Bottle!).ToList())
+            foreach (var b in All.SelectMany(g => g.Setups).Where(s => s is { Stage: Stage.Ready, Steam: false, Mac: false }).Select(s => s.Bottle!).ToList())
             {
                 if (!Work.Memory.NeedsMeasuring(b.Slug)) continue;
                 if (Running.Count > 0 || Queue.Current is not null) return;   // later: it would take disk time from the game
@@ -271,7 +280,7 @@ public sealed partial class ShellViewModel : ViewModelBase
         return g.Stage switch
         {
             Stage.Unfinished => ("Not finished", Ink.Wait),
-            Stage.Prepared => (g.Main!.Steam ? "Download" : "Install", Ink.Wait),
+            Stage.Prepared => (g.Main!.Steam || g.Main.FromAppStore ? "Download" : "Install", Ink.Wait),
             Stage.Ready when g.Main!.NewerRecipe => ("Update", Ink.New),
             _ => ("", Ink.Quiet),
         };
@@ -421,7 +430,7 @@ public sealed partial class ShellViewModel : ViewModelBase
     {
         if (setup >= g.Setups.Count) return;
         var s = g.Setups[setup];
-        if (!Setup.PartsReady || Work.NeedsStorageChoice) { Setup.Resume(); return; }
+        if (!s.Mac && !Setup.PartsReady || Work.NeedsStorageChoice) { Setup.Resume(); return; }   // a Mac game needs nothing from Apple's toolkit
         if (s.Steam && !Steam.IsReady) { Setup.OpenSteam(); return; }
         Problem = "";
         var root = Work.RecipesRoot;
@@ -437,6 +446,11 @@ public sealed partial class ShellViewModel : ViewModelBase
             }
             if (bottle.Status == BottleStatus.Failed) bottle = await service.InitializeAsync(bottle.Slug, ct);
             await FinishAsync(service, bottle, job, ct);
+            if (s.FromAppStore && await service.MacAppAsync(bottle, ct) is null)
+            {
+                await service.OpenStoreAsync(bottle.Slug, ct);
+                Avalonia.Threading.Dispatcher.UIThread.Post(() => Game.AwaitStore(s));
+            }
         }));
         OpenGame(g, setup);
     }

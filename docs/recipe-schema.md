@@ -61,6 +61,18 @@ Lines starting with `#` are notes for people. Indent with **spaces** (never tabs
 Features also take `version`, `scope`, `needs_engine`, `swaps_engine`, `conflicts`, `patches`, `native`, `wine_dlls`, `tests`, `options` and `debug`
 (below). Patches, engines, tests and games have their own keys; `recipe-style.md` lists every kind's keys in order.
 
+### Windows or Mac, and which store
+`platform: windows` (the default) runs a game in Wine, `platform: macos` starts a Mac app. `store:` says where the game comes from.
+Together they tell Windows Steam in Wine (`windows` + `steam`) from Steam for Mac (`macos` + `steam`):
+
+```yaml
+store:
+  name: steam          # steam, app-store, battlenet, hoyoplay, gryphlink, website
+  app_id: "2357570"    # the game's number there (Steam and App Store)
+```
+
+A Mac game also needs `protocol: 2` and `launch: app:`; see [new-game.md](new-game.md#7-a-game-that-is-a-mac-app) and the table in [protocol.md](protocol.md#3a-platform-and-store).
+
 ## How recipes combine
 - A recipe gets everything from what it `uses`, then adds its own. **Your own settings win.**
 - Lists (`setup`, `launch.arguments`) are added together (base first); everything else is replaced.

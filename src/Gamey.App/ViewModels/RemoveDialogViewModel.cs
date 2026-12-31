@@ -32,6 +32,8 @@ public sealed partial class RemoveDialogViewModel : ViewModelBase
     {
         get
         {
+            if (Going.Count > 0 && Going.All(b => b.Setup.Mac))
+                return $"This deletes only Gamey’s settings for {(Going.Count == 1 ? "it" : "them")}. The {(Going.Count == 1 ? "app and its saved games stay" : "apps and their saved games stay")} on this Mac; to delete {(Going.Count == 1 ? "it" : "them")} too, use the Applications folder.";
             var one = Going.Count == 1;
             var what = Chooses ? "Pick the bottles to delete, with everything in them." : one ? "This deletes its bottle and everything in it." : "This deletes their bottles and everything in them.";
             return $"{what} Saved games that aren’t in the cloud are lost. You can install {(_games.Count == 1 ? "it" : "them")} again any time.";

@@ -5,6 +5,8 @@ using Gamey.App.Services;
 using Gamey.App.ViewModels;
 using Gamey.App.Views;
 using Gamey.Core.Bottles;
+using Gamey.Core.Native;
+using Gamey.Core.Util;
 using Gamey.Core.Storage;
 using Gamey.Core.Tests.Bottles;
 using Page = Gamey.App.ViewModels.Page;
@@ -71,6 +73,47 @@ public class ShellTests : AppTestBase
         await Until(() => Wine.Commands.Any(c => c.DetachLog is not null) && shell.Game.Doing.Length == 0);
         Assert.Contains("is starting", shell.Notice);
         Assert.Equal("cs2", shell.Work.Memory.Recent[0]);
+    });
+
+    [Fact]
+    public Task A_mac_game_opens_the_app_store_waits_and_then_plays() => HeadlessApp.Run(async () =>
+    {
+        var before = NativeApps.Shared;
+        var ran = new List<string>();
+        var apps = Path.Combine(Home, "Applications");
+        NativeApps.Shared = new NativeApps
+        {
+            Folders = [apps],
+            Run = (file, args, _) => { lock (ran) ran.Add(Path.GetFileName(file) + " " + string.Join(' ', args)); return Task.FromResult(new ProcResult(0, "", "")); },
+        };
+        try
+        {
+            var shell = Shell();
+            await shell.RefreshAsync();
+            OpenPage(shell, "wuthering-waves");
+            Assert.Equal(("Not installed", "Install"), (shell.Game.State, shell.Game.Action));   // no Steam and no Apple toolkit asked for
+            shell.Game.ActCommand.Execute(null);
+            await Until(() => shell.Queue.Jobs.Count == 0 && Game(shell, "wuthering-waves").Stage == Stage.Prepared && shell.Game.State == "Waiting for the App Store");
+            Assert.Equal("", shell.Problem);
+            Assert.Equal("Open App Store", shell.Game.Action);
+            Assert.True(shell.Game.CanAct);      // the store may have been closed again
+            Assert.Contains("open macappstore://apps.apple.com/app/id6475033368", ran);
+
+            var contents = Directory.CreateDirectory(Path.Combine(apps, "W.app", "Contents", "MacOS")).Parent!.FullName;
+            File.WriteAllText(Path.Combine(contents, "Info.plist"), "<plist><dict><key>CFBundleIdentifier</key><string>com.kurogame.wutheringwaves.global</string><key>CFBundleExecutable</key><string>W</string></dict></plist>");
+            File.WriteAllText(Path.Combine(contents, "MacOS", "W"), "");
+            await shell.TickAsync();             // notices the finished install by itself
+            Assert.Equal(("Ready to play", "Play"), (shell.Game.State, shell.Game.Action));
+            Assert.DoesNotContain(shell.Game.Panes, p => p.Name == "Programs and files");
+
+            shell.Game.ActCommand.Execute(null);
+            await Until(() => shell.Game.Doing.Length == 0 && shell.Notice.Contains("is starting"));
+            lock (ran) Assert.Contains(ran, r => r.StartsWith("open -a ") && r.Contains("W.app"));
+            Assert.Empty(Wine.Commands);
+            shell.AskRemove([Game(shell, "wuthering-waves")]);
+            Assert.Contains("only Gamey’s settings", shell.Removing!.Text);
+        }
+        finally { NativeApps.Shared = before; }
     });
 
     [Fact]

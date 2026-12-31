@@ -22,8 +22,11 @@ public enum Stage
 }
 
 /// <summary>One way to get a game (Steam, Battle.net…) and what this Mac has of it. Read from disk in one go, then only looked at.</summary>
-public sealed record SetupState(string Store, string Recipe, string Description, IReadOnlyList<Bottle> Bottles, Bottle? Bottle, bool Steam, string? SteamAppId, SteamApp? SteamApp, Stage Stage, bool NewerRecipe, ControllerState? Controller = null)
+public sealed record SetupState(string Store, string Recipe, string Description, IReadOnlyList<Bottle> Bottles, Bottle? Bottle, bool Steam, string? SteamAppId, SteamApp? SteamApp, Stage Stage, bool NewerRecipe, ControllerState? Controller = null,
+    bool Mac = false, string? StoreAppId = null, string? MacAppId = null)
 {
+    /// <summary>A Mac game from the App Store: the person installs it there, Gamey notices.</summary>
+    public bool FromAppStore { get; init; }
     public string? Slug => Bottle?.Slug;
 
     /// <summary>
@@ -41,10 +44,12 @@ public sealed record SetupState(string Store, string Recipe, string Description,
         var bottle = Choose(mine, ws.Memory.Bottles.GetValueOrDefault(recipe));
         var stage = bottle is null ? Stage.None
             : bottle.Status != BottleStatus.Ready ? Stage.Unfinished
+            : s.IsMacOS ? (s.MacApp is null ? Stage.Prepared : Stage.Ready)
             : s.UsesSharedSteam ? (s.SteamAppId is null || s.InSharedSteam ? Stage.Ready : Stage.Prepared)
             : BottleSetup.NeedsInstaller(bottle) ? Stage.Prepared : Stage.Ready;
         return new SetupState(s.Install.Name ?? recipe, recipe, s.Install.Description ?? "", mine, bottle, s.UsesSharedSteam, s.SteamAppId, s.SteamApp, stage, bottle is not null && Newer(ws, bottle),
-            bottle is { Status: BottleStatus.Ready } ? ControllerOf(ws, bottle) : null);
+            bottle is { Status: BottleStatus.Ready } && !s.IsMacOS ? ControllerOf(ws, bottle) : null,
+            s.IsMacOS, s.Store?.AppId, s.MacAppId) { FromAppStore = s.IsMacOS && s.Store?.Name == Stores.AppStore };
     }
 
     /// <summary>The controller switch; null where there is no way to have one, also not with a newer version.</summary>

@@ -100,7 +100,7 @@ public class LanguageServiceTests
         var c = Service.Complete(Path.Combine(Root, "features", "zz-new.yml"), "", 0, 0);
         var t = Assert.Single(c, x => x.Kind == ItemKind.Snippet);
         Assert.Contains("kind: feature", t.Insert);
-        Assert.Contains($"protocol: {KeyHints.CurrentProtocol}", t.Insert);
+        Assert.Contains($"protocol: {KeyHints.UsualProtocol}", t.Insert);
     }
 
     [Fact]

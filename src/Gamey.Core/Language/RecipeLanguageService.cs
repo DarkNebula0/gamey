@@ -81,7 +81,7 @@ public sealed class RecipeLanguageService(RecipeWorkspace workspace)
             }
         }
         if (d.Message.StartsWith("protocol must be") && Regex.Match(text, @"^(protocol:\s*)(.*)$") is { Success: true } p)
-            return new TextFix($"Write protocol: {KeyHints.CurrentProtocol}", line, p.Groups[1].Length, text.Length, KeyHints.CurrentProtocol.ToString());
+            return new TextFix($"Write protocol: {KeyHints.UsualProtocol}", line, p.Groups[1].Length, text.Length, KeyHints.UsualProtocol.ToString());
         return null;
     }
 
@@ -165,13 +165,14 @@ public sealed class RecipeLanguageService(RecipeWorkspace workspace)
             "debug" => $"debug:\n{ind}${{1:my-log}}:\n{ind}{ind}description: ${{2:Logs …}}\n{ind}{ind}kind: ${{3|log,flag|}}\n{ind}{ind}environment:\n{ind}{ind}{ind}${{4:NAME}}: \"${{5:1}}\"",
             "native" => $"native:\n{ind}- name: ${{1:my-shim}}\n{ind}{ind}arch: ${{2|x86_64,arm64|}}\n{ind}{ind}source: |\n{ind}{ind}{ind}#include <stdio.h>\n{ind}{ind}{ind}$0",
             "scope" => "scope: ${1:generic}",
+            "store" => $"store:\n{ind}name: ${{1|{string.Join(",", Stores.All.Select(s => s.Name))}|}}\n{ind}app_id: \"$2\"",
             "patches" => $"patches:\n{ind}- patch: $1",
             "tests" or "conflicts" or "needs_engine" or "after" or "provides" or "graphics_api" when ctx.Parents.Count == 0 && key != "graphics_api" => $"{key}:\n{ind}- $1",
             "source" when ctx.Kind == KeyHints.Patch => $"source:\n{ind}diff: |\n{ind}{ind}$0\n{ind}sha256: \n{ind}strip: 1",
             "source" or "script" or "program" or "driver" or "diff" => $"{key}: |\n{ind}$0",
             "installs" => $"installs:\n{ind}- name: ${{1:Steam}}\n{ind}{ind}recipe: $2",
             "shader_warmup" => $"shader_warmup:\n{ind}data: ${{1:Game_Data/StreamingAssets}}\n{ind}jobs: ${{2:8}}",
-            "protocol" => $"protocol: {KeyHints.CurrentProtocol}",
+            "protocol" => $"protocol: {KeyHints.UsualProtocol}",
             _ => key + ": $0",
         };
     }
@@ -192,7 +193,11 @@ public sealed class RecipeLanguageService(RecipeWorkspace workspace)
             case "kind" when place == "debug-tag":
                 return [V("log", "Only observes (logging)."), V("flag", "Changes behaviour, for comparing in one run.")];
             case "protocol":
-                return [V(KeyHints.CurrentProtocol.ToString(), "The recipe format this Gamey understands.")];
+                return [V("1", "The usual one: every Gamey can read it."), V("2", "Needed for platform: macos.")];
+            case "platform" when ctx.Parents.Count == 0 || ctx.Parents is ["scope"]:
+                return [V(Platforms.Windows, "A Windows game in Wine (the default)."), V(Platforms.MacOS, "A Mac app, without Wine. Needs protocol: 2.")];
+            case "name" when place == "store":
+                return Stores.All.Select(s => V(s.Name, s.Help));
             case "feature" when place is "uses" or null:
             case "conflicts":
                 return Named(KeyHints.Feature, ItemKind.Feature);
@@ -430,7 +435,7 @@ public sealed class RecipeLanguageService(RecipeWorkspace workspace)
             "runtimes" => KeyHints.Runtime, "engines" => KeyHints.Engine, _ => KeyHints.Recipe,
         };
         var banner = $"# ─────────────────────────────────────────────────────────────\n#  ${{1:{title}}}\n#  ${{2:What it is for, in a line or two.}}\n# ─────────────────────────────────────────────────────────────\n";
-        var head = $"name: ${{1:{title}}}\ndescription: ${{3:One sentence for the player.}}\nauthor: ${{4:You}}\nkind: {kind}\nprotocol: {KeyHints.CurrentProtocol}\n";
+        var head = $"name: ${{1:{title}}}\ndescription: ${{3:One sentence for the player.}}\nauthor: ${{4:You}}\nkind: {kind}\nprotocol: {KeyHints.UsualProtocol}\n";
         var body = kind switch
         {
             KeyHints.Feature => "version: 1\nscope: generic\n\nenvironment:\n  ${5:NAME}: \"${6:1}\"\n",

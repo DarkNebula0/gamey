@@ -32,6 +32,14 @@ internal static class GamesCommands
         return 0;
     }
 
+    /// <summary>Opens the game's page in the store it comes from (Mac games).</summary>
+    public static async Task<int> Store(CliContext c, string bottle)
+    {
+        await c.Service().OpenStoreAsync(bottle, c.Cancel);
+        Console.WriteLine($"The App Store shows the game. Click Get there; when the download is done:  gamey start {bottle}");
+        return 0;
+    }
+
     public static async Task<int> Install(CliContext c, string game, string? via)
     {
         var all = GameDefinition.LoadAll(c.Recipes);

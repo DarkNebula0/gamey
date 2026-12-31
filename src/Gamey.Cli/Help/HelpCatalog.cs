@@ -35,9 +35,14 @@ internal static class HelpCatalog
                 ],
                 Examples = ["gamey start overwatch-2-steam", "gamey start overwatch-2-steam 2"],
             },
+            new("store", "<bottle>", "open a Mac game's page in the App Store")
+            {
+                Details = "For Mac games. You install the game there yourself; Gamey finds it when the download is done.",
+                Examples = ["gamey store wuthering-waves-mac-app-store"],
+            },
             new("stop", "<bottle> | --all", "close everything running in a bottle")
             {
-                Details = "Closes the game right away, without saving. Use it when a game hangs or its launcher won't quit.",
+                Details = "Closes the game right away, without saving (a Mac game is asked to quit instead). Use it when a game hangs or its launcher won't quit.",
                 Options = [("--all", "close every running bottle, and Wine processes that were left behind")],
                 Examples = ["gamey stop overwatch-2-steam", "gamey stop --all"],
             },

@@ -55,6 +55,7 @@ internal static class Cli
             case ("steam", "open"): return await SteamCommands.Open(c, c.OptOrNull("--bottle"));
             case ("steam", _): return SteamCommands.Show(c, c.Has("--json"));
 
+            case ("store", _): return await GamesCommands.Store(c, c.Pos(1, "bottle name"));
             case ("run", _): return await RunCommands.Run(c);
             case ("start", _): return await RunCommands.Start(c, c.Pos(1, "bottle name"), c.PosOrNull(2));
             case ("programs", _): return RunCommands.Programs(c, c.Pos(1, "bottle name"), c.Has("--json"));
