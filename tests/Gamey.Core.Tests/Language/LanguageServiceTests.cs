@@ -104,6 +104,16 @@ public class LanguageServiceTests
     }
 
     [Fact]
+    public void An_empty_recipe_offers_templates_for_mac_games_that_fit_the_protocol()
+    {
+        var file = Path.Combine(Root, "zz-new.yml");
+        var all = Service.Complete(file, "", 0, 0).Where(x => x.Kind == ItemKind.Snippet).OrderBy(x => x.SortText, StringComparer.Ordinal).ToList();
+        Assert.Equal(["New recipe file", "New recipe file: Mac game from Steam", "New recipe file: Mac game from the App Store"], all.Select(x => x.Label));
+        foreach (var t in all.Skip(1))
+            Assert.True(new RecipeResolver(Root).Resolve(System.Text.RegularExpressions.Regex.Replace(t.Insert, @"\$\{\d+:([^}]*)\}", "$1"), file).IsMacOS);
+    }
+
+    [Fact]
     public void Hover_on_a_feature_shows_its_card_and_who_uses_it()
     {
         var text = "uses:\n  - feature: metal\n";

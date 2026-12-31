@@ -31,6 +31,7 @@ public static class StatusJson
                 {
                     var i = new JsonObject { ["name"] = s.Install.Name, ["recipe"] = s.Install.Recipe, ["description"] = s.Install.Description, ["bottle"] = s.Bottle?.Slug };
                     if (s.Install.Recipe is { } setup && playtest.TryGetValue(setup, out var pt)) i["playtest"] = Playtest(pt);
+                    if (g.WipWarning(recipesRoot, s.Install.Name) is { } unfinished) i["wip"] = unfinished;
                     i["platform"] = s.IsMacOS ? Platforms.MacOS : Platforms.Windows;
                     if (s.Store is { } store) i["store"] = new JsonObject { ["name"] = store.Name, ["app_id"] = store.AppId };
                     if (s.IsMacOS)
@@ -86,7 +87,8 @@ public static class StatusJson
         return o;
     }
 
-    public static JsonArray Bottles(IEnumerable<Bottle> bottles, IReadOnlySet<string> running, string home) =>
+    /// <param name="withApp">The bottles of Mac games whose app is installed; null: not looked up.</param>
+    public static JsonArray Bottles(IEnumerable<Bottle> bottles, IReadOnlySet<string> running, string home, IReadOnlySet<string>? withApp = null) =>
         Arr(bottles.Select(b =>
         {
             var s = b.Config.Settings;
@@ -106,6 +108,8 @@ public static class StatusJson
                 ["extra_features"] = Arr(b.Config.ExtraFeatures.Select(Feature)),
                 ["debug_tags"] = Arr(b.Config.DebugTags.Select(t => JsonValue.Create(t))),
             };
+            if (s.Store is not null) o["store"] = new JsonObject { ["name"] = s.Store, ["app_id"] = s.StoreAppId };
+            if (s.IsMacOS && withApp is not null) o["app_installed"] = withApp.Contains(b.Slug);
             if (s.Engine is not null)
             {
                 o["engine"] = s.Engine;
@@ -114,26 +118,34 @@ public static class StatusJson
             return o;
         }));
 
-    /// <summary>The shared Steam: whether Steam is installed there, and every app it has (with the setups that start it).</summary>
-    public static JsonObject SharedSteamInfo(string home, string recipesRoot, IEnumerable<GameDefinition> games, IReadOnlyList<Bottle> bottles)
+    /// <summary>
+    /// The shared Steam: whether Steam is installed there, and every app it has (with the setups that start it).
+    /// `mac` is the person's own Steam for Mac, which has nothing to do with it.
+    /// </summary>
+    public static JsonObject SharedSteamInfo(string home, string recipesRoot, IEnumerable<GameDefinition> games, IReadOnlyList<Bottle> bottles, Native.MacSteamState? mac = null)
     {
-        var users = games.SelectMany(g => Library.InstallStates(g, bottles, recipesRoot, home).Where(s => s.SteamAppId is not null)
-            .Select(s => (s.SteamAppId!, Game: g.Title, s.Install.Recipe))).ToList();
-        return new JsonObject
+        var states = games.SelectMany(g => Library.InstallStates(g, bottles, recipesRoot, home).Select(s => (Game: g.Title, State: s))).ToList();
+        var users = states.Where(x => x.State.SteamAppId is not null).Select(x => (x.State.SteamAppId!, x.Game, x.State.Install.Recipe)).ToList();
+        var macUsers = states.Where(x => x.State is { IsMacOS: true, Store: { Name: Stores.Steam, AppId: not null } }).Select(x => (x.State.Store!.AppId!, x.Game, x.State.Install.Recipe)).ToList();
+        var info = new JsonObject
         {
             ["folder"] = SharedSteam.Dir(home),
             ["installed"] = !SharedSteam.NeedsInstall(home),
             ["running_in"] = SharedSteam.Holder(home)?.Bottle,
             ["opens_in"] = SharedSteam.BottleToOpen(home, bottles)?.Slug,
             ["management"] = new JsonObject { ["bottle"] = SharedSteam.ManagementBottle, ["exists"] = bottles.Any(b => SharedSteam.IsManagement(b.Slug)) },
-            ["apps"] = Arr(SteamApps.Installed(home).Select(a => new JsonObject
-            {
-                ["appid"] = a.AppId, ["name"] = a.Name, ["installed"] = a.Installed, ["size"] = a.SizeOnDisk,
-                ["games"] = Arr(users.Where(u => u.Item1 == a.AppId).Select(u => JsonValue.Create(u.Game)).Distinct()),
-                ["setups"] = Arr(users.Where(u => u.Item1 == a.AppId).Select(u => JsonValue.Create(u.Recipe))),
-            })),
+            ["apps"] = Apps(SteamApps.Installed(home), users),
         };
+        if (mac is not null) info["mac"] = new JsonObject { ["installed"] = mac.Installed, ["signed_in"] = mac.SignedIn, ["open"] = mac.Open, ["apps"] = Apps(mac.Games, macUsers) };
+        return info;
     }
+
+    private static JsonArray Apps(IEnumerable<SteamApp> apps, IReadOnlyList<(string AppId, string Game, string? Recipe)> users) => Arr(apps.Select(a => new JsonObject
+    {
+        ["appid"] = a.AppId, ["name"] = a.Name, ["installed"] = a.Installed, ["size"] = a.SizeOnDisk,
+        ["games"] = Arr(users.Where(u => u.AppId == a.AppId).Select(u => u.Game).Distinct().Select(g => JsonValue.Create(g))),
+        ["setups"] = Arr(users.Where(u => u.AppId == a.AppId).Select(u => JsonValue.Create(u.Recipe))),
+    }));
 
     public static JsonArray Programs(IEnumerable<ProgramEntry> programs) =>
         Arr(programs.Select((p, i) => new JsonObject

@@ -446,7 +446,13 @@ public sealed class RecipeLanguageService(RecipeWorkspace workspace)
             _ => "\n$0\n",
         };
         yield return new CompletionEntry($"New {kind} file", ItemKind.Snippet, "template", $"A complete {kind} with the usual header, ready to fill in.",
-            banner + head + body, true, 0, column, "!");
+            banner + head + body, true, 0, column, "!1");
+        if (kind != KeyHints.Recipe) yield break;
+        var macHead = head.Replace($"protocol: {KeyHints.UsualProtocol}", $"protocol: {KeyHints.MacOSProtocol}");
+        yield return new CompletionEntry("New recipe file: Mac game from Steam", ItemKind.Snippet, "template", "A Mac game from Steam for Mac. Gamey finds it by its number in the store's address.",
+            banner + macHead + "\nplatform: macos\nstore:\n  name: steam\n  app_id: \"${5:000000}\"\n\nuses:\n  - feature: metal-native\n", true, 0, column, "!2");
+        yield return new CompletionEntry("New recipe file: Mac game from the App Store", ItemKind.Snippet, "template", "A Mac game from the Mac App Store, with the number in the store's address (after id) and the app's bundle id.",
+            banner + macHead + "\nplatform: macos\nstore:\n  name: app-store\n  app_id: \"${5:0000000000}\"\n\nuses:\n  - feature: metal-native\n\nlaunch:\n  app: ${6:com.example.game}\n", true, 0, column, "!3");
     }
 
     // ------------------------------------------------------------------ hover, go-to, references
