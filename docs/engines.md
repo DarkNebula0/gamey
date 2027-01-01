@@ -13,6 +13,21 @@ Engine file + base source + every patch (content hash, strip level) **in order**
   features (`gamey bottle feature add`) **by feature name**, so switching them on in another order gives the same build.
 - `gamey bottle show <bottle>` shows the fingerprint, `gamey recipe inspect <recipe>` the patch order.
 
+## Removing unused engines
+
+`gamey engine prune` lists the built engines no bottle uses, with their sizes, and deletes them after a yes (`--yes`
+doesn't ask).
+
+- An engine is in use when a bottle's `bottle.yml` asks for its fingerprint, or its lock file or settings name a Wine in
+  its folder. The engine and its `+runtime` copies count together. So do engines a running process or `GAMEY_WINE`
+  comes from.
+- Nothing is deleted while a bottle can't be read or an engine is being built.
+- Only `<engine>-<fingerprint>[+…]` folders in the current storage folder are touched. `engine clean` removes build files.
+- An engine no bottle asks for yet counts as unused: one built with `engine build --recipe`, by the app's first-time
+  setup before there is a bottle, or for the controller switch before it is flipped again.
+- A folder is renamed to `<name>.deleting` before it is deleted; what an interrupted run left goes the next time.
+- The copies share disk blocks (APFS clones), so less space may come free than the sizes add up to.
+
 ## Two engines
 
 | Engine | Wine | Runs as | 32-bit x86 games | Graphics |

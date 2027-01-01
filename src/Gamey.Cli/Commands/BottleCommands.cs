@@ -116,7 +116,7 @@ internal static class BottleCommands
     }
 
     /// <summary>Asks before something is lost. Only a clear yes counts; --yes answers it beforehand.</summary>
-    private static bool Confirmed(CliContext c, string question)
+    internal static bool Confirmed(CliContext c, string question)
     {
         if (c.Has("--yes")) return true;
         Console.Write(question + " [y/N] ");

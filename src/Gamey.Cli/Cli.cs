@@ -43,6 +43,7 @@ internal static class Cli
             case ("recipe", "fetch"): return await RecipeCommands.Fetch(c, c.Pos(2, "recipe name"));
 
             case ("engine", "build" or "status"): return await EngineCommands.Build(c, args[1]);
+            case ("engine", "prune"): return EngineCommands.Prune(c);
             case ("engine", { } verb): return await EngineCommands.Run(c, verb, c.Pos(2, "engine name"));
             case ("patch", { } verb): return await PatchCommands.Run(c, verb);
             case ("runtime", "get"): return await RuntimeCommands.Get(c, c.Pos(2, "runtime name"), c.OptOrNull("--version"));

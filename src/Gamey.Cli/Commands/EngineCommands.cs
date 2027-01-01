@@ -1,3 +1,4 @@
+using System.Globalization;
 using Gamey.Core.Bottles;
 using Gamey.Core.Engines;
 using Gamey.Core.Recipes;
@@ -57,6 +58,26 @@ internal static class EngineCommands
             }
             default: return Cli.Incomplete(c);
         }
+    }
+
+    public static int Prune(CliContext c)
+    {
+        var pruner = new EnginePruner(c.Service());
+        var root = new EngineStore(c.Home()).Root;
+        var unused = pruner.FindUnused();
+        if (unused.Count == 0)
+        {
+            Console.WriteLine($"No unused engines in {root}.");
+            return 0;
+        }
+        Console.WriteLine($"Unused engines in {root}:");
+        foreach (var e in unused)
+            Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"  {Path.GetFileName(e.Dir),-44} {e.Bytes / 1e9,5:0.0} GB"));
+        if (!BottleCommands.Confirmed(c, $"Delete {Folders(unused.Count)}? Building one again takes 20 minutes or more.")) return 1;
+        Console.WriteLine($"Deleted {Folders(pruner.Delete(unused).Count)}.");
+        return 0;
+
+        static string Folders(int n) => n == 1 ? "1 folder" : $"{n} folders";
     }
 
     public static async Task<int> Build(CliContext c, string verb)

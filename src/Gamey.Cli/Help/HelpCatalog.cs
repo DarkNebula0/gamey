@@ -261,6 +261,10 @@ internal static class HelpCatalog
             new("recipe fetch", "<recipe>", "download the files a recipe's setup needs") { Examples = ["gamey recipe fetch overwatch-battlenet"] },
             new("engine fetch", "<engine>", "download an engine's source") { Examples = ["gamey engine fetch cx-wine-26.3"] },
             new("engine clean", "<engine>", "delete an engine's build files; the built engine stays") { Examples = ["gamey engine clean cx-wine-26.3"] },
+            new("engine prune", "", "delete built engines no bottle uses")
+            {
+                Options = [("--yes", "don't ask")], Examples = ["gamey engine prune"],
+            },
             new("patch check", "--recipe <recipe>", "do all patches of a recipe apply")
             {
                 Options = [("--recipe <recipe>", "the recipe")], Examples = ["gamey patch check --recipe overwatch-steam"],
