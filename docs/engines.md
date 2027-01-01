@@ -19,10 +19,13 @@ Engine file + base source + every patch (content hash, strip level) **in order**
 doesn't ask).
 
 - An engine is in use when a bottle's `bottle.yml` asks for its fingerprint, or its lock file or settings name a Wine in
-  its folder. The engine and its `+runtime` copies count together.
+  its folder. The engine and its `+runtime` copies count together. So do engines a running process or `GAMEY_WINE`
+  comes from.
 - Nothing is deleted while a bottle can't be read or an engine is being built.
 - Only `<engine>-<fingerprint>[+…]` folders in the current storage folder are touched. `engine clean` removes build files.
-- An engine built without a bottle (`engine build --recipe`) counts as unused.
+- An engine no bottle asks for yet counts as unused: one built with `engine build --recipe`, by the app's first-time
+  setup before there is a bottle, or for the controller switch before it is flipped again.
+- A folder is renamed to `<name>.deleting` before it is deleted; what an interrupted run left goes the next time.
 - The copies share disk blocks (APFS clones), so less space may come free than the sizes add up to.
 
 ## Two engines
