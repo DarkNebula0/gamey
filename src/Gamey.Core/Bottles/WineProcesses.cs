@@ -37,6 +37,10 @@ public static class WineProcesses
 {
     private static readonly HashSet<string> WineBinaries = ["wineserver", "wine", "wine64", "wine-preloader", "wine64-preloader", "wineloader"];
 
+    // Wine keeps files of each running program in its wineserver's folder, on the Mac's own disk: they are still there when
+    // the bottle's drive was unplugged and nothing else says which bottle the program belongs to.
+    private static readonly Regex ServerFolder = new(@"/\.wine-\d+/(server-[0-9a-f]+-[0-9a-f]+)/", RegexOptions.Compiled);
+
     public const string PsColumns = "pid=,ppid=,etime=,%cpu=,rss=,stat=,command=";
 
     public static IEnumerable<WineProc> Parse(string psOutput)
@@ -81,6 +85,13 @@ public static class WineProcesses
             .Concat(cwd.Where(c => Under(c.Value + "/", folder)).Select(c => c.Key)).ToHashSet();
     }
 
+    /// <summary>The wineserver folder (server-…) a process works in or has a file open in, or null.</summary>
+    private static string? ServerDirOf(int pid, Dictionary<int, string> cwd, Dictionary<int, List<string>> files)
+    {
+        if (cwd.TryGetValue(pid, out var d) && Path.GetFileName(d.TrimEnd('/')) is { } leaf && leaf.StartsWith("server-", StringComparison.Ordinal)) return leaf;
+        return files.TryGetValue(pid, out var open) ? open.Select(f => ServerFolder.Match(f)).FirstOrDefault(m => m.Success)?.Groups[1].Value : null;
+    }
+
     private static bool Under(string path, string folder) => path.StartsWith(folder.TrimEnd('/') + "/", StringComparison.Ordinal);
 
     /// <summary>Classifies Wine processes.</summary>
@@ -95,7 +106,7 @@ public static class WineProcesses
         var inHome = Using(lsofOutput, home);
 
         bool Seen(WineProc p) => cwd.ContainsKey(p.Pid) || files.ContainsKey(p.Pid);   // did lsof tell anything about it?
-        string? ServerDir(WineProc p) => cwd.TryGetValue(p.Pid, out var d) && Path.GetFileName(d.TrimEnd('/')) is { } leaf && leaf.StartsWith("server-") ? leaf : null;
+        string? ServerDir(WineProc p) => ServerDirOf(p.Pid, cwd, files);
         bool Ours(WineProc p) => Under(p.ProgramPath, home) || inHome.Contains(p.Pid);
         string? BottleOf(WineProc p)
         {
@@ -147,19 +158,26 @@ public static class WineProcesses
     /// <summary>
     /// wineserver -k only reaches processes still connected to it. One that lost its server (an earlier start whose
     /// wineserver went away) keeps running and its window stays open – Petit Planet ended up with two HoYoPlays. These are
-    /// the Wine programs, wineservers aside, with files open in one of <paramref name="folders"/> (a prefix, the shared Steam).
+    /// the Wine programs, wineservers aside, with files open in one of <paramref name="folders"/> (a prefix, the shared Steam)
+    /// or in one of the wineserver folders <paramref name="serverDirs"/> (server-…).
     /// </summary>
-    public static IReadOnlyList<int> Leftovers(IEnumerable<WineProc> procs, string lsofOutput, IEnumerable<string> folders)
+    public static IReadOnlyList<int> Leftovers(IEnumerable<WineProc> procs, string lsofOutput, IEnumerable<string> folders, IReadOnlySet<string>? serverDirs = null)
     {
         var pids = folders.SelectMany(f => Using(lsofOutput, f)).ToHashSet();
-        return procs.Where(p => IsWine(p) && !p.IsServer && !p.IsZombie && pids.Contains(p.Pid)).Select(p => p.Pid).ToList();
+        var (cwd, files) = ParseLsof(lsofOutput);
+        bool OfServer(WineProc p) => serverDirs is not null && ServerDirOf(p.Pid, cwd, files) is { } dir && serverDirs.Contains(dir);
+        return procs.Where(p => IsWine(p) && !p.IsServer && !p.IsZombie && (pids.Contains(p.Pid) || OfServer(p))).Select(p => p.Pid).ToList();
     }
 
     /// <summary>Closes what is left of a stopped bottle (see <see cref="Leftovers"/>). Returns the pids that are gone.</summary>
     public static async Task<IReadOnlyList<int>> KillLeftoversAsync(IReadOnlyList<string> folders, CancellationToken ct = default)
     {
         var (wine, lsof) = await ListAsync(ct).ConfigureAwait(false);
-        return await KillAsync(Leftovers(wine, lsof, folders), ct).ConfigureAwait(false);
+        if (wine.Count == 0) return [];
+        // Only a prefix has a wineserver; for the shared Steam there is simply no such folder.
+        var ids = await RunningBottles.IdsAsync(folders.Where(Directory.Exists), ct).ConfigureAwait(false);
+        var servers = ids.Values.OfType<(ulong Dev, ulong Ino)>().Select(id => RunningBottles.ServerDirName(id.Dev, id.Ino)).ToHashSet();
+        return await KillAsync(Leftovers(wine, lsof, folders, servers), ct).ConfigureAwait(false);
     }
 
     /// <summary>Closes the given processes: SIGTERM, up to two seconds to end, then SIGKILL for whatever is left. Returns the pids that are gone.</summary>

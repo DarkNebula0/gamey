@@ -150,6 +150,76 @@ public class WineProcessesTests
         Assert.Equal([700], WineProcesses.Leftovers(procs, "p700\nfcwd\nn/G/steam/steamapps/common/StellarBlade\n", ["/G/pp/prefix", "/G/steam"]));
     }
 
+    // What is left of a program whose drive was unplugged: no file of the bottle, only its wineserver's folder on the Mac's own disk.
+    private static string InServerFolder(int pid, string server) => $"p{pid}\nftxt\nn/private/tmp/.wine-501/{server}/tmpmap-9201804c\n";
+
+    [Fact]
+    public void A_program_belongs_to_the_bottle_whose_wineserver_folder_it_has_files_in()
+    {
+        var procs = WineProcesses.Parse(Ps("102 1 05:00 0,0 580 S start.exe /exec winecfg -v")).ToList();
+        var i = Assert.Single(WineProcesses.Classify(procs, Bottles, InServerFolder(102, "server-1000001-abc"), Home));
+        Assert.Equal(("bnet", true, "its wineserver is gone"), (i.Bottle, i.Stray, i.Reason));
+
+        // another Wine prefix, maybe of another app
+        i = Assert.Single(WineProcesses.Classify(procs, Bottles, InServerFolder(102, "server-1000001-abcd"), Home));
+        Assert.Equal((null, false), (i.Bottle, i.Stray));
+    }
+
+    [Theory]
+    [InlineData("p101\nfcwd\nn/private/tmp/.wine-501/server-1000001-abc\n")]
+    [InlineData("p101\nf5\nn/private/tmp/.wine-501/server-1000001-abc/lock\n")]   // its working folder can't be read
+    public void Nothing_is_stray_while_the_bottles_wineserver_runs(string server)
+    {
+        var procs = WineProcesses.Parse(Ps(
+            "101 1 05:00 0,0 1000 Ss /e/bin/wineserver -p",
+            "102 1 05:00 0,0 580 S start.exe /exec winecfg -v"));
+        var r = WineProcesses.Classify(procs, Bottles, server + InServerFolder(102, "server-1000001-abc"), Home);
+        Assert.All(r, i => Assert.Equal(("bnet", false, "running"), (i.Bottle, i.Stray, i.Reason)));
+    }
+
+    [Fact]
+    public void Leftovers_are_also_found_by_the_bottles_wineserver_folder()
+    {
+        var procs = WineProcesses.Parse(Ps(
+            "102 1 05:00 0,0 580 S start.exe /exec winecfg -v",
+            "103 1 05:00 0,0 580 S C:\\their.exe",
+            "104 1 05:00 0,0 580 S /usr/bin/zsh")).ToList();
+        var lsof = InServerFolder(102, "server-1000001-abc") + InServerFolder(103, "server-1000001-abcd") + InServerFolder(104, "server-1000001-abc");
+        Assert.Equal([102], WineProcesses.Leftovers(procs, lsof, [Prefix], new HashSet<string> { "server-1000001-abc" }));
+        Assert.Empty(WineProcesses.Leftovers(procs, lsof, [Prefix]));
+    }
+
+    [Fact]
+    public async Task For_real_a_stopped_bottle_leaves_no_program_behind_and_others_go_on()
+    {
+        var root = Directory.CreateTempSubdirectory("gamey-leftovers-").FullName;
+        try
+        {
+            var prefix = Directory.CreateDirectory(Path.Combine(root, "prefix")).FullName;
+            var id = Gamey.Core.Util.Proc.Run("/usr/bin/stat", ["-f", "%d %i", prefix]).Stdout.Trim().Split(' ').Select(ulong.Parse).ToArray();
+            string MappedFile(string server)
+            {
+                var dir = Directory.CreateDirectory(Path.Combine(root, ".wine-501", server)).FullName;
+                File.WriteAllText(Path.Combine(dir, "tmpmap-1"), "");
+                return Path.Combine(dir, "tmpmap-1");
+            }
+            System.Diagnostics.Process Run(string name, string openFile) =>
+                System.Diagnostics.Process.Start("/bin/bash", ["-c", "exec 3<\"$1\"; exec -a \"$0\" /bin/sleep 60", name, openFile]);
+
+            using var left = Run(@".\crs-handler.exe", MappedFile(RunningBottles.ServerDirName(id[0], id[1])));
+            using var other = Run("start.exe", MappedFile(RunningBottles.ServerDirName(id[0], id[1] + 1)));
+            try
+            {
+                await Task.Delay(300);   // let the shells become the programs
+                Assert.Equal([left.Id], await WineProcesses.KillLeftoversAsync([prefix, Path.Combine(root, "no-such-folder")]));
+                Assert.True(left.WaitForExit(2000));
+                Assert.False(other.HasExited);
+            }
+            finally { foreach (var p in new[] { left, other }) if (!p.HasExited) p.Kill(); }
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
     [Fact]
     public async Task Kill_ends_a_program_and_one_that_ignores_the_polite_request()
     {
