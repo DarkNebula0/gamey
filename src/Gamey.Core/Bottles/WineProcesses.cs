@@ -11,11 +11,15 @@ public sealed record WineProc(int Pid, int Ppid, string Age, double Cpu, long Rs
     // (/Volumes/My Drive/…): a Wine program is the path up to its known name, unless another path starts before that.
     private static readonly Regex WinePath = new(@"^/(?:(?! /).)*?/(?:wineserver|wineloader|wine(?:64)?(?:-preloader)?)(?= |$)", RegexOptions.Compiled);
 
+    // Wine shows a Windows program the way it was started: with its full path, a relative one (.\crs-handler.exe) or only its
+    // name (start.exe /exec …). A Mac program's path has a slash, and an .exe after the first word is only an argument (mono x.exe).
+    private static readonly Regex WindowsProgram = new(@"^(?:[A-Za-z]:\\|\.{1,2}\\|[^/\s]+\.exe(?=\s|$))", RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
     /// <summary>The Mac program's full path; for a Windows program the start of its Windows path.</summary>
     public string ProgramPath => WinePath.Match(Command) is { Success: true } m ? m.Value : Command.Split(' ', 2)[0];
     /// <summary>The program's file name (or the Windows path for a Windows program).</summary>
     public string Program => Command.StartsWith('/') ? Path.GetFileName(ProgramPath) : ProgramPath;
-    public bool IsWindows => Command.Length > 3 && char.IsLetter(Command[0]) && Command[1] == ':' && Command[2] == '\\';
+    public bool IsWindows => WindowsProgram.IsMatch(Command);
     public bool IsServer => Program == "wineserver";
     public bool IsZombie => Stat.StartsWith('Z');
 }

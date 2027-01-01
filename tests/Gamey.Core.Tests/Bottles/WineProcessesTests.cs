@@ -104,6 +104,19 @@ public class WineProcessesTests
         Assert.Equal((wine, path), (WineProcesses.IsWine(p), p.ProgramPath));
     }
 
+    [Theory]
+    [InlineData(@"C:\Program Files\Steam\steam.exe -silent", true)]
+    [InlineData(@".\crs-handler.exe --no-upload-annotations", true)]   // Stellar Blade's crash reporter
+    [InlineData(@"..\a\b.exe", true)]
+    [InlineData("Game.EXE", true)]
+    [InlineData("start.exe /exec winecfg -v", true)]
+    [InlineData("mono foo.exe", false)]
+    [InlineData("./tool.exe", false)]
+    [InlineData("/usr/bin/x.exe", false)]
+    [InlineData("sleep 60", false)]
+    public void Windows_programs_are_found_however_they_were_started(string command, bool wine) =>
+        Assert.Equal(wine, WineProcesses.IsWine(new WineProc(1, 1, "", 0, 0, "S", command)));
+
     [Fact]
     public void Zombies_are_listed_but_never_marked_for_killing_and_own_pid_is_skipped()
     {
@@ -128,6 +141,13 @@ public class WineProcessesTests
         var lsof = "p101\nf1\nn/G/pp/prefix/a\np300\nf1\nn/G/pp/prefix/system.reg\np400\nf1\nn/G/pp/prefix-other/x\np500\nfcwd\nn/G/pp/prefix/drive_c\np600\nf1\nn/G/steam/x\n";
         Assert.Equal([500], WineProcesses.Leftovers(procs, lsof, ["/G/pp/prefix"]));
         Assert.Equal([500, 600], WineProcesses.Leftovers(procs, lsof, ["/G/pp/prefix", "/G/steam/"]));
+    }
+
+    [Fact]
+    public void Stop_also_finds_a_program_started_with_a_relative_path()
+    {
+        var procs = WineProcesses.Parse(Ps(@"700 1 14:55:00 149,1 2000 R .\crs-handler.exe --no-upload-annotations"));
+        Assert.Equal([700], WineProcesses.Leftovers(procs, "p700\nfcwd\nn/G/steam/steamapps/common/StellarBlade\n", ["/G/pp/prefix", "/G/steam"]));
     }
 
     [Fact]
